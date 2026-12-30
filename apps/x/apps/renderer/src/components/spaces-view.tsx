@@ -54,6 +54,7 @@ import { loadOlderStreamMessages, STREAM_READ_KEY, useSpacePresence, useSpacesUn
 import { refreshMembers, useOrgRoster, useOrgRosters, useSpaceMembers, usePeopleOnline } from '@/hooks/use-space-members'
 import { useNotifyToasts } from '@/hooks/use-notify-toasts'
 import { useConnectionAppsOf } from '@/hooks/use-space-connections'
+import { useSlackMirrorOf } from '@/hooks/use-slack'
 import { findSpace, refreshSpacesAccountState, refreshSpacesOrgs, useSpaceFeed, useSpaceLive, useSpaceNames, useSpacesAccountState, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { messageLinkThread, onServer } from '@x/shared/dist/spaces.js'
 import { noteListingFromEntries } from '@/hooks/use-space-boards'
@@ -528,6 +529,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     // A connected app's posts carry its logo (harbor spec §8 Space connections, 2026-11-28): the space's
     // connections are read once it has a connection member, for every member and not only an admin in settings.
     useConnectionAppsOf(org.id, space.id, members)
+    // The Slack channel a shared space mirrors (harbor spec §8 Slack channels, 2026-12-10), read when it opens so its composer can say so.
+    useSlackMirrorOf(org.id, space.id, members, space.kind === 'shared')
     // Agent invocations (Harbor spec §8): the lines under messages that invoked an agent.
     const invocationsByMessage = useSpaceInvocations(org.id, space.id)
     const orgSpaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])

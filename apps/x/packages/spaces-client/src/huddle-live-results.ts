@@ -8,11 +8,13 @@ import type { HuddleToolEvent } from '@x/shared/dist/huddle.js'
 // as context, or are said when they ask something.
 
 /** What to tell the voice as soon as a tool has done this; null when only the turn's own words will do. */
-/** `nameOf`: an agent's name by id, in a call with the manager, so the voice says who was asked. */
-export function quickResult(event: HuddleToolEvent, nameOf?: (id: string) => string | undefined): string | null {
+/** `nameOf`: an agent's name by id, in a call with the manager, so the voice says who was asked.
+    `self`: the agent whose voice it is, in a group: what is asked of it is it looking into it itself (2026-12-23, Gagan: "it should say I'm looking into it"). */
+export function quickResult(event: HuddleToolEvent, nameOf?: (id: string) => string | undefined, self?: string): string | null {
     switch (event.type) {
         case 'asked':
             {
+                if (self && event.agentId === self) return `You are looking into "${event.question}" yourself now; you'll have it in a minute or so. Say that you're looking into it, as "I", never that you asked anyone.`
                 const who = event.agentId ? nameOf?.(event.agentId) : undefined
                 return `Sent ${who ?? 'the coding agent'} the question "${event.question}". ${who ? `${who} is` : "It's"} checking in the background; the answer comes in a minute or so.`
             }

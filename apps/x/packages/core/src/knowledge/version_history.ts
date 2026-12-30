@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import git from 'isomorphic-git';
 import { WorkDir } from '../config/config.js';
+import { updateTextFile } from '../filesystem/update-text-file.js';
 
 const KNOWLEDGE_DIR = path.join(WorkDir, 'knowledge');
 
@@ -230,14 +231,14 @@ export async function restoreFile(knowledgeRelPath: string, oid: string): Promis
     const content = await getFileAtCommit(knowledgeRelPath, oid);
     const absPath = path.join(KNOWLEDGE_DIR, knowledgeRelPath);
 
-    // Ensure parent directory exists
-    const dir = path.dirname(absPath);
-    if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-    }
-
-    fs.writeFileSync(absPath, content, 'utf-8');
-
     const filename = path.basename(knowledgeRelPath);
+
+    // Edits reach history three minutes after they are made, so what this
+    // replaces may not be there yet. Commit it first, or restoring loses it for
+    // good (2026-12-27, safe note saves).
+    await updateTextFile(absPath, async () => {
+        await commitAll(`Edit ${filename}`, 'You');
+        return content;
+    });
     await commitAll(`Restored ${filename}`, 'You');
 }

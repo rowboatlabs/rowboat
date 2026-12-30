@@ -70,7 +70,11 @@ export const HuddleTurnRequest = z.object({
     /** 'reply': they asked, or are answering the agent. 'waiting': they stopped, it said nothing, and it has gone quiet (2026-11-30). */
     expect: z.enum(['reply', 'waiting']).optional(),
     /** Where the huddle is, for looking things up; without it the talker has no lookups. */
-    where: z.object({ orgId: z.string(), spaceId: z.string(), agentId: z.string() }).optional(),
+    where: z.object({
+        orgId: z.string(), spaceId: z.string(), agentId: z.string(),
+        /** The huddle's card (2026-12-23, Gagan: everything "under a single huddle card"): what the call posts in its Space replies under it. */
+        threadRoot: z.string().optional(),
+    }).optional(),
     /** Questions still out with the agent. */
     checks: z.array(z.object({ id: z.string(), question: z.string(), seconds: z.number(), doing: z.string().optional(), agent: z.string().optional() })).optional(),
     /**

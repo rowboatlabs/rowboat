@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ServerSwitcher } from './server-switcher'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
@@ -78,6 +78,29 @@ describe('ServerSwitcher', () => {
         fireEvent.click(item)
         expect(await screen.findByRole('dialog', { name: 'Import from Slack' })).toBeVisible()
         expect(screen.getByRole('button', { name: 'Browse files' })).toBeVisible()
+    })
+    it('offers admins the org’s Slack workspaces where the server has the Slack app (harbor spec §8 Slack channels, 2026-12-10)', async () => {
+        const invoke = vi.fn(async (channel: string) => {
+            if (channel === 'spaces:getSlack') return { available: true, identities: [], installs: [] }
+            throw new Error(`unexpected ${channel}`)
+        })
+        Object.assign(window, { ipc: { invoke, on: () => () => {} } })
+        try {
+            setup()
+            expect(screen.queryByRole('menuitem', { name: 'Slack workspaces' })).toBeNull()
+            // A member's menu never asks.
+            expect(invoke).not.toHaveBeenCalledWith('spaces:getSlack', expect.anything())
+            cleanup()
+
+            role.current = 'admin'
+            setup()
+            await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:getSlack', { orgId: 'one' }))
+            fireEvent.click(await screen.findByRole('menuitem', { name: 'Slack workspaces' }))
+            expect(await screen.findByRole('dialog', { name: 'Slack' })).toBeVisible()
+            expect(screen.getByText('Rowboat isn’t in any Slack workspace yet.')).toBeVisible()
+        } finally {
+            Object.assign(window, { ipc: undefined })
+        }
     })
     it.each(['create', 'join'] as const)('asks the app-level host for the %s dialog', (kind) => {
         setup()

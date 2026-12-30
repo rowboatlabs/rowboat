@@ -115,6 +115,7 @@ export default function HuddleScreen() {
   const onEnded = useCallback((ended: HuddleEnded) => {
     if (ended.error) Alert.alert('Huddle', ended.error);
     if (!agent || !ended.lines.some((l) => l.who === 'you')) {
+      void ended.card?.finish(null).catch(() => {});
       setGroup(null);
       setStep('start');
       return;
@@ -123,7 +124,7 @@ export default function HuddleScreen() {
     const items = ended.items ?? [];
     const minutes = Math.max(1, Math.round((Date.now() - callStartRef.current) / 60_000));
     // A group's recap is the group's: "Huddle with Atlas, Nova and Sparta" names them all (#1724).
-    void postRecap(getToken, huddleSpacesOf(client), { spaceId: space, agent: { id: agent.id, name: agent.name }, lines: ended.lines })
+    void postRecap(getToken, huddleSpacesOf(client), { spaceId: space, agent: { id: agent.id, name: agent.name }, lines: ended.lines, ...(ended.card ? { card: ended.card } : {}) })
       .then((r) => r.summary, (err: unknown) => {
         console.warn('[huddle] no recap posted:', err instanceof Error ? err.message : err);
         return null;

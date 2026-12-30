@@ -5,9 +5,10 @@ import { RowButton, TextButton } from '@/components/kit/button'
 import { Keys } from '@/components/keys'
 import { ShortcutSheetDialog } from '@/components/email-shortcuts-dialog'
 import { useShortcut } from '@/hooks/use-shortcut'
-import { NOTE_SHORTCUT_CATEGORIES, noteShortcuts } from '@/lib/note-shortcuts'
+import { MOVE_NOTE_KEY, NOTE_SHORTCUT_CATEGORIES, noteShortcuts } from '@/lib/note-shortcuts'
 import { useNoteIndex } from '@/lib/note-index-store'
 import { noteReferencesPanel, useNoteReferencesPanel } from '@/lib/note-references-panel'
+import { noteDialogs } from '@/lib/note-actions'
 import { SHORTCUTS } from '@/lib/shortcuts'
 import { sayFailed } from '@/lib/say-failed'
 
@@ -177,24 +178,27 @@ export function NoteReferencesPanel({ path, onOpenNote }: { path: string; onOpen
 
 /**
  * A note's keys while one is open: ⌘⇧L shows or hides the panel (from the
- * text too: it is no editing key), and ? outside the text opens the notes'
- * sheet, which ⌘K's "Note keyboard shortcuts" opens as well.
+ * text too: it is no editing key), and, outside the text, ? opens the notes'
+ * sheet (as ⌘K's "Note keyboard shortcuts" does) and m the folder picker
+ * (2026-12-23, sprint B6; ⌘K's "Move note to…").
  */
-export function NoteKeyboard() {
+export function NoteKeyboard({ path }: { path: string }) {
     const { sheetOpen } = useNoteReferencesPanel()
     const sheet = useMemo(() => noteShortcuts(), [])
     useShortcut('toggleBacklinks', () => noteReferencesPanel.toggle())
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
-            if (event.key !== '?' || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+            if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+            if (event.key !== '?' && event.key !== MOVE_NOTE_KEY) return
             const el = event.target as HTMLElement | null
             if (el?.isContentEditable || el?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"]')) return
             event.preventDefault()
-            noteReferencesPanel.setSheetOpen(true)
+            if (event.key === '?') noteReferencesPanel.setSheetOpen(true)
+            else noteDialogs.open('move', path)
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-    }, [])
+    }, [path])
     return (
         <ShortcutSheetDialog
             open={sheetOpen}

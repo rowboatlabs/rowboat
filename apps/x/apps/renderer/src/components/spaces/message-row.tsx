@@ -2,6 +2,9 @@ import { SlackReactions } from './slack-reactions'
 import { SlackMessageBody } from './slack-message-body'
 import { useSlackSender } from '@/hooks/use-slack-sender'
 import { SlackProfile } from './slack-profile'
+import { SlackSourceMark } from './slack-source-mark'
+import { SlackIcon } from '@/components/onboarding/provider-icons'
+import { openSlackPage, slackMessageLink } from '@/lib/spaces-slack'
 import { useSpaceAccess } from '@/lib/spaces-access'
 import { SessionPill } from '@/components/spaces/session-status'
 import { useReactionReadMark } from '@/hooks/use-reaction-read-mark'
@@ -360,6 +363,10 @@ function MessageRowImpl({
     const canSave = !!onToggleSave && !deleted && !unconfirmed
     const canQuote = !!onQuoteReply && !deleted && !unconfirmed && !!messageText
     const canForward = !!onForward && !deleted && !unconfirmed
+    // Its counterpart in a mirrored Slack channel (harbor spec §8 Slack channels, 2026-12-10): where "Open in Slack" goes.
+    const slackLink = deleted || unconfirmed ? undefined : slackMessageLink(message.slackSource)
+    // A Slack author's name already carries Slack's mark, so the time does not repeat it.
+    const slackMark = message.slackSource && !deleted && !message.author.slack ? <SlackSourceMark source={message.slackSource} link={slackLink} /> : null
     const canOpenResponseChat = !!onOpenResponseChat && viaAgent && !deleted && !unconfirmed && selfMemberId === message.author.memberId
 
     const row = (
@@ -379,7 +386,7 @@ function MessageRowImpl({
                 <span title={formatFullTimestamp(message.postedAt)} className={cn('shrink-0 pt-1 text-right text-xs leading-[22px] tabular-nums text-transparent group-hover/msg:text-muted-foreground', gutter)}>
                     {!timeAside && formatFeedTime(message.postedAt).replace(/^Yesterday /, '')}
                 </span>
-            ) : message.author.slack && !mappedSender ? <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm" title="Imported Slack profile">{name.slice(0, 1)}</span> : (
+            ) : message.author.slack && !mappedSender ? <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm" title={message.slackSource ? 'Slack profile' : 'Imported Slack profile'}>{name.slice(0, 1)}</span> : (
                 <MemberProfilePopover id={displayMemberId}>
                     {/* Exception (kit/button): the author's avatar, the picture is the button. */}
                     <Pressable aria-label={`${name}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
@@ -413,6 +420,7 @@ function MessageRowImpl({
                             )
                         )}
                         {!timeAside && <span title={formatFullTimestamp(message.postedAt)} className="text-muted-foreground">{formatFeedTime(message.postedAt)}</span>}
+                        {!timeAside && slackMark}
                         {startsSession && <SessionPill orgId={orgId} message={message} />}
                     </div>
                 )}
@@ -626,6 +634,7 @@ function MessageRowImpl({
                     {formatClock(message.postedAt)}
                 </span>
             )}
+            {timeAside && slackMark && <span className="flex shrink-0 self-start pl-1 pt-1">{slackMark}</span>}
             {showActions && (
                 <Card variant="toolbar" size="none" className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
                     {onReact && (
@@ -657,7 +666,7 @@ function MessageRowImpl({
                             {saved ? <BookmarkSimpleFill className="text-[var(--stream-link)]" /> : <BookmarkSimple />}
                         </IconButton>
                     )}
-                    {(onCopyLink || canDelete || canEdit || canQuote || canPin || canOpenResponseChat || !!messageText) && (
+                    {(onCopyLink || canDelete || canEdit || canQuote || canPin || canOpenResponseChat || !!messageText || slackLink) && (
                         <DropdownMenu onOpenChange={setMenuOpen}>
                             <DropdownMenuTrigger asChild>
                                 <IconButton label="More" tooltip="More" size="md">
@@ -694,6 +703,11 @@ function MessageRowImpl({
                                 {onCopyLink && (
                                     <DropdownMenuItem onClick={() => onCopyLink(message)}>
                                         <LinkSimple className="size-4 mr-2" /> Copy link
+                                    </DropdownMenuItem>
+                                )}
+                                {slackLink && (
+                                    <DropdownMenuItem onClick={() => openSlackPage(slackLink)}>
+                                        <SlackIcon className="size-3.5 mr-2" /> Open in Slack
                                     </DropdownMenuItem>
                                 )}
                                 {!deleted && !unconfirmed && <CancelRequestItems messageId={message.id} />}
@@ -783,6 +797,11 @@ function MessageRowImpl({
                 {onCopyLink && (
                     <ContextMenuItem onSelect={() => onCopyLink(message)}>
                         <LinkSimple className="size-4 mr-2" /> Copy link
+                    </ContextMenuItem>
+                )}
+                {slackLink && (
+                    <ContextMenuItem onSelect={() => openSlackPage(slackLink)}>
+                        <SlackIcon className="size-3.5 mr-2" /> Open in Slack
                     </ContextMenuItem>
                 )}
                 {canPin && (

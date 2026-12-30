@@ -46,7 +46,8 @@ describe('profile editing', () => {
         fireEvent.change(await screen.findByLabelText('Display name'), { target: { value: 'Unsaved' } })
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
         expect(close).toHaveBeenCalled()
-        expect(invoke).toHaveBeenCalledTimes(1)
+        // Reads only: the profile, and your Slack identities below it (harbor spec §8 Slack channels, 2026-12-10).
+        expect(invoke.mock.calls.map(([channel]) => channel)).toEqual(['spaces:getProfile', 'spaces:getSlack'])
     })
     it('uploads a chosen photo only on Save', async () => {
         render(<EditProfile orgId="upload-org" onClose={close} />)

@@ -8,6 +8,8 @@ import { billingFromEnv, type BillingAccounts } from './billing.js';
 import { connectionsBackendFromEnv, type ConnectionsBackend } from './connections/backend.js';
 import { gatewayWriter, type UpdateWriter } from './connections/writer.js';
 import type { ConnectionsOptions } from './core/connections.js';
+import type { SlackOptions } from './core/slack.js';
+import { slackApiFromEnv, type SlackApi } from './slack/api.js';
 import { seal, unseal } from './sealing.js';
 import type { BlobStore } from './blobs.js';
 import { HostedConnectors, orgUrl } from './connectors/host.js';
@@ -16,6 +18,7 @@ import { ReplicasWorkspaceIdentity } from './connectors/replicas/identity.js';
 import { openRouterApi, type OpenRouterApi } from './openrouter.js';
 import { spaceAgentModelsFromEnv, type SpaceAgentModels } from './connectors/space-agent/models.js';
 import { WakeUps, wakeUpFailedBody } from './connectors/space-agent/wake-ups.js';
+import { CheckIns } from './connectors/space-agent/check-ins.js';
 import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
 import type { HostingProvider } from './core/hosting.js';
 import { buildHttpApp } from './http.js';
@@ -81,7 +84,14 @@ export interface OrgRuntimeInput {
    */
   /** OpenRouter, for an org's own model key (2026-12-20): a stand-in in tests; absent = openrouter.ai. */
   openRouter?: OpenRouterApi;
-  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number; wakeRetryMs?: number };
+  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number; wakeRetryMs?: number; checkInTickMs?: number; checkInAfterMs?: number };
+  /**
+   * Slack channels (spec §8 Slack channels, 2026-12-10): a stand-in Slack in
+   * tests; absent = Rowboat's Slack app from HARBOR_SLACK_CLIENT_ID, _SECRET and
+   * _SIGNING_SECRET, and none without them. `redirectUri` defaults to
+   * HARBOR_SLACK_REDIRECT_URL, else this org's own callback.
+   */
+  slack?: { api: SlackApi; redirectUri?: string } & SlackOptions;
 }
 
 /** What space agents run on in production: the gateway on each agent's key where the deployment bills, else the deployment's own model, else nothing. */
@@ -135,6 +145,7 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
     {
       ...(input.agentPresenceGraceMs !== undefined ? { presenceGraceMs: input.agentPresenceGraceMs } : {}),
       ...(input.linkPreviews ? { linkPreviews: input.linkPreviews } : {}),
+      ...(input.spaceAgent?.checkInAfterMs !== undefined ? { checkInAfterMs: input.spaceAgent.checkInAfterMs } : {}),
     },
   );
   // The mentions backfill (service.migrateMentions): idempotent, ledgered once per org, before the faces serve.
@@ -205,6 +216,15 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       )
     : undefined;
   wakeUps?.start();
+  // The space agents' check-ins (spec §8 The space agent, 2026-12-24): the same, for what is said in a space whose agent is proactive. A read-only org runs none.
+  const checkIns = spaceAgent
+    ? new CheckIns(
+        store,
+        (agentId, check, signal) => (service.readOnly ? Promise.resolve({ status: 'cancelled' as const }) : connectors.checkIn(agentId, check, signal)),
+        { ...(spaceAgent.checkInTickMs !== undefined ? { tickMs: spaceAgent.checkInTickMs } : {}) },
+      )
+    : undefined;
+  checkIns?.start();
   if (provider) service.startHosting(input.hosting?.tickMs);
   // The space graph (spec §8 Space graph, 2026-11-12): judged with Jev, when the deployment has its key.
   const jev = input.graph?.jev ?? jevFromEnv();
@@ -232,6 +252,26 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       connectionOptions,
     );
     service.startConnections();
+  }
+  // Slack channels (spec §8 Slack channels, 2026-12-10): Rowboat's own Slack app, when the deployment has one.
+  const slack: OrgRuntimeInput['slack'] = input.slack ?? (() => {
+    const api = slackApiFromEnv();
+    return api ? { api } : undefined;
+  })();
+  if (slack) {
+    const { api, redirectUri, ...slackOptions } = slack;
+    // Tokens are sealed like a platform credential, bound to the org and to whose they are (core/slack.ts names the scope).
+    service.attachSlack(
+      {
+        api,
+        orgId: input.orgId,
+        seal: (secret, scope) => seal(secret, input.orgId, scope),
+        unseal: (sealed, scope) => unseal(sealed, input.orgId, scope),
+        redirectUri: () => redirectUri ?? process.env.HARBOR_SLACK_REDIRECT_URL ?? `${orgUrl(service.org.address)}/v1/slack/oauth/callback`,
+      },
+      slackOptions,
+    );
+    await service.startSlack();
   }
   const auth = bindAuth(input.auth, store, () => !service.readOnly, replicasWorkspaces(store, service, connectors));
   const issuer = input.auth.metadata?.()?.authorizationServers[0];
@@ -264,10 +304,13 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       await service.stopHosting();
       await service.stopGraph();
       await service.stopConnections();
+      await service.stopSlack();
       // Before the connectors, whose stop ends the turns its runs wait on.
       const wakeUpsStopped = wakeUps?.stop();
+      const checkInsStopped = checkIns?.stop();
       await connectors.stopAll();
       await wakeUpsStopped;
+      await checkInsStopped;
     },
   };
 }

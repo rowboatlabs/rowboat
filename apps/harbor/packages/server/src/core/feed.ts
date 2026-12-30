@@ -28,6 +28,7 @@ import {
   type TopicListing,
   type TopicRemoval,
 } from '@rowboat/spaces-protocol';
+import type { SessionMark, SlackSource } from '@rowboat/spaces-protocol';
 import type { z } from 'zod';
 import { HarborError } from '../errors.js';
 import { legacyToTokens } from '../mentions-backfill.js';
@@ -35,7 +36,7 @@ import type { Notifier } from '../notify.js';
 import { canHandSecrets, canReadSecret, enforce, isAuthor } from '../policy.js';
 import { assertSealingConfigured, seal, unseal } from '../sealing.js';
 import { parseSearchQuery, snippetAround } from '../search.js';
-import type { MessageWindow, SearchScope, StoredPollVote, StoredReaction } from '../store.js';
+import type { MessageWindow, SearchScope, StoredPollVote, StoredReaction, StoredSlackMessage } from '../store.js';
 import type { Assets } from './assets.js';
 import { forPeople, type InvocationOutbox, type Invocations } from './invocations.js';
 import { Kernel, type ActorCtx } from './kernel.js';
@@ -103,6 +104,26 @@ export interface PostOptions {
   /** The space's browser asking someone to sign in (2026-12-07). */
   browserLogin?: BrowserLoginCard;
   quiet?: boolean;
+  /**
+   * A message that came from a mirrored Slack channel (spec §8 Slack
+   * channels, 2026-12-10): its Slack counterpart, recorded in the post's
+   * transaction so a redelivery is refused (conflict), and the Slack author
+   * when no member of the space connected that Slack user. Never sent back.
+   */
+  slack?: { source: SlackSource; author?: NonNullable<Attribution['slack']> };
+}
+
+/** What a posted message owes the space's agent (core/space-agent.ts `said`), inside the message's transaction. */
+export interface CheckInHook {
+  said(space: Space, message: Message): Promise<void>;
+}
+
+/** What a mirrored space's posts are handed to (core/slack.ts): queued in the post's transaction, sent after it commits. */
+export interface MirrorHook {
+  /** Queues the message for its space's Slack channel when the space mirrors one; true if queued. */
+  queue(space: Space, message: Message): Promise<boolean>;
+  /** After the commit: something was queued. */
+  queued(): void;
 }
 
 /** What posts made inside one space lock leave to do once it commits: invocation frames, and a notification decision per message. */
@@ -111,6 +132,8 @@ export interface PostBatch {
   posted: Message[];
   /** Every message the lock wrote, quiet ones too: their link cards are fetched once it commits (2026-12-20, link-cards.ts). */
   written: Message[];
+  /** A message was queued for Slack in this lock (spec §8 Slack channels, 2026-12-10). */
+  mirrored?: boolean;
 }
 
 /** Poll duration when the create request names none — Discord's default. */
@@ -119,6 +142,25 @@ const DEFAULT_POLL_HOURS = 24;
 /** The stamped addresses as they ride a Message (core.ts). */
 function stampFields(stamps: MentionStamps): Pick<Message, 'mentions' | 'mentionsHere' | 'mentionsRowboat'> {
   return { mentions: [...stamps.members], mentionsHere: stamps.here, mentionsRowboat: stamps.rowboat };
+}
+
+/** A Slack message already in the space: a redelivery that raced the first, and the post rolls back. */
+export class SlackDuplicate extends Error {
+  constructor() {
+    super('that Slack message is already in this space');
+  }
+}
+
+/** A stored Slack counterpart as the wire carries it. */
+export function slackSourceOf(r: StoredSlackMessage): SlackSource {
+  return {
+    direction: r.direction,
+    workspace: { id: r.teamId, domain: r.domain },
+    channelId: r.channelId,
+    ts: r.ts,
+    ...(r.threadTs ? { threadTs: r.threadTs } : {}),
+    ...(r.permalink ? { permalink: r.permalink } : {}),
+  };
 }
 
 function stampsOf(message: Message): MentionStamps {
@@ -141,6 +183,19 @@ export class Feed {
     /** Absent = no link cards on reads (2026-12-20, link-cards.ts). */
     private readonly cards?: LinkCards,
   ) {}
+
+  private mirror: MirrorHook | undefined;
+  private checkIns: CheckInHook | undefined;
+
+  /** Check-ins (spec §8 The space agent, 2026-12-24): what is said in a proactive space makes its agent's next look due. */
+  attachCheckIns(hook: CheckInHook): void {
+    this.checkIns = hook;
+  }
+
+  /** Slack channels (spec §8 Slack channels, 2026-12-10): a mirrored space's posts are queued for Slack. */
+  attachMirror(hook: MirrorHook): void {
+    this.mirror = hook;
+  }
 
   // --- mentions (protocol mentions.ts, 2026-09-10) -----------------------------
   // The org stamps who a message addresses from its mention TOKENS alone —
@@ -205,6 +260,8 @@ export class Feed {
     // A chart proposal's card shows the proposal as it stands (2026-12-01).
     const proposals = new Map<string, ChartProposal>();
     for (const p of await this.k.store.listChartProposalsByIds(spaceId, messages.flatMap((m) => (m.chartProposal ? [m.chartProposal.id] : [])))) proposals.set(p.id, p);
+    // A mirrored message carries its Slack counterpart: one from Slack always, one sent there once Slack took it (spec §8 Slack channels, 2026-12-10).
+    const sources = await this.slackSources(spaceId, messages);
     // The link cards Harbor already has (2026-12-20), so a row lands at its final height.
     const cards = (await this.cards?.forMessages(spaceId, messages, { backfill: true })) ?? new Map<string, LinkPreview[]>();
     return messages.map((m) => ({
@@ -216,7 +273,16 @@ export class Feed {
       ...(m.task ? { task: tasks.get(m.task.id) ?? m.task } : {}),
       ...(m.chartProposal ? { chartProposal: proposals.get(m.chartProposal.id) ?? m.chartProposal } : {}),
       ...(cards.has(m.id) ? { linkPreviews: cards.get(m.id)! } : {}),
+      ...(!m.slackSource && sources.has(m.id) ? { slackSource: sources.get(m.id)! } : {}),
     }));
+  }
+
+  /** The Slack counterparts of mirrored messages, both ways, from the one table that records them (core/slack.ts). */
+  private async slackSources(spaceId: string, messages: readonly Message[]): Promise<Map<string, SlackSource>> {
+    const sources = new Map<string, SlackSource>();
+    const ids = messages.filter((m) => !m.slackSource && !m.deletedAt).map((m) => m.id);
+    for (const r of await this.k.store.listSlackMirrorMessages(spaceId, ids)) sources.set(r.messageId, slackSourceOf(r));
+    return sources;
   }
 
   /** The page a caller gets: what it asked for, or the default, within the cap (a thread's cap is also its default). */
@@ -420,6 +486,8 @@ export class Feed {
     }
     const cards = (await this.cards?.forMessages(spaceId, [message]))?.get(message.id);
     if (cards) folded.linkPreviews = cards;
+    const source = (await this.slackSources(spaceId, [message])).get(message.id);
+    if (source) folded.slackSource = source;
     return folded;
   }
 
@@ -457,6 +525,7 @@ export class Feed {
    */
   settle(space: Space, batch: PostBatch): void {
     this.invocations?.flush(batch.outbox);
+    if (batch.mirrored) this.mirror?.queued();
     if (this.notifier) for (const message of batch.posted) void this.notifier.onMessage(space, message);
     this.cards?.warm(batch.written);
   }
@@ -469,7 +538,9 @@ export class Feed {
    */
   async postWithin(ctx: ActorCtx, space: Space, input: NewMessage, opts: PostOptions, batch: PostBatch): Promise<{ message: Message; invocations: Invocation[] }> {
     const spaceId = space.id;
-    const author = this.k.attributionOf(ctx, input);
+    const attributed = this.k.attributionOf(ctx, input);
+    // A Slack author is provenance on the mirror's own member, as imported history is (2026-11-16): never a Rowboat identity.
+    const author: Attribution = opts.slack?.author ? { ...attributed, slack: opts.slack.author } : attributed;
 
     const stamps = await this.stampsFor(spaceId, input.body);
     const secrets = await this.secretsFor(ctx, space, input, stamps.members);
@@ -480,8 +551,22 @@ export class Feed {
     let finishing: Invocation | undefined;
     let raising: Invocation | undefined;
     const invoke = async (message: Message): Promise<{ message: Message; invocations: Invocation[] }> => {
+      if (opts.slack) {
+        const { source } = opts.slack;
+        const recorded = await this.k.store.putSlackMirrorMessage({
+          spaceId, messageId: message.id, ...(message.threadRoot ? { rootId: message.threadRoot } : {}), direction: 'in',
+          teamId: source.workspace.id, domain: source.workspace.domain, channelId: source.channelId, ts: source.ts,
+          ...(source.threadTs ? { threadTs: source.threadTs } : {}), ...(source.permalink ? { permalink: source.permalink } : {}),
+        });
+        if (!recorded) throw new SlackDuplicate();
+      } else if (this.mirror && (await this.mirror.queue(space, message))) batch.mirrored = true;
       if (opts.quiet) return { message, invocations: [] };
       batch.posted.push(message);
+      // In the message's own transaction, so what is said is never missed by the look it is owed (core/space-agent.ts).
+      await this.checkIns?.said(space, message);
+      // What arrives from Slack addresses no one (spec §8 Slack channels): it notifies as any message does, and wakes
+      // no agent, even one a person was talking to in that thread or an autonomous space's DRI (Ramnique's review, 2026-12-10).
+      if (opts.slack) return { message, invocations: [] };
       if (!this.invocations) return { message, invocations: [] };
       // Recorded before the answer below finishes its turn: Jev may tag
       // someone for this message later, at this depth (spec §8 Jev, 2026-10-07).
@@ -539,6 +624,7 @@ export class Feed {
           ...(opts.browserLogin ? { browserLogin: opts.browserLogin } : {}),
           ...(input.peopleOnly ? { peopleOnly: true as const } : {}),
           ...(secrets ? { secrets: secrets.card } : {}),
+          ...(opts.slack ? { slackSource: opts.slack.source } : {}),
           ...stampFields(stamps),
         };
         await this.k.store.appendMessage(message);
@@ -605,6 +691,7 @@ export class Feed {
         ...(input.peopleOnly ? { peopleOnly: true as const } : {}),
         ...(secrets ? { secrets: secrets.card } : {}),
         ...(input.session ? { session: input.session } : {}),
+        ...(opts.slack ? { slackSource: opts.slack.source } : {}),
         ...stampFields(stamps),
       };
       await this.k.store.appendMessage(message);
@@ -1123,12 +1210,15 @@ export class Feed {
       }
       const topic = await this.k.store.getTopicByRoot(spaceId, root.id);
       if (topic) throw new HarborError('invalid_request', `this thread has a topic, and a discussion is never a session (${topic.id})`);
-      const title = input.session?.title ?? null;
-      if ((root.session?.title ?? null) === title) return this.foldLive(spaceId, root); // idempotent, no event
-      await this.k.store.setThreadSession(spaceId, root.id, title);
-      await this.k.appendNext(spaceId, this.k.now(), { type: 'thread_session', rootMessageId: root.id, session: input.session, by });
+      // A retitle that names no kind keeps the one the root has (2026-12-24): set_session takes a title only,
+      // and an agent renaming a huddle's thread must not make it a plain session. Unmarking clears both.
+      const kind = input.session ? (input.session.kind ?? root.session?.kind) : undefined;
+      const next: SessionMark | null = input.session ? { title: input.session.title, ...(kind ? { kind } : {}) } : null;
+      if ((root.session?.title ?? null) === (next?.title ?? null) && root.session?.kind === next?.kind) return this.foldLive(spaceId, root); // idempotent, no event
+      await this.k.store.setThreadSession(spaceId, root.id, next);
+      await this.k.appendNext(spaceId, this.k.now(), { type: 'thread_session', rootMessageId: root.id, session: next, by });
       const { session: _was, ...rest } = root;
-      return this.foldLive(spaceId, input.session ? { ...rest, session: input.session } : rest);
+      return this.foldLive(spaceId, next ? { ...rest, session: next } : rest);
     });
   }
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { NoteReferences } from '@x/shared/dist/note-references.js'
 import { NoteKeyboard, NoteReferencesPanel } from './note-references-panel'
+import { noteDialogs } from '@/lib/note-actions'
 import { noteReferencesPanel } from '@/lib/note-references-panel'
 
 const ADA = 'knowledge/People/Ada.md'
@@ -101,7 +102,7 @@ describe('NoteReferencesPanel', () => {
 
 describe('NoteKeyboard', () => {
     it('toggles the panel with ⌘⇧L, even from the text', () => {
-        render(<NoteKeyboard />)
+        render(<NoteKeyboard path="knowledge/Notes/Plan.md" />)
         const editor = document.createElement('div')
         editor.setAttribute('contenteditable', 'true')
         document.body.appendChild(editor)
@@ -113,7 +114,7 @@ describe('NoteKeyboard', () => {
     })
 
     it('opens the notes sheet with ? outside the text only', async () => {
-        render(<NoteKeyboard />)
+        render(<NoteKeyboard path="knowledge/Notes/Plan.md" />)
         const editor = document.createElement('div')
         editor.setAttribute('contenteditable', 'true')
         document.body.appendChild(editor)
@@ -122,6 +123,21 @@ describe('NoteKeyboard', () => {
         fireEvent.keyDown(document.body, { key: '?' })
         const dialog = await screen.findByRole('dialog')
         expect(within(dialog).getByText('Show or hide backlinks and unlinked mentions')).toBeInTheDocument()
+        editor.remove()
+    })
+
+    it('opens the move picker for the note with m, outside the text only (B6)', () => {
+        render(<NoteKeyboard path="knowledge/Notes/Plan.md" />)
+        const editor = document.createElement('div')
+        editor.setAttribute('contenteditable', 'true')
+        document.body.appendChild(editor)
+        fireEvent.keyDown(editor, { key: 'm' })
+        expect(noteDialogs.get()).toBeNull()
+        fireEvent.keyDown(document.body, { key: 'm', metaKey: true })
+        expect(noteDialogs.get()).toBeNull()
+        fireEvent.keyDown(document.body, { key: 'm' })
+        expect(noteDialogs.get()).toEqual({ kind: 'move', path: 'knowledge/Notes/Plan.md' })
+        noteDialogs.close()
         editor.remove()
     })
 })

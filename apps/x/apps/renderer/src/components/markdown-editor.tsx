@@ -25,6 +25,8 @@ import { Markdown } from 'tiptap-markdown'
 import { useEffect, useCallback, useMemo, useRef, useState, forwardRef, useImperativeHandle, type ReactNode } from 'react'
 import { Calendar, ChevronDown, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/kit/button'
+import { replaceChangedBlocks } from '@/lib/replace-changed-blocks'
+import { saveNote } from '@/lib/save-note'
 import { sayFailed } from '@/lib/say-failed'
 
 // Zero-width space used as invisible marker for blank lines
@@ -306,6 +308,7 @@ import { rankNotes } from '@/lib/note-search'
 import { ensureMarkdownExtension, normalizeWikiPath, splitWikiFragment, wikiLabel } from '@/lib/wiki-links'
 import { extractAllFrontmatterValues, buildFrontmatter } from '@/lib/frontmatter'
 import { RowboatMentionPopover } from './rowboat-mention-popover'
+import { SLASH_COMMANDS, filterSlashCommands, slashQuery, type SlashCommand } from '@/lib/slash-commands'
 import '@/styles/editor.css'
 
 type RowboatMentionMatch = {
@@ -690,6 +693,15 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   const atKeyStateRef = useRef<{ open: boolean; options: string[]; value: string }>({ open: false, options: [], value: '' })
   const handleSelectAtMentionRef = useRef<(value: string) => void>(() => {})
 
+  // "/" menu state (2026-12-23, sprint B6), the same shape as @'s.
+  const [activeSlash, setActiveSlash] = useState<{ range: { from: number; to: number }; query: string } | null>(null)
+  const [slashAnchorPosition, setSlashAnchorPosition] = useState<{ left: number; top: number } | null>(null)
+  const [slashCommandValue, setSlashCommandValue] = useState<string>('')
+  const slashKeyStateRef = useRef<{ open: boolean; options: string[]; value: string }>({ open: false, options: [], value: '' })
+  const handleSelectSlashRef = useRef<(id: string) => void>(() => {})
+  // Esc leaves "/query" as text: the menu stays shut for that line until the "/" is gone.
+  const slashDismissedAtRef = useRef<number | null>(null)
+
   // Keep ref in sync with state for the plugin to access
   selectionHighlightRef.current = selectionHighlight
   wikiLinksRef.current = wikiLinks
@@ -867,6 +879,37 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             event.stopPropagation()
             const selected = state.options.includes(state.value) ? state.value : state.options[0]
             handleSelectWikiLinkRef.current(selected)
+            return true
+          }
+        }
+
+        // "/" menu keyboard handling (B6)
+        const slashState = slashKeyStateRef.current
+        if (slashState.open) {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            slashDismissedAtRef.current = view.state.selection.$from.start()
+            setActiveSlash(null)
+            setSlashAnchorPosition(null)
+            setSlashCommandValue('')
+            return true
+          }
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            if (slashState.options.length === 0) return true
+            event.preventDefault()
+            event.stopPropagation()
+            const currentIndex = Math.max(0, slashState.options.indexOf(slashState.value))
+            const delta = event.key === 'ArrowDown' ? 1 : -1
+            const nextIndex = (currentIndex + delta + slashState.options.length) % slashState.options.length
+            setSlashCommandValue(slashState.options[nextIndex])
+            return true
+          }
+          if ((event.key === 'Enter' || event.key === 'Tab') && slashState.options.length > 0) {
+            event.preventDefault()
+            event.stopPropagation()
+            const selected = slashState.options.includes(slashState.value) ? slashState.value : slashState.options[0]
+            handleSelectSlashRef.current(selected)
             return true
           }
         }
@@ -1173,6 +1216,42 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     })
   }, [editor])
 
+  // "/" on an empty top-level line opens the block menu (B6). Not in a list,
+  // a quote, a table or code: there the line is already a kind of block.
+  const updateSlashState = useCallback(() => {
+    if (!editor) return
+    const close = () => {
+      setActiveSlash(null)
+      setSlashAnchorPosition(null)
+    }
+    const { selection } = editor.state
+    if (!selection.empty || !editor.isEditable) return close()
+    const { $from } = selection
+    if ($from.depth !== 1 || $from.parent.type.name !== 'paragraph') return close()
+    const query = slashQuery($from.parent.textContent, $from.parentOffset)
+    if (query === null) {
+      slashDismissedAtRef.current = null
+      return close()
+    }
+    if (slashDismissedAtRef.current === $from.start()) return close()
+    setActiveSlash({ range: { from: $from.start(), to: selection.from }, query })
+    const wrapper = wrapperRef.current
+    if (!wrapper) return setSlashAnchorPosition(null)
+    const coords = editor.view.coordsAtPos(selection.from)
+    const wrapperRect = wrapper.getBoundingClientRect()
+    setSlashAnchorPosition({ left: coords.left - wrapperRect.left, top: coords.bottom - wrapperRect.top })
+  }, [editor])
+
+  useEffect(() => {
+    if (!editor) return
+    editor.on('update', updateSlashState)
+    editor.on('selectionUpdate', updateSlashState)
+    return () => {
+      editor.off('update', updateSlashState)
+      editor.off('selectionUpdate', updateSlashState)
+    }
+  }, [editor, updateSlashState])
+
   useEffect(() => {
     if (!editor || !wikiLinks) return
     editor.on('update', updateWikiLinkState)
@@ -1226,33 +1305,18 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       // Normalize for comparison (trim trailing whitespace from lines)
       const normalizeForCompare = (s: string) => s.split('\n').map(line => line.trimEnd()).join('\n').trim()
       if (normalizeForCompare(currentContent) !== normalizeForCompare(content)) {
-        // Preserve scroll + selection across an external content sync. setContent()
-        // resets the selection to the top of the doc and ProseMirror scrolls it into
-        // view; without restoring, a background writer touching the open file (graph
-        // builder, live-note runner, version-history commit) yanks the viewport back
+        // Preserve scroll across an external content sync. ProseMirror can scroll the
+        // selection into view; without restoring, a background writer touching the open
+        // file (graph builder, live-note runner, version-history commit) yanks the viewport back
         // to the top repeatedly — making the note impossible to scroll. This editor
         // instance is bound to a single note path, so the prior scrollTop is always
         // valid for the reloaded content.
         const wrapper = wrapperRef.current
         const prevScrollTop = wrapper?.scrollTop ?? 0
-        const hadFocus = editor.isFocused
-        const { from: prevFrom, to: prevTo } = editor.state.selection
-
         isInternalUpdate.current = true
-        const preprocessed = preprocessMarkdown(content)
-        // Treat tab-open content as baseline: do not add hydration to undo history.
-        editor.chain().setMeta('addToHistory', false).setContent(preprocessed).run()
-
-        // Only restore the caret for a focused editor, so we never steal focus or
-        // scroll for a passive viewer. Clamp to the (possibly shorter) new doc.
-        if (hadFocus) {
-          const docSize = editor.state.doc.content.size
-          const from = Math.min(prevFrom, docSize)
-          const to = Math.min(prevTo, docSize)
-          try {
-            editor.chain().setMeta('addToHistory', false).setTextSelection({ from, to }).run()
-          } catch { /* selection no longer valid in the new doc — ignore */ }
-        }
+        // Only the blocks that differ, so the caret stays with its text. Not in
+        // undo history: tab-open content is the baseline.
+        replaceChangedBlocks(editor, preprocessMarkdown(content))
         isInternalUpdate.current = false
 
         // Restore scroll last so it wins over any scrollIntoView triggered above.
@@ -1463,11 +1527,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                     const before = content.slice(0, insertAt)
                     const after = content.slice(insertAt)
                     const updated = before + '\n\n' + openTag + '\n' + closeTag + after
-                    await window.ipc.invoke('workspace:writeFile', {
-                      path: notePath,
-                      data: updated,
-                      opts: { encoding: 'utf8' },
-                    })
+                    await saveNote(notePath, updated, { data: content, etag: file.etag })
                   }
                 }
               } catch (err) {
@@ -1519,7 +1579,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   const handleScroll = useCallback(() => {
     updateWikiLinkState()
     updateAtMentionState()
-  }, [updateWikiLinkState, updateAtMentionState])
+    updateSlashState()
+  }, [updateWikiLinkState, updateAtMentionState, updateSlashState])
 
   const showWikiPopover = Boolean(wikiLinks && activeWikiLink && anchorPosition)
   const wikiOptions = useMemo(() => {
@@ -1603,6 +1664,37 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   useEffect(() => {
     handleSelectAtMentionRef.current = handleSelectAtMention
   }, [handleSelectAtMention])
+
+  // "/" menu options and selection (B6)
+  const slashOptions = useMemo<SlashCommand[]>(() => (activeSlash ? filterSlashCommands(activeSlash.query) : []), [activeSlash])
+  const slashOptionIds = useMemo(() => slashOptions.map((c) => c.id as string), [slashOptions])
+  const showSlashPopover = Boolean(activeSlash && slashAnchorPosition && slashOptions.length > 0)
+
+  useEffect(() => {
+    slashKeyStateRef.current = { open: showSlashPopover, options: slashOptionIds, value: slashCommandValue }
+  }, [showSlashPopover, slashOptionIds, slashCommandValue])
+
+  useEffect(() => {
+    if (!showSlashPopover) {
+      setSlashCommandValue('')
+      return
+    }
+    setSlashCommandValue((prev) => (slashOptionIds.includes(prev) ? prev : slashOptionIds[0] ?? ''))
+  }, [showSlashPopover, slashOptionIds])
+
+  const handleSelectSlash = useCallback((id: string) => {
+    if (!editor || !activeSlash) return
+    const command = SLASH_COMMANDS.find((c) => c.id === id)
+    if (!command) return
+    command.run(editor, activeSlash.range)
+    setActiveSlash(null)
+    setSlashAnchorPosition(null)
+    setSlashCommandValue('')
+  }, [editor, activeSlash])
+
+  useEffect(() => {
+    handleSelectSlashRef.current = handleSelectSlash
+  }, [handleSelectSlash])
 
   // Handle keyboard shortcuts
   const handleKeyDown = useCallback((event: React.KeyboardEvent) => {
@@ -1769,6 +1861,44 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
                       <span className="font-medium">{opt.label}</span>
                       <span className="text-sm text-muted-foreground">{opt.description}</span>
                     </div>
+                  </CommandItem>
+                ))}
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
+        {/* "/" block menu (B6) */}
+        <Popover
+          open={showSlashPopover}
+          onOpenChange={(open) => {
+            if (!open) {
+              setActiveSlash(null)
+              setSlashAnchorPosition(null)
+              setSlashCommandValue('')
+            }
+          }}
+        >
+          <PopoverAnchor asChild>
+            <span
+              className="wiki-link-anchor"
+              style={slashAnchorPosition ? { left: slashAnchorPosition.left, top: slashAnchorPosition.top } : undefined}
+            />
+          </PopoverAnchor>
+          <PopoverContent
+            className="w-64 p-1"
+            align="start"
+            side="bottom"
+            collisionPadding={8}
+            onOpenAutoFocus={(event) => event.preventDefault()}
+            data-slash-menu
+          >
+            <Command shouldFilter={false} value={slashCommandValue} onValueChange={setSlashCommandValue} label="Insert a block">
+              {/* Never taller than the room the popover has, so a short window scrolls the list, not the page. */}
+              <CommandList className="max-h-[min(300px,var(--radix-popover-content-available-height,300px))]">
+                {slashOptions.map((c) => (
+                  <CommandItem key={c.id} value={c.id} onSelect={() => handleSelectSlash(c.id)}>
+                    <span className="truncate">{c.label}</span>
+                    <span className="ml-auto pl-2 font-mono text-xs text-muted-foreground">{c.hint}</span>
                   </CommandItem>
                 ))}
               </CommandList>

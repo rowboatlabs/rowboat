@@ -192,3 +192,23 @@ describe("workspace.readFile path boundary", () => {
     await expect(workspace.resolveExistingWorkspacePath("notes-link.txt")).resolves.toBe(targetPath);
   });
 });
+
+describe("workspace.rename while the file is being written", () => {
+  it("does not leave the write behind at the old path", async () => {
+    const workspace = await loadWorkspace();
+    const { etag } = await workspace.writeFile("knowledge/a.md", "one");
+    // The write has checked the etag and is putting the new text down.
+    const real = fs.writeFile;
+    let renaming: Promise<unknown> | undefined;
+    const spy = vi.spyOn(fs, "writeFile").mockImplementationOnce(async (...args) => {
+      renaming = workspace.rename("knowledge/a.md", "knowledge/b.md");
+      await new Promise((r) => setTimeout(r, 50));
+      return real(...args);
+    });
+    await workspace.writeFile("knowledge/a.md", "two", { expectedEtag: etag });
+    await renaming;
+    spy.mockRestore();
+    expect(await workspace.exists("knowledge/a.md")).toEqual({ exists: false });
+    expect((await workspace.readFile("knowledge/b.md")).data).toBe("two");
+  });
+});

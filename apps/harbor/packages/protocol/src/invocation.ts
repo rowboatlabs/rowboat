@@ -97,6 +97,12 @@ export const Invocation = z.object({
      */
     autonomy: z.object({ dri: MemberId.optional(), charter: z.boolean() }).optional(),
     /**
+     * When the space mirrors a Slack channel (spec §8 Slack channels,
+     * 2026-12-10): everything the agent posts there also goes to that
+     * channel, which may be shared with another company.
+     */
+    slack: z.object({ channelName: z.string(), shared: z.boolean() }).optional(),
+    /**
      * When the agent is a visitor here (2026-12-18, Membership.visitingFrom):
      * the space it is the agent of. `reports` says that space reports to
      * this one (2026-12-19: an agent added to a space by hand visits it and

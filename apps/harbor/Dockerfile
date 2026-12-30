@@ -33,6 +33,13 @@
 #   HARBOR_SPACE_AGENT_MODEL_URL and HARBOR_SPACE_AGENT_MODEL_KEY (optional,
 #     without billing: an OpenAI-format endpoint the deployment pays for, for
 #     space agents; HARBOR_SPACE_AGENT_MODEL names its model, else "Auto")
+#   HARBOR_SLACK_CLIENT_ID, HARBOR_SLACK_CLIENT_SECRET and
+#     HARBOR_SLACK_SIGNING_SECRET (optional, all or none; Rowboat's own Slack
+#     app — with them people connect their Slack identity and spaces mirror
+#     Slack channels, 2026-12-10; needs HARBOR_INTEGRATION_KEY to seal tokens)
+#     HARBOR_SLACK_REDIRECT_URL (the one redirect URL set on the Slack app,
+#     https://<apex>/v1/slack/oauth/callback; the events URL is
+#     https://<apex>/v1/slack/events)
 
 FROM node:22-slim AS build
 RUN corepack enable

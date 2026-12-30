@@ -342,6 +342,18 @@ export class Assets {
 
   // --- uploaded blobs --------------------------------------------------------
 
+  /**
+   * A space's uploaded file's bytes, for Harbor itself to hand on (2026-12-22: a mirrored space's attachments go to
+   * Slack as files). No actor: the caller already holds the message that links it, in this space.
+   */
+  async blobBytes(spaceId: string, hash: string): Promise<{ bytes: Uint8Array; mime: string } | undefined> {
+    if (!this.blobs) return undefined;
+    const stored = await this.k.store.getSpaceBlob(spaceId, hash);
+    if (!stored) return undefined;
+    const bytes = await this.blobs.get(hash);
+    return bytes ? { bytes, mime: stored.mime } : undefined;
+  }
+
   private requireBlobStore(): BlobStore {
     if (!this.blobs) {
       throw new HarborError('internal', 'file uploads are not configured on this org');

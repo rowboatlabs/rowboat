@@ -9,6 +9,8 @@ import {
   TooltipTrigger,
 } from "@/components/kit/tooltip"
 import { toast } from "@/components/kit/toast"
+import { VOICE_NOTE_RECORDING, VOICE_NOTE_TRANSCRIBING, replaceVoicePlaceholder, withVoiceTranscript } from "@/lib/recording-note"
+import { followNote, updateNote, type RecordedNote } from "@/lib/save-note"
 import { sayFailed } from "@/lib/say-failed"
 
 async function transcribeWithDeepgram(audioBlob: Blob): Promise<string | null> {
@@ -47,9 +49,7 @@ export function VoiceNoteButton({ onNoteCreated, variant = 'icon' }: { onNoteCre
   const [hasDeepgramKey, setHasDeepgramKey] = React.useState(false)
   const mediaRecorderRef = React.useRef<MediaRecorder | null>(null)
   const chunksRef = React.useRef<Blob[]>([])
-  const notePathRef = React.useRef<string | null>(null)
   const timestampRef = React.useRef<string | null>(null)
-  const relativePathRef = React.useRef<string | null>(null)
   // Keep a ref to always call the latest onNoteCreated (avoids stale closure in recorder.onstop)
   const onNoteCreatedRef = React.useRef(onNoteCreated)
   React.useEffect(() => { onNoteCreatedRef.current = onNoteCreated }, [onNoteCreated])
@@ -75,11 +75,11 @@ export function VoiceNoteButton({ onNoteCreated, variant = 'icon' }: { onNoteCre
       const noteName = `voice-memo-${timestamp}`
       const notePath = `knowledge/Voice Memos/${dateStr}/${noteName}.md`
 
+      const recorded: RecordedNote = { path: notePath, startedAt: now.toISOString() }
+
       timestampRef.current = timestamp
-      notePathRef.current = notePath
       // Relative path for linking (from knowledge/ root, without .md extension)
       const relativePath = `Voice Memos/${dateStr}/${noteName}`
-      relativePathRef.current = relativePath
 
       // Create the note immediately with a "Recording..." placeholder
       await window.ipc.invoke('workspace:mkdir', {
@@ -89,14 +89,14 @@ export function VoiceNoteButton({ onNoteCreated, variant = 'icon' }: { onNoteCre
 
       const initialContent = `---
 type: voice memo
-recorded: "${now.toISOString()}"
+recorded: "${recorded.startedAt}"
 path: ${relativePath}
 ---
 # Voice Memo
 
 ## Transcript
 
-*Recording in progress...*
+${VOICE_NOTE_RECORDING}
 `
       await window.ipc.invoke('workspace:writeFile', {
         path: notePath,
@@ -149,68 +149,29 @@ path: ${relativePath}
           sayFailed('Could not save the voice note', err)
         }
 
-        // Update note to show transcribing status
-        const currentNotePath = notePathRef.current
-        const currentRelativePath = relativePathRef.current
-        if (currentNotePath && currentRelativePath) {
-          const transcribingContent = `---
-type: voice memo
-recorded: "${new Date().toISOString()}"
-path: ${currentRelativePath}
----
-# Voice Memo
+        // Only the placeholder changes: the user may be writing in the note
+        // (2026-12-27, safe note saves).
+        await updateNote(recorded, (note) => note && replaceVoicePlaceholder(note, VOICE_NOTE_TRANSCRIBING))
+          .catch((err) => sayFailed('Could not update the voice note', err))
 
-## Transcript
-
-*Transcribing...*
-`
-          await window.ipc.invoke('workspace:writeFile', {
-            path: currentNotePath,
-            data: transcribingContent,
-            opts: { encoding: 'utf8' },
-          })
+        const transcript = await transcribeWithDeepgram(blob)
+        try {
+          await updateNote(recorded, (note) => transcript
+            ? withVoiceTranscript(note ?? initialContent, transcript)
+            : note && replaceVoicePlaceholder(note, '*Transcription failed. Please try again.*'))
+        } catch (err) {
+          sayFailed('Could not save the transcript', err)
+          return
         }
 
-        // Transcribe and update the note with the transcript
-        const transcript = await transcribeWithDeepgram(blob)
-        if (currentNotePath && currentRelativePath) {
-          const finalContent = transcript
-            ? `---
-type: voice memo
-recorded: "${new Date().toISOString()}"
-path: ${currentRelativePath}
----
-# Voice Memo
+        // Show the note, if the user has left it
+        await followNote(recorded)
+        onNoteCreatedRef.current?.(recorded.path)
 
-## Transcript
-
-${transcript}
-`
-            : `---
-type: voice memo
-recorded: "${new Date().toISOString()}"
-path: ${currentRelativePath}
----
-# Voice Memo
-
-## Transcript
-
-*Transcription failed. Please try again.*
-`
-          await window.ipc.invoke('workspace:writeFile', {
-            path: currentNotePath,
-            data: finalContent,
-            opts: { encoding: 'utf8' },
-          })
-
-          // Re-select to trigger refresh
-          onNoteCreatedRef.current?.(currentNotePath)
-
-          if (transcript) {
-            toast.success('Voice note transcribed')
-          } else {
-            toast.error('Transcription failed')
-          }
+        if (transcript) {
+          toast.success('Voice note transcribed')
+        } else {
+          toast.error('Transcription failed')
         }
       }
 

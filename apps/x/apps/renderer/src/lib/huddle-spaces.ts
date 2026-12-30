@@ -7,6 +7,8 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 export function ipcHuddleSpaces(orgId: string): HuddleSpaces {
     return {
         postMessage: (spaceId, input) => invokeSpace('spaces:postMessage', { orgId, spaceId, ...input }),
+        editMessage: (spaceId, messageId, body) => window.ipc.invoke('spaces:editMessage', { orgId, spaceId, messageId, body }),
+        deleteMessage: (spaceId, messageId) => window.ipc.invoke('spaces:deleteMessage', { orgId, spaceId, messageId }),
         openDirect: (memberId) => window.ipc.invoke('spaces:openDirect', { orgId, memberId }),
         listThread: (spaceId, rootMessageId) => window.ipc.invoke('spaces:listThread', { orgId, spaceId, rootMessageId }),
         listInvocations: async (spaceId, threadRootId) => (await window.ipc.invoke('spaces:listInvocations', { orgId, spaceId, threadRootId })).invocations,

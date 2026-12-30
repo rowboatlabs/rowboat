@@ -51,6 +51,10 @@ export function RichMarkdownViewer({ content, onToggleTask, onOpenLink }: {
   const onOpenLinkRef = useRef(onOpenLink)
   onOpenLinkRef.current = onOpenLink
   const editorRef = useRef<Editor | null>(null)
+  // The markdown the editor holds. The editor is built with the first content, so the
+  // effect below sets it again only when it really changed (2026-12-23): a second parse of
+  // the whole file on every open was a third of opening a long page.
+  const shownRef = useRef(content)
   const taskPositionsRef = useRef(new WeakMap<ProseMirrorNode, () => number | undefined>())
   const editor = useEditor({
     editable: false,
@@ -167,7 +171,8 @@ export function RichMarkdownViewer({ content, onToggleTask, onOpenLink }: {
   editorRef.current = editor
 
   useEffect(() => {
-    if (!editor) return
+    if (!editor || shownRef.current === content) return
+    shownRef.current = content
     editor.chain().setMeta('addToHistory', false).setContent(preprocessMarkdown(content)).run()
   }, [content, editor])
 

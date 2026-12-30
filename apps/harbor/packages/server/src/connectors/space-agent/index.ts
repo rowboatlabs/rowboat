@@ -14,7 +14,8 @@ import type { Store } from '../../store.js';
 import type { ConnectorEnv, ConnectorPlatform, RunningConnector } from '../platforms.js';
 import { ownKeyModels, type SpaceAgentModels, type WebSearchRequest } from './models.js';
 import type { WakeUpOutcome } from './wake-ups.js';
-import { requestMessage, systemPrompt, wakeMessage } from './prompt.js';
+import type { CheckInInput, CheckInOutcome } from './check-ins.js';
+import { CHECK_IN_MESSAGES_MAX, checkInMessage, requestMessage, systemPrompt, wakeMessage } from './prompt.js';
 import { spaceAgentTools } from './tools.js';
 import { StoreTurnRepo } from './turn-store.js';
 
@@ -46,6 +47,13 @@ import { StoreTurnRepo } from './turn-store.js';
 // worker's run. Such a turn chains to nothing (Arjun: "you shouldn't
 // programatically give it history"): the agent reads what it posted and
 // wrote before with its tools.
+//
+// Check-ins (2026-12-24, "Home" in rowboat): the third way a turn starts.
+// The org's worker (check-ins.ts) decides when a proactive space is owed a
+// look and calls `checkIn` here, which hands the agent what was said since
+// it last looked. Like a wake-up it is no
+// Invocation and chains to nothing; unlike one it is given the new messages,
+// since they are what the turn is about.
 
 const LIST_EVERY_MS = 60_000;
 const MAX_CHAINED_TURNS = 20;
@@ -311,27 +319,75 @@ class SpaceAgentConnector implements RunningConnector {
    * signal is the run's timeout, and stopping this connector stops the turn.
    */
   async wakeUp(entry: CalendarEntry, signal: AbortSignal): Promise<WakeUpOutcome> {
-    if (this.stopped) return { status: 'cancelled' };
-    const abort = new AbortController();
-    const stop = () => abort.abort();
-    signal.addEventListener('abort', stop, { once: true });
-    let settle!: () => void;
-    const key = `wake:${entry.id}:${this.ids()}`;
-    this.running.set(key, { done: new Promise<void>((resolve) => (settle = resolve)), abort });
-    try {
+    return this.unasked(`wake:${entry.id}`, signal, { status: 'cancelled' }, async (stop) => {
       const scene = await this.scene(entry.spaceId);
       if (!scene) return { status: 'cancelled' };
       const names = new Map(scene.members.map((m) => [m.id, m.displayName]));
       const { turnId, outcome, ownKey } = await this.turn(scene, {
         input: wakeMessage({ entry, names, now: new Date().toISOString() }),
         activity: () => {},
-        signal: abort.signal,
+        signal: stop,
       });
       if (outcome.status === 'completed') return { status: 'completed', turnId };
       // Stopped by the run's timeout, not by Harbor closing: that is a failure, tried again.
       if (outcome.status === 'cancelled') return signal.aborted ? { status: 'failed', turnId, error: 'I stopped: this took longer than a wake-up may.' } : { status: 'cancelled', turnId };
       if (outcome.status === 'failed') return { status: 'failed', turnId, error: failureLine(outcome.error, outcome.code, ownKey) };
       return { status: 'failed', turnId, error: 'I stopped waiting on something I cannot ask for on a wake-up.' };
+    });
+  }
+
+  /**
+   * One check-in (2026-12-24, check-ins.ts): a turn told what was said in the
+   * agent's space since it last looked, in no thread, to its end. The worker owns when; this reads the new messages
+   * as the agent, so what it is handed is what it may read. With nothing
+   * new from anyone else there is nothing to look at, and no turn runs.
+   */
+  async checkIn(input: CheckInInput, signal: AbortSignal): Promise<CheckInOutcome> {
+    return this.unasked(`check:${input.spaceId}`, signal, { status: 'cancelled' }, async (stop) => {
+      const { env } = this;
+      const scene = await this.scene(input.spaceId);
+      if (!scene) return { status: 'cancelled' };
+      // The newest page, so a long silence since the last look hands over what was said lately, not what was said first.
+      const page = await env.service.listStream(env.ctx, input.spaceId, { replies: true, limit: CHECK_IN_MESSAGES_MAX });
+      const fresh = page.messages.filter((m) => m.offset > input.since && m.offset <= input.upTo && !m.deletedAt);
+      if (!fresh.some((m) => m.author.memberId !== scene.agent.id)) return { status: 'nothing' };
+      const roots = new Map([...page.threadRoots, ...page.messages.filter((m) => m.threadRoot === undefined)].map((m) => [m.id, m]));
+      const { turnId, outcome, ownKey } = await this.turn(scene, {
+        input: checkInMessage({
+          space: scene.space,
+          agentId: scene.agent.id,
+          messages: fresh,
+          roots,
+          // The page was full and all of it new: there is more below it that this does not show.
+          earlier: page.hasMore && fresh.length === page.messages.length,
+          names: new Map(scene.members.map((m) => [m.id, m.displayName])),
+          now: new Date().toISOString(),
+        }),
+        activity: () => {},
+        signal: stop,
+      });
+      if (outcome.status === 'completed') return { status: 'completed', turnId };
+      if (outcome.status === 'cancelled') return signal.aborted ? { status: 'failed', turnId, error: 'the check took longer than it may' } : { status: 'cancelled', turnId };
+      if (outcome.status === 'failed') return { status: 'failed', turnId, error: failureLine(outcome.error, outcome.code, ownKey) };
+      return { status: 'failed', turnId, error: 'the check stopped waiting on something it cannot ask for' };
+    });
+  }
+
+  /**
+   * A turn nobody asked for, a wake-up's or a check-in's: counted among what
+   * is running, so stopping this connector stops it, and stopped by its
+   * caller's signal, which is the run's timeout.
+   */
+  private async unasked<T>(what: string, signal: AbortSignal, cancelled: T, run: (stop: AbortSignal) => Promise<T>): Promise<T> {
+    if (this.stopped) return cancelled;
+    const abort = new AbortController();
+    const stop = () => abort.abort();
+    signal.addEventListener('abort', stop, { once: true });
+    let settle!: () => void;
+    const key = `${what}:${this.ids()}`;
+    this.running.set(key, { done: new Promise<void>((resolve) => (settle = resolve)), abort });
+    try {
+      return await run(abort.signal);
     } finally {
       signal.removeEventListener('abort', stop);
       this.running.delete(key);

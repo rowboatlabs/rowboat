@@ -15,6 +15,10 @@ export const SHORTCUTS = {
     newNote: ['mod', 'shift', 'N'],
     // Capture a to-do from anywhere (2026-12-22, sprint T4): a small box, not a trip to Home.
     quickAddTodo: ['mod', 'shift', 'T'],
+    // Today's scratch note (2026-12-23, sprint B5): J for journal, opened from anywhere,
+    // and D for daily: a line added to it from anywhere, in a small box, as ⌘⇧T is for a to-do.
+    openDailyNote: ['mod', 'shift', 'J'],
+    captureDailyNote: ['mod', 'shift', 'D'],
     search: ['mod', 'K'],
     // Find on the open page, as Finder and Drive find a file (2026-12-21, Gagan in rowboat: "use a
     // diff shortcut for search on files cause cmd k is for the whole space"). ⌘K searches everything.

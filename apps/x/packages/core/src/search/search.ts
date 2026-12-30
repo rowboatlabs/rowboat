@@ -203,6 +203,8 @@ async function searchChats(query: string, limit: number, sessions: ChatSessionMe
     });
   }
 
+  if (results.length >= limit || seenIds.size === titleBySession.size) return results;
+
   // Content search via grep on the turn logs.
   if (fs.existsSync(TURNS_DIR)) {
     try {
@@ -264,7 +266,7 @@ function grepFilesContaining(query: string, dir: string, includeGlobs: string[])
   return new Promise((resolve, reject) => {
     execFile(
       'grep',
-      ['-rilF', ...includeGlobs.map((g) => '--include=' + g), '--', query, dir],
+      ['-rilF', '--exclude-dir=.git', ...includeGlobs.map((g) => '--include=' + g), '--', query, dir],
       { maxBuffer: 8 * 1024 * 1024 },
       (error, stdout) => {
         // Exit code 1 = no matches.
@@ -332,7 +334,10 @@ function getFirstMatchingLine(filePath: string, query: string): Promise<string> 
     });
 
     rl.on('close', () => done(''));
-    stream.on('error', () => done(''));
+    rl.on('error', () => {
+      done('');
+      rl.close();
+    });
   });
 }
 
@@ -364,7 +369,10 @@ function readTurnSessionId(filePath: string): Promise<string | null> {
     });
 
     rl.on('close', () => done(null));
-    stream.on('error', () => done(null));
+    rl.on('error', () => {
+      done(null);
+      rl.close();
+    });
   });
 }
 
@@ -405,6 +413,7 @@ async function listKnowledgeFiles(dir: string): Promise<string[]> {
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
+        if (entry.name === '.git') continue;
         const nested = await listKnowledgeFiles(fullPath);
         results.push(...nested);
       } else if (entry.isFile()) {
@@ -444,8 +453,9 @@ async function readFirstLines(filePath: string, n: number): Promise<string> {
       resolve(lines.join(' ').substring(0, 150));
     });
 
-    stream.on('error', () => {
+    rl.on('error', () => {
       resolve('');
+      rl.close();
     });
   });
 }

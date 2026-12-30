@@ -76,6 +76,8 @@ export interface HarborOptions {
   connections?: OrgRuntimeInput['connections'];
   /** The space agent: a stand-in model and billing in tests (runtime.ts). */
   spaceAgent?: OrgRuntimeInput['spaceAgent'];
+  /** Slack channels: a stand-in Slack in tests (runtime.ts). */
+  slack?: OrgRuntimeInput['slack'];
   /** OpenRouter, for an org's own model key: a stand-in in tests (runtime.ts). */
   openRouter?: OrgRuntimeInput['openRouter'];
   /** Auth driver; defaults to dev tokens (never expose publicly). Pass an OidcAuthDriver for real deployments. */
@@ -127,6 +129,7 @@ export async function startHarbor(options: HarborOptions): Promise<RunningHarbor
     ...(options.graph ? { graph: options.graph } : {}),
     ...(options.connections ? { connections: options.connections } : {}),
     ...(options.spaceAgent ? { spaceAgent: options.spaceAgent } : {}),
+    ...(options.slack ? { slack: options.slack } : {}),
     ...(options.openRouter ? { openRouter: options.openRouter } : {}),
     ...(options.agentPresenceGraceMs !== undefined ? { agentPresenceGraceMs: options.agentPresenceGraceMs } : {}),
     ...(options.linkPreviews ? { linkPreviews: options.linkPreviews } : {}),

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { useMeetingTranscription, CalendarEventMeta } from '@/hooks/useMeetingTranscription'
-import { splitFrontmatter } from '@/lib/frontmatter'
+import { withMeetingNotes } from '@/lib/recording-note'
+import { followNote, updateNote, type RecordedNote } from '@/lib/save-note'
 import { isMac } from '@/lib/shortcuts'
 import { sayFailed } from '@/lib/say-failed'
 import * as analytics from '@/lib/analytics'
@@ -15,7 +16,7 @@ export function useMeetingRecording({ meetingTranscription, handleVoiceNoteCreat
   /** Open (or refresh) the note a recording writes into. */
   handleVoiceNoteCreated: (notePath: string) => Promise<void>
 }) {
-  const meetingNotePathRef = useRef<string | null>(null)
+  const meetingNoteRef = useRef<RecordedNote | null>(null)
   const meetingRecordingStartedAtMsRef = useRef<number | null>(null)
   const pendingCalendarEventRef = useRef<CalendarEventMeta | undefined>(undefined)
   const [meetingSummarizing, setMeetingSummarizing] = useState(false)
@@ -28,12 +29,12 @@ export function useMeetingRecording({ meetingTranscription, handleVoiceNoteCreat
     const calEvent = pendingCalendarEventRef.current
     pendingCalendarEventRef.current = undefined
     setRecordingMeetingSource(calEvent?.source ?? null)
-    const notePath = await meetingTranscription.start(calEvent)
-    if (notePath) {
+    const recorded = await meetingTranscription.start(calEvent)
+    if (recorded) {
       meetingRecordingStartedAtMsRef.current = performance.now()
       analytics.meetingRecordingStarted(Boolean(calEvent))
-      meetingNotePathRef.current = notePath
-      await handleVoiceNoteCreated(notePath)
+      meetingNoteRef.current = recorded
+      await handleVoiceNoteCreated(recorded.path)
     }
   }, [meetingTranscription, handleVoiceNoteCreated])
 
@@ -63,11 +64,12 @@ export function useMeetingRecording({ meetingTranscription, handleVoiceNoteCreat
       setRecordingMeetingSource(null)
 
       // Read the final transcript and generate meeting notes via LLM
-      const notePath = meetingNotePathRef.current
-      if (notePath) {
+      const recorded = meetingNoteRef.current
+      if (recorded) {
         setMeetingSummarizing(true)
         try {
-          const result = await window.ipc.invoke('workspace:readFile', { path: notePath, encoding: 'utf8' })
+          await followNote(recorded)
+          const result = await window.ipc.invoke('workspace:readFile', { path: recorded.path, encoding: 'utf8' })
           const fileContent = result.data
           if (fileContent && fileContent.trim()) {
             // Extract meeting start time and calendar event from frontmatter
@@ -79,30 +81,21 @@ export function useMeetingRecording({ meetingTranscription, handleVoiceNoteCreat
             const calendarEventJson = calEventMatch?.[1]?.replace(/''/g, "'")
             const { notes } = await window.ipc.invoke('meeting:summarize', { transcript: fileContent, meetingStartTime, calendarEventJson })
             if (notes) {
-              // Prepend meeting notes above the existing transcript block
-              const { raw: fm, body } = splitFrontmatter(fileContent)
               const fmTitleMatch = fileContent.match(/^title:\s*(.+)$/m)
               const noteTitle = fmTitleMatch?.[1]?.trim() || 'Meeting Notes'
               const cleanedNotes = notes.replace(/^#{1,2}\s+.+\n+/, '')
-              // Extract the existing transcript block and preserve it as-is
-              const transcriptBlockMatch = body.match(/(```transcript\n[\s\S]*?\n```)/)
-              const transcriptBlock = transcriptBlockMatch?.[1] || ''
-              const newBody = `# ${noteTitle}\n\n` + cleanedNotes + (transcriptBlock ? '\n\n' + transcriptBlock : '')
-              const newContent = fm ? `${fm}\n${newBody}` : newBody
-              await window.ipc.invoke('workspace:writeFile', {
-                path: notePath,
-                data: newContent,
-                opts: { encoding: 'utf8' },
-              })
+              // Into the note as it is now: the user may have written in it
+              // during the meeting, and while these were generated.
+              await updateNote(recorded, (note) => withMeetingNotes(note ?? fileContent, cleanedNotes))
               // Refresh the file view
-              await handleVoiceNoteCreated(notePath)
+              await handleVoiceNoteCreated(recorded.path)
               // Notes are done — bring Rowboat to the foreground on the
               // finished note (the post-call "redirect"). The notification
               // below is background-only, so it only fires if the focus
               // grab didn't take.
               void window.ipc.invoke('app:focusMainWindow', null).catch(() => {})
               void window.ipc
-                .invoke('meeting:notifyNotesReady', { notePath, title: noteTitle })
+                .invoke('meeting:notifyNotesReady', { notePath: recorded.path, title: noteTitle })
                 .catch(() => { /* notification is best-effort */ })
             }
           }
@@ -111,7 +104,7 @@ export function useMeetingRecording({ meetingTranscription, handleVoiceNoteCreat
           sayFailed('Could not write the meeting notes', err)
         }
         setMeetingSummarizing(false)
-        meetingNotePathRef.current = null
+        meetingNoteRef.current = null
       }
     } else if (meetingTranscription.state === 'idle') {
       // On macOS, check screen recording permission before starting

@@ -121,6 +121,7 @@ import * as composioHandler from '@x/core/dist/composio/flows.js';
 import { oauthConnectBus, composioConnectBus, chatgptStatusBus } from '@x/core/dist/auth/connector-events.js';
 import { subscribeTtsChunks } from '@x/core/dist/voice/tts-bus.js';
 import { formatDictation } from '@x/core/dist/voice/format_dictation.js';
+import { decideSpeaker } from '@x/core/dist/spaces/huddle.js';
 import { endLiveSession, liveAvailability, liveVoices, onLiveGatewayEnd, prepareLiveSession, startLiveSession } from '@x/core/dist/voice/live.js';
 import * as typesafeClient from '@x/core/dist/typesafe/client.js';
 import { routeSpaceMessage } from '@x/core/dist/typesafe/route_message.js';
@@ -152,9 +153,10 @@ import { triggerRun as triggerAgentScheduleRun } from '@x/core/dist/agent-schedu
 import { search } from '@x/core/dist/search/search.js';
 import { resolveMeetingPrep } from '@x/core/dist/knowledge/meeting_prep.js';
 import { readPrepNoteForEvent } from '@x/core/dist/knowledge/meeting_prep_brief.js';
-import { invalidateKnowledgeIndex } from '@x/core/dist/knowledge/knowledge_index.js';
 import { noteIndex, onNoteIndexChange } from '@x/core/dist/knowledge/note_index.js';
+import { followWorkspaceChange } from '@x/core/dist/knowledge/follow_workspace.js';
 import { diskReferencesIO, findReferences } from '@x/core/dist/knowledge/note_references.js';
+import { captureToDailyNote, ensureDailyNote, type DailyNoteIO } from '@x/core/dist/knowledge/daily_note.js';
 import { linkMentionIn } from '@x/shared/dist/note-references.js';
 import { versionHistory, voice } from '@x/core';
 import { classifySchedule, processRowboatInstruction } from '@x/core/dist/knowledge/inline_tasks.js';
@@ -543,29 +545,10 @@ function queueChange(relPath: string): void {
 /**
  * Handle workspace change event from core watcher
  */
-function touchesKnowledge(event: z.infer<typeof workspaceShared.WorkspaceChangeEvent>): boolean {
-  const hit = (p: string | undefined) => typeof p === 'string' && p.startsWith('knowledge/');
-  switch (event.type) {
-    case 'created':
-    case 'changed':
-    case 'deleted':
-      return hit(event.path);
-    case 'moved':
-      return hit(event.from) || hit(event.to);
-    case 'bulkChanged':
-      return !event.paths || event.paths.some(hit);
-    default:
-      return false;
-  }
-}
-
 function handleWorkspaceChange(event: z.infer<typeof workspaceShared.WorkspaceChangeEvent>): void {
-  // Any knowledge-base change drops the cached index so the next read rebuilds.
-  if (touchesKnowledge(event)) {
-    invalidateKnowledgeIndex();
-    // The note index re-reads just the paths this event names (B3).
-    void noteIndex().apply(event);
-  }
+  // Drop the agents' cached index and move the note index on (B3). A child
+  // server's events take the same path over the relay (server-host.ts).
+  void followWorkspaceChange(event);
   // Debounce 'changed' events, emit others immediately
   if (event.type === 'changed' && event.path) {
     queueChange(event.path);
@@ -859,6 +842,21 @@ let updateNoticeConsumed = false;
  * Register all IPC handlers
  * Add new handlers here as you add channels to IPCChannels
  */
+// The workspace's disk for today's note (B5): a missing note reads as null.
+const dailyNoteIO: DailyNoteIO = {
+  async read(p) {
+    try {
+      return (await workspace.readFile(p, 'utf8')).data;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return null;
+      throw err;
+    }
+  },
+  async write(p, data) {
+    await workspace.writeFile(p, data, { encoding: 'utf8' });
+  },
+};
+
 export function setupIpcHandlers() {
   // Forward knowledge commit events to renderer for panel refresh
   versionHistory.onCommit(() => emitKnowledgeCommitEvent());
@@ -1215,6 +1213,7 @@ export function setupIpcHandlers() {
       return {};
     },
     'huddle:liveSession': async (_event, args) => startLiveSession(args),
+    'huddle:decide': async (_event, args) => decideSpeaker(args),
     'huddle:liveEnd': async (_event, args) => {
       endLiveSession(args.sessionId);
       return {};
@@ -2743,6 +2742,14 @@ export function setupIpcHandlers() {
       if (next === null) return { ok: false };
       await workspace.writeFile(args.path, next, { encoding: 'utf8' });
       return { ok: true };
+    },
+    // Today's scratch note (B5, 2026-12-23): the read and write for a day run
+    // one at a time in core, so quick captures never drop one another.
+    'knowledge:dailyNote': async (_event, args) => {
+      return ensureDailyNote(dailyNoteIO, args.date);
+    },
+    'knowledge:captureDaily': async (_event, args) => {
+      return captureToDailyNote(dailyNoteIO, args.date, args.text, args.time);
     },
     // Search handler
     'search:query': async (_event, args) => {

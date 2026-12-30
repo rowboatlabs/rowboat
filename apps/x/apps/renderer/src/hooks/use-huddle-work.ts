@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import type { HuddleItem, HuddleLine, HuddleTeamMember, HuddleToolEvent, HuddleTurnRequest } from '@x/shared/dist/huddle.js'
 import type { HuddleAnswered, HuddleCheckView, HuddleNote } from '@/components/spaces/huddle-stage'
 import { isEcho } from '@x/spaces-client/dist/huddle-voice.js'
+import type { HuddleThread } from '@x/spaces-client/dist/huddle-thread.js'
 import { postHuddleQuestion, stopHuddleQuestion, waitForHuddleAnswer, warmHuddleAgent, type HuddleQuestionThread } from '@/lib/huddle-ask'
 import { answerLine, type HuddleAnswer } from '@x/spaces-client/dist/huddle-live-tasks.js'
 import { toast } from '@/components/kit/toast'
@@ -24,10 +25,12 @@ const TOLD_BACK = 10
 // Shared with the phone since 2026-12-12 (spaces-client's huddle-live-tasks.ts).
 export { answerLine }
 
-export function useHuddleWork({ orgId, spaceId, agentId, agentName, team, focus, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
+export function useHuddleWork({ orgId, spaceId, card, agentId, agentName, team, focus, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
     orgId: string
     /** The Space the call was started from: its questions go in one thread there (2026-12-20). Absent, in a DM per agent. */
     spaceId?: string
+    /** The huddle's card in that Space (2026-12-23): its questions reply under it. */
+    card?: HuddleThread
     agentId: string
     agentName: string
     /** A call with the manager (exp/huddle-manager): questions go to the agent each one names. */
@@ -122,7 +125,11 @@ export function useHuddleWork({ orgId, spaceId, agentId, agentName, team, focus,
         // starts it, and the rest wait for it to exist before replying in it (2026-11-25). Not for the
         // warm-up's reply (2026-12-10): the agent takes a question up as soon as it can.
         const key = threadKey(agent)
-        const prior = threadsRef.current.get(key) ?? null
+        // Under the huddle's card, posted by the first that needs it (2026-12-23, Gagan: "all the qs asked
+        // should be under a single huddle card").
+        const prior = card
+            ? card.root().then((rootMessageId) => ({ spaceId: card.spaceId, rootMessageId }))
+            : threadsRef.current.get(key) ?? null
         const lines = linesRef.current
         const posted = (async () => {
             const thread = (await prior?.catch(() => undefined)) ?? undefined
@@ -147,7 +154,7 @@ export function useHuddleWork({ orgId, spaceId, agentId, agentName, team, focus,
             })
             .then((answer) => done('answered', answer))
             .catch((err) => done('failed', err instanceof Error ? err.message : 'no answer'))
-    }, [orgId, spaceId, agentFor, threadKey, managed, showChecks, linesRef, endedRef])
+    }, [orgId, spaceId, card, agentFor, threadKey, managed, showChecks, linesRef, endedRef])
 
     const cancelCheck = useCallback((id: string): string | null => {
         const check = checksRef.current.find((c) => c.id === id)

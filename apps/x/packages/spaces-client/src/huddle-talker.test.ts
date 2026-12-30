@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { talkerTurn } from './huddle-talker.js';
+import { pickFlashLite, talkerTurn } from './huddle-talker.js';
 
 // Who a thread or a task goes to (2026-12-20, Gagan: "it should know each agent, and whom to assign
 // to, else it should ask ... say a confirmation that i have assigned this to 'x' agent").
@@ -32,5 +32,12 @@ describe('who it goes to', () => {
             expect(text).toContain('A task with no assignee starts nothing, so never leave it out unless they say it is for anyone to take');
             expect(text).toContain('say who it went to, by name');
         }
+    });
+});
+
+describe('pickFlashLite', () => {
+    it('takes the newest Flash-Lite served, and nothing else', () => {
+        expect(pickFlashLite(['google/gemini-3.8-flash', 'google/gemini-3.1-flash-lite', 'google/gemini-3.5-flash-lite'])).toBe('google/gemini-3.5-flash-lite');
+        expect(pickFlashLite(['google/gemini-3.8-flash'])).toBeNull();
     });
 });

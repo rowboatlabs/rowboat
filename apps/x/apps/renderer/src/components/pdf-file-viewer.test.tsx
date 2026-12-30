@@ -4,6 +4,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { FileViewerSourceContext, type FileViewerSource } from './file-viewer-source'
 import { PdfFileViewer } from './pdf-file-viewer'
 
+vi.mock('./pdf-canvas-view', () => ({
+  PdfCanvasView: ({ bytes }: { bytes: ArrayBuffer }) => <div data-testid="pdf-canvas" data-bytes={bytes.byteLength} />,
+}))
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 it('keeps a PDF ready when it loads before passive effects run', () => {
@@ -34,19 +38,18 @@ it('starts loading again when switching from a ready PDF to another path', () =>
 
 const webSource = (url: string) => ({ url: () => url, open: vi.fn() }) as unknown as FileViewerSource
 
-it('frames a remote PDF from a blob: URL it fetched on the cookie', async () => {
+// The web draws a PDF in the page with pdf.js, never the browser's viewer in a frame (2026-12-23).
+it('draws a remote PDF in the page from the bytes it fetched on the cookie', async () => {
   const fetchMock = vi.fn(async () => new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), { status: 200 }))
   vi.stubGlobal('fetch', fetchMock)
-  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:https://spaces.example/pdf-1')
-  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   const blobUrl = 'https://org.example/v1/spaces/s1/blobs/abc'
-  const view = render(
+  render(
     <FileViewerSourceContext.Provider value={webSource(blobUrl)}><PdfFileViewer path="report.pdf" /></FileViewerSourceContext.Provider>,
   )
-  expect(await screen.findByTitle('PDF preview')).toHaveAttribute('src', 'blob:https://spaces.example/pdf-1')
+  const view = await screen.findByTestId('pdf-canvas')
+  expect(view.dataset.bytes).toBe('4')
   expect(fetchMock).toHaveBeenCalledWith(blobUrl, expect.anything())
-  view.unmount()
-  expect(revoke).toHaveBeenCalledWith('blob:https://spaces.example/pdf-1')
+  expect(screen.queryByTitle('PDF preview')).toBeNull()
 })
 
 it('offers to open a remote PDF it could not fetch', async () => {
