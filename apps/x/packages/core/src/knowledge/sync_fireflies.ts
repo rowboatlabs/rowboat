@@ -14,6 +14,7 @@ const LOOKBACK_DAYS = 7; // Last 1 week
 const API_DELAY_MS = 2000; // 2 second delay between API calls
 const RATE_LIMIT_RETRY_DELAY_MS = 60 * 1000; // Wait 1 minute on rate limit
 const MAX_RETRIES = 3; // Maximum retries for rate-limited requests
+const MAX_TRANSCRIPT_ATTEMPTS = 3; // Syncs that may fail to fetch a transcript before the note is saved without it
 
 // --- Wake Signal for Immediate Sync Trigger ---
 let wakeResolve: (() => void) | null = null;
@@ -178,6 +179,7 @@ function loadState(): {
     lastSyncDate?: string;
     syncedIds?: string[];
     lastCheckTime?: string;
+    transcriptAttempts?: Record<string, number>;
 } {
     if (fs.existsSync(STATE_FILE)) {
         try {
@@ -189,10 +191,16 @@ function loadState(): {
     return {};
 }
 
-function saveState(lastSyncDate: string, syncedIds: string[], lastCheckTime?: string) {
+function saveState(
+    lastSyncDate: string,
+    syncedIds: string[],
+    transcriptAttempts: Record<string, number>,
+    lastCheckTime?: string,
+) {
     fs.writeFileSync(STATE_FILE, JSON.stringify({
         lastSyncDate,
         syncedIds,
+        transcriptAttempts,
         lastCheckTime: lastCheckTime || new Date().toISOString(),
         last_sync: new Date().toISOString()
     }, null, 2));
@@ -394,6 +402,7 @@ async function syncMeetings() {
 
     const state = loadState();
     const syncedIds = new Set(state.syncedIds || []);
+    const transcriptAttempts = state.transcriptAttempts || {};
 
     // Skip if we checked very recently (within 5 minutes)
     if (state.lastCheckTime) {
@@ -437,7 +446,7 @@ async function syncMeetings() {
         // Handle rate-limited failure
         if (!transcriptsResult) {
             console.log('[Fireflies] Failed to fetch transcripts due to rate limit');
-            saveState(toDateStr, Array.from(syncedIds), new Date().toISOString());
+            saveState(toDateStr, Array.from(syncedIds), transcriptAttempts, new Date().toISOString());
             return;
         }
 
@@ -456,7 +465,7 @@ async function syncMeetings() {
 
         if (meetings.length === 0) {
             console.log('[Fireflies] No transcripts found in date range');
-            saveState(toDateStr, Array.from(syncedIds), new Date().toISOString());
+            saveState(toDateStr, Array.from(syncedIds), transcriptAttempts, new Date().toISOString());
             return;
         }
         
@@ -465,7 +474,7 @@ async function syncMeetings() {
         const newMeetings = meetings.filter(m => m.id && !syncedIds.has(m.id));
         if (newMeetings.length === 0) {
             console.log('[Fireflies] No new transcripts to sync');
-            saveState(toDateStr, Array.from(syncedIds), new Date().toISOString());
+            saveState(toDateStr, Array.from(syncedIds), transcriptAttempts, new Date().toISOString());
             return;
         }
 
@@ -518,6 +527,7 @@ async function syncMeetings() {
 
                 // Try to get transcript sentences using fireflies_get_transcript with rate limiting
                 let sentences: FirefliesTranscriptSentence[] = [];
+                let transcriptFailed = false;
                 try {
                     const transcriptResult = await callWithRateLimit(
                         async () => client.callTool({
@@ -530,6 +540,7 @@ async function syncMeetings() {
                     );
                     
                     if (transcriptResult) {
+                        transcriptFailed = transcriptResult.isError === true;
                         // Try JSON first
                         const transcriptData = parseMcpResult<{ sentences?: FirefliesTranscriptSentence[] } | FirefliesTranscriptSentence[]>(transcriptResult);
 
@@ -548,12 +559,27 @@ async function syncMeetings() {
                             }
                         }
                     } else {
+                        transcriptFailed = true;
                         console.log(`[Fireflies] Skipping transcript due to rate limit: ${meetingId}`);
                     }
                 } catch (err) {
+                    transcriptFailed = true;
                     console.log(`[Fireflies] Could not fetch transcript sentences: ${err}`);
                 }
                 
+                // A synced meeting is never fetched again, so a failed transcript waits for
+                // the next sync. After the last attempt the note is saved without it, so the
+                // summary is not lost as well (2026-12-29, #1930).
+                if (transcriptFailed) {
+                    const attempts = (transcriptAttempts[meetingId] ?? 0) + 1;
+                    if (attempts < MAX_TRANSCRIPT_ATTEMPTS) {
+                        transcriptAttempts[meetingId] = attempts;
+                        processedInBatch++;
+                        console.log(`[Fireflies] Transcript attempt ${attempts}/${MAX_TRANSCRIPT_ATTEMPTS} failed, will retry in next sync: ${meetingId}`);
+                        continue;
+                    }
+                }
+
                 // Build meeting data from the list response + transcript
                 const meetingData: FirefliesMeetingData = {
                     id: meeting.id,
@@ -594,6 +620,7 @@ async function syncMeetings() {
                 });
 
                 syncedIds.add(meetingId);
+                delete transcriptAttempts[meetingId];
                 newCount++;
                 processedInBatch++;
             } catch (error) {
@@ -605,7 +632,7 @@ async function syncMeetings() {
         console.log(`[Fireflies] Synced ${newCount} new transcripts in this batch`);
 
         // Save state with updated timestamp
-        saveState(toDateStr, Array.from(syncedIds), new Date().toISOString());
+        saveState(toDateStr, Array.from(syncedIds), transcriptAttempts, new Date().toISOString());
 
         await serviceLogger.log({
             type: 'run_complete',
