@@ -7,6 +7,7 @@ import { IGranolaConfigRepo } from './repo.js';
 import { serviceLogger } from '../../services/service_logger.js';
 import { limitEventItems } from '../limit_event_items.js';
 import { publishMeetingNotesReadyEvent } from '../meeting-events.js';
+import { meetingNotePath } from '../meeting-note-path.js';
 import { callWithRateLimit, httpStatusErrorFrom } from '../rate-limited-call.js';
 import {
     GetDocumentsResponse,
@@ -260,13 +261,18 @@ function convertProseMirrorToMarkdown(content: ProseMirrorNode | undefined): str
     return processNode(content);
 }
 
+/** Names the document in its note; meetingNotePath looks for it. */
+function granolaIdLine(id: string): string {
+    return `granola_id: ${id}`;
+}
+
 function documentToMarkdown(doc: Document): string {
     const title = doc.title || 'Untitled';
     const createdAt = doc.created_at;
     const updatedAt = doc.updated_at || doc.created_at;
 
     let md = `---\n`;
-    md += `granola_id: ${doc.id}\n`;
+    md += `${granolaIdLine(doc.id)}\n`;
     md += `title: "${title.replace(/"/g, '\\"')}"\n`;
     md += `created_at: ${createdAt}\n`;
     md += `updated_at: ${updatedAt}\n`;
@@ -392,8 +398,8 @@ async function syncNotes(): Promise<void> {
                     String(docDate.getDate()).padStart(2, '0')
                 );
                 ensureDir(dateDir);
-                const filename = `${cleanFilename(docTitle)}.md`;
-                const filePath = path.join(dateDir, filename);
+                const filePath = meetingNotePath(dateDir, cleanFilename(docTitle), doc.id, granolaIdLine(doc.id));
+                const filename = path.basename(filePath);
 
                 fs.writeFileSync(filePath, markdown);
 

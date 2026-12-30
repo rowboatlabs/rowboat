@@ -165,3 +165,33 @@ it("reads a state file written before attempts were counted", async () => {
   expect(note("Planning")).toContain("Ship it on Friday");
   expect(readState().syncedIds).toEqual(["m1", "m2"]);
 });
+
+describe("Fireflies sync when the note's file name is taken", () => {
+  it("keeps both notes when two meetings share a title and a day", async () => {
+    meetings = [
+      { id: "01KDMEETINGAAAAAAA1", title: "Standup", dateString: "2026-12-29T09:00:00Z" },
+      { id: "01KDMEETINGBBBBBBB2", title: "Standup", dateString: "2026-12-29T10:00:00Z" },
+    ];
+
+    await firstSync();
+    expect(note("Standup")).toContain("**Meeting ID:** 01KDMEETINGAAAAAAA1");
+    expect(note("Standup-BBBBBBB2")).toContain("**Meeting ID:** 01KDMEETINGBBBBBBB2");
+    expect(mocks.publish.mock.calls.map(([event]) => path.basename(event.filePath))).toEqual([
+      "Standup.md",
+      "Standup-BBBBBBB2.md",
+    ]);
+  });
+
+  it("writes to the same files when the state file is lost", async () => {
+    meetings.push({ id: "m2", title: "Standup", dateString: "2026-12-29T10:00:00Z" });
+    await firstSync();
+
+    fs.rmSync(stateFile());
+    meetings.reverse();
+    await nextSync();
+    expect(readState().syncedIds).toEqual(["m2", "m1"]);
+    expect(note("Standup")).toContain("**Meeting ID:** m1");
+    expect(note("Standup-m2")).toContain("**Meeting ID:** m2");
+    expect(note("Standup-m1")).toBeNull();
+  });
+});

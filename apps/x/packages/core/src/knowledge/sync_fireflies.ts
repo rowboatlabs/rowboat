@@ -5,6 +5,7 @@ import { FirefliesClientFactory } from './fireflies-client-factory.js';
 import { serviceLogger, type ServiceRunContext } from '../services/service_logger.js';
 import { limitEventItems } from './limit_event_items.js';
 import { publishMeetingNotesReadyEvent } from './meeting-events.js';
+import { meetingNotePath } from './meeting-note-path.js';
 
 // Configuration
 const SYNC_DIR = path.join(WorkDir, 'knowledge', 'Meetings', 'fireflies');
@@ -106,6 +107,11 @@ interface McpToolResult {
 }
 
 // --- Helper Functions ---
+
+/** Names the meeting in its note; meetingNotePath looks for it. */
+function meetingIdLine(id: string): string {
+    return `**Meeting ID:** ${id}`;
+}
 
 /**
  * Sleep for a specified number of milliseconds
@@ -286,7 +292,7 @@ function meetingToMarkdown(meeting: FirefliesMeetingData): string {
     let md = `# ${meeting.title || 'Untitled Meeting'}\n\n`;
     
     // Metadata
-    md += `**Meeting ID:** ${meeting.id}\n`;
+    md += `${meetingIdLine(meeting.id)}\n`;
     
     const dateStr = meeting.dateString || meeting.date;
     if (dateStr) {
@@ -604,11 +610,10 @@ async function syncMeetings() {
                     String(meetingDate.getDate()).padStart(2, '0')
                 );
                 fs.mkdirSync(dateDir, { recursive: true });
-                const filename = `${cleanFilename(meetingData.title || 'untitled')}.md`;
-                const filePath = path.join(dateDir, filename);
+                const filePath = meetingNotePath(dateDir, cleanFilename(meetingData.title || 'untitled'), meetingId, meetingIdLine(meetingId));
                 
                 fs.writeFileSync(filePath, markdown);
-                console.log(`[Fireflies] Saved: ${filename}`);
+                console.log(`[Fireflies] Saved: ${path.basename(filePath)}`);
 
                 // First-time write for this meeting (guarded by syncedIds above) —
                 // signal that fresh notes are available for downstream agents.
