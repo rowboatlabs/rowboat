@@ -24,6 +24,7 @@ import { isSlackMember } from '@/hooks/use-slack'
 import { avatarColorClass, initials, orgMonogram } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
+import { AgentWork } from '@/components/spaces/agent-work'
 import { MemberAdminActions } from '@/components/spaces/member-admin'
 import { isOthersPersonalAgent } from '@/lib/spaces-direct'
 
@@ -302,6 +303,7 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                         <span className="truncate font-mono">{id}</span>
                     </RowButton>
                 </div>
+                {member?.kind === 'agent' && !connection && <AgentWork agentId={id} onLeave={() => setOpen(false)} />}
                 <MemberAdminActions member={member} onAct={() => setOpen(false)} />
             </SheetContent>
         </Sheet>

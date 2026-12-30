@@ -31,6 +31,11 @@ export function useMemberNames(): ReadonlyMap<string, string> {
     return useContext(SpaceMembersContext)
 }
 
+/** A space's current name, when the reader's org lists it. */
+export function useSpaceName(spaceId: string): string | undefined {
+    return useContext(SpaceNamesContext).get(spaceId)
+}
+
 /** One member, by id. Unknown ids render as the id — the honest fallback. */
 export function MemberName({ id }: { id: string }) {
     const names = useMemberNames()
