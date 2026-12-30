@@ -17,9 +17,12 @@ const RETURN_URL = 'rowboat://connection-authorised';
  * Authorise a connection's app in an auth session (ASWebAuthenticationSession
  * on iOS, 2026-12-12, #1465): it shares Safari's cookies, so a person already
  * signed in to the app there only has to consent. Answers the connection as
- * Harbor last read it, and keeps the space's list current.
+ * Harbor last read it, and keeps the space's list current. A connection that
+ * is not pending has nothing to authorise (the space's machine is active the
+ * moment it is made, 2026-12-17), so no page opens for it.
  */
-export async function authoriseConnection(client: SpacesClient, org: string, connection: Pick<SpaceConnection, 'id' | 'spaceId'>, url: string): Promise<SpaceConnection | undefined> {
+export async function authoriseConnection(client: SpacesClient, org: string, connection: Pick<SpaceConnection, 'id' | 'spaceId' | 'status'>, url: string): Promise<SpaceConnection | undefined> {
+  if (connection.status !== 'pending') return connection as SpaceConnection;
   const read = async () => {
     const listed = await client.listSpaceConnections(connection.spaceId);
     rememberConnections(org, connection.spaceId, listed);

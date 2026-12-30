@@ -1,5 +1,5 @@
-import type { ActivityKind, Attribution, LinkPreview } from '@rowboat/spaces-protocol';
-import type { ActivityQuery, ActivityRow } from './store.js';
+import type { ActivityKind, Attribution, LinkPreview, SessionKind, SessionMark } from '@rowboat/spaces-protocol';
+import type { ActivityQuery, ActivityRow, StoredSlackIdentity, StoredSlackInbound, StoredSlackInstall, StoredSlackMessage, StoredSlackMirror, StoredSlackOutbound } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
 import type { BrowserLoginCard, ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
 import type { ThreadJudgment } from './graph/questions.js';
@@ -257,6 +257,7 @@ interface SpaceRow {
   reports_to: string | null;
   reports_to_agent: string | null;
   agent_home_only: boolean;
+  agent_proactive: boolean;
 }
 
 interface MembershipRow {
@@ -284,6 +285,7 @@ function rowToSpace(r: SpaceRow): Space {
     ...(r.dri !== null ? { dri: r.dri } : {}),
     ...(r.agent_id !== null ? { agentId: r.agent_id } : {}),
     ...(r.agent_home_only ? { agentHomeOnly: true } : {}),
+    ...(r.agent_proactive ? { agentProactive: true } : {}),
     ...(r.reports_to !== null ? { reportsTo: { spaceId: r.reports_to, ...(r.reports_to_agent !== null ? { agent: r.reports_to_agent } : {}) } } : {}),
     ...(r.kind === 'direct' && r.direct_key !== null ? { participants: JSON.parse(r.direct_key) as string[] } : {}),
   };
@@ -380,6 +382,7 @@ interface MessageRow {
   people_only?: boolean | null;
   archived?: boolean | null;
   session_title?: string | null;
+  session_kind?: SessionKind | null;
   secrets?: MessageSecrets | null;
 }
 
@@ -438,7 +441,7 @@ function rowToMessage(r: MessageRow): Message {
     ...(r.people_only ? { peopleOnly: true as const } : {}),
     ...(r.secrets ? { secrets: r.secrets } : {}),
     ...(r.archived ? { archived: true as const } : {}),
-    ...(r.session_title ? { session: { title: r.session_title } } : {}),
+    ...(r.session_title ? { session: { title: r.session_title, ...(r.session_kind ? { kind: r.session_kind } : {}) } } : {}),
     mentions: r.mentions ?? [],
     mentionsHere: r.mentions_here ?? false,
     mentionsRowboat: r.mentions_rowboat ?? false,
@@ -496,6 +499,32 @@ interface AssetRow {
 
 /** The implicit org of every pre-multi-org deployment (migration 003 default). */
 export const DEFAULT_ORG_ID = 'org-default';
+
+interface SlackMessageRow { space_id: string; message_id: string; root_id: string | null; direction: string; team_id: string; domain: string; channel_id: string; ts: string; thread_ts: string | null; permalink: string | null }
+function slackMessageOf(r: SlackMessageRow): StoredSlackMessage {
+  return {
+    spaceId: r.space_id, messageId: r.message_id, ...(r.root_id ? { rootId: r.root_id } : {}), direction: r.direction as StoredSlackMessage['direction'],
+    teamId: r.team_id, domain: r.domain, channelId: r.channel_id, ts: r.ts, ...(r.thread_ts ? { threadTs: r.thread_ts } : {}), ...(r.permalink ? { permalink: r.permalink } : {}),
+  };
+}
+interface SlackInstallRow { team_id: string; team_name: string; domain: string; bot_user_id: string; sealed_bot_token: string; status: string; installed_by: string; installed_at: string }
+function slackInstallOf(r: SlackInstallRow): StoredSlackInstall {
+  return { teamId: r.team_id, teamName: r.team_name, domain: r.domain, botUserId: r.bot_user_id, sealedBotToken: r.sealed_bot_token, status: r.status as StoredSlackInstall['status'], installedBy: r.installed_by, installedAt: r.installed_at };
+}
+interface SlackIdentityRow { member_id: string; team_id: string; team_name: string; domain: string; user_id: string; name: string; image: string | null; sealed_token: string; status: string; connected_at: string }
+function slackIdentityOf(r: SlackIdentityRow): StoredSlackIdentity {
+  return {
+    memberId: r.member_id, teamId: r.team_id, teamName: r.team_name, domain: r.domain, userId: r.user_id, name: r.name,
+    ...(r.image ? { image: r.image } : {}), sealedToken: r.sealed_token, status: r.status as StoredSlackIdentity['status'], connectedAt: r.connected_at,
+  };
+}
+interface SlackMirrorRow { space_id: string; team_id: string; channel_id: string; channel_name: string; shared: boolean; member_id: string; status: string; problem: string | null; created_by: string; created_at: string }
+function slackMirrorOf(r: SlackMirrorRow): StoredSlackMirror {
+  return {
+    spaceId: r.space_id, teamId: r.team_id, channelId: r.channel_id, channelName: r.channel_name, shared: r.shared, memberId: r.member_id,
+    status: r.status as StoredSlackMirror['status'], ...(r.problem ? { problem: r.problem } : {}), createdBy: r.created_by, createdAt: r.created_at,
+  };
+}
 
 interface ConnectionRow {
   id: string;
@@ -625,6 +654,9 @@ export class PgStore implements Store {
       select org_id,id,$3 from members where org_id=$1 and id=$2 and removed_at is null and deactivated_at is null
       on conflict (org_id,member_id) do update set email=excluded.email
       where profile_emails.email is distinct from excluded.email`, [this.orgId, memberId, email]);
+  }
+  async getProfileEmail(memberId: string): Promise<string | undefined> {
+    return (await this.sql.query<{ email: string | null }>('select email from profile_emails where org_id = $1 and member_id = $2', [this.orgId, memberId]))[0]?.email ?? undefined;
   }
   async reviewEmails(): Promise<{ id: string; email: string }[]> {
     return this.sql.query('select member_id as id, email from profile_emails where org_id=$1 and email is not null', [this.orgId]);
@@ -1000,10 +1032,10 @@ export class PgStore implements Store {
     // archive and visibility (2026-10-19) change; kind never does, and the
     // schema keeps a DM private.
     await this.sql.query(
-      `insert into spaces (org_id, id, name, created_at, kind, visibility, direct_key, archived, is_default, graph, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+      `insert into spaces (org_id, id, name, created_at, kind, visibility, direct_key, archived, is_default, graph, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        on conflict (id) do update set name = excluded.name, archived = excluded.archived, graph = excluded.graph, is_default = excluded.is_default, visibility = excluded.visibility,
          autonomous = excluded.autonomous, dri = excluded.dri, agent_id = excluded.agent_id,
-         reports_to = excluded.reports_to, reports_to_agent = excluded.reports_to_agent, agent_home_only = excluded.agent_home_only`,
+         reports_to = excluded.reports_to, reports_to_agent = excluded.reports_to_agent, agent_home_only = excluded.agent_home_only, agent_proactive = excluded.agent_proactive`,
       [
         this.orgId,
         space.id,
@@ -1016,6 +1048,7 @@ export class PgStore implements Store {
         space.isDefault === true, space.graph === true,
         space.autonomous === true, space.dri ?? null, space.agentId ?? null,
         space.reportsTo?.spaceId ?? null, space.reportsTo?.agent ?? null, space.agentHomeOnly === true,
+        space.agentProactive === true,
       ],
     );
   }
@@ -1024,7 +1057,7 @@ export class PgStore implements Store {
     // Org-scoped on purpose: this is what makes a foreign org's space ids
     // (and invite tokens, which resolve through here) not_found.
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces where org_id = $1 and id = $2',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces where org_id = $1 and id = $2',
       [this.orgId, id],
     );
     return rows[0] ? rowToSpace(rows[0]) : undefined;
@@ -1032,7 +1065,7 @@ export class PgStore implements Store {
 
   async browseSpaces(memberId: string): Promise<Array<{ space: Space; joined: boolean }>> {
     const rows = await this.sql.query<SpaceRow & { joined: boolean }>(
-      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only,
+      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only, s.agent_proactive,
         exists (select 1 from memberships m where m.space_id = s.id and m.member_id = $2) as joined
        from spaces s where s.org_id = $1 and s.kind = 'shared' and s.visibility = 'open'
        order by lower(s.name), s.id`,
@@ -1043,7 +1076,7 @@ export class PgStore implements Store {
 
   async listSpacesFor(memberId: string, opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only from spaces s
+      `select s.id, s.name, s.created_at, s.kind, s.visibility, s.direct_key, s.archived, s.graph, s.is_default, s.autonomous, s.dri, s.agent_id, s.reports_to, s.reports_to_agent, s.agent_home_only, s.agent_proactive from spaces s
        join memberships m on m.space_id = s.id
        where s.org_id = $1 and m.member_id = $2 and ($3::boolean or s.kind <> 'direct')
        order by s.created_at, s.id`,
@@ -1054,7 +1087,7 @@ export class PgStore implements Store {
 
   async listAllSpaces(): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces where org_id = $1 order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces where org_id = $1 order by created_at, id',
       [this.orgId],
     );
     return rows.map(rowToSpace);
@@ -1062,7 +1095,7 @@ export class PgStore implements Store {
 
   async listDefaultSpaces(): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces where org_id = $1 and is_default order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces where org_id = $1 and is_default order by created_at, id',
       [this.orgId],
     );
     return rows.map(rowToSpace);
@@ -1079,7 +1112,7 @@ export class PgStore implements Store {
 
   async getSpaceOfAgent(agentId: string): Promise<Space | undefined> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces where org_id = $1 and agent_id = $2',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces where org_id = $1 and agent_id = $2',
       [this.orgId, agentId],
     );
     return rows[0] ? rowToSpace(rows[0]) : undefined;
@@ -1087,7 +1120,7 @@ export class PgStore implements Store {
 
   async getDirectSpace(directKey: string): Promise<Space | undefined> {
     const rows = await this.sql.query<SpaceRow>(
-      `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces
+      `select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces
        where org_id = $1 and kind = 'direct' and direct_key = $2`,
       [this.orgId, directKey],
     );
@@ -1114,7 +1147,7 @@ export class PgStore implements Store {
 
   async listSpacesReportingTo(spaceId: string): Promise<Space[]> {
     const rows = await this.sql.query<SpaceRow>(
-      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only from spaces where org_id = $1 and reports_to = $2 order by created_at, id',
+      'select id, name, created_at, kind, visibility, direct_key, archived, graph, is_default, autonomous, dri, agent_id, reports_to, reports_to_agent, agent_home_only, agent_proactive from spaces where org_id = $1 and reports_to = $2 order by created_at, id',
       [this.orgId, spaceId],
     );
     return rows.map(rowToSpace);
@@ -1565,6 +1598,183 @@ export class PgStore implements Store {
   // Space-keyed like the graph's rows, so unscoped where a space id leads; a
   // lookup by the connection's own id joins its space to stay inside the org.
 
+  // --- Slack channels (spec §8 Slack channels, 2026-12-10) ----------------------------
+
+  async listSlackInstalls(): Promise<StoredSlackInstall[]> {
+    return (await this.sql.query<SlackInstallRow>('select * from slack_installs where org_id = $1 order by installed_at, team_id', [this.orgId])).map(slackInstallOf);
+  }
+
+  async getSlackInstall(teamId: string): Promise<StoredSlackInstall | undefined> {
+    const [row] = await this.sql.query<SlackInstallRow>('select * from slack_installs where org_id = $1 and team_id = $2', [this.orgId, teamId]);
+    return row ? slackInstallOf(row) : undefined;
+  }
+
+  async putSlackInstall(i: StoredSlackInstall): Promise<void> {
+    await this.sql.query(
+      `insert into slack_installs (org_id, team_id, team_name, domain, bot_user_id, sealed_bot_token, status, installed_by, installed_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       on conflict (org_id, team_id) do update set team_name = excluded.team_name, domain = excluded.domain, bot_user_id = excluded.bot_user_id,
+         sealed_bot_token = excluded.sealed_bot_token, status = excluded.status, installed_by = excluded.installed_by, installed_at = excluded.installed_at`,
+      [this.orgId, i.teamId, i.teamName, i.domain, i.botUserId, i.sealedBotToken, i.status, i.installedBy, i.installedAt],
+    );
+  }
+
+  async deleteSlackInstall(teamId: string): Promise<void> {
+    await this.sql.query('delete from slack_installs where org_id = $1 and team_id = $2', [this.orgId, teamId]);
+  }
+
+  async listSlackIdentities(memberId: string): Promise<StoredSlackIdentity[]> {
+    return (await this.sql.query<SlackIdentityRow>('select * from slack_identities where org_id = $1 and member_id = $2 order by connected_at, team_id', [this.orgId, memberId])).map(slackIdentityOf);
+  }
+
+  async getSlackIdentity(memberId: string, teamId: string): Promise<StoredSlackIdentity | undefined> {
+    const [row] = await this.sql.query<SlackIdentityRow>('select * from slack_identities where org_id = $1 and member_id = $2 and team_id = $3', [this.orgId, memberId, teamId]);
+    return row ? slackIdentityOf(row) : undefined;
+  }
+
+  async findSlackIdentityByUser(teamId: string, userId: string): Promise<StoredSlackIdentity | undefined> {
+    const [row] = await this.sql.query<SlackIdentityRow>('select * from slack_identities where org_id = $1 and team_id = $2 and user_id = $3', [this.orgId, teamId, userId]);
+    return row ? slackIdentityOf(row) : undefined;
+  }
+
+  async listSlackIdentitiesIn(teamId: string): Promise<StoredSlackIdentity[]> {
+    return (await this.sql.query<SlackIdentityRow>('select * from slack_identities where org_id = $1 and team_id = $2', [this.orgId, teamId])).map(slackIdentityOf);
+  }
+
+  async putSlackIdentity(i: StoredSlackIdentity): Promise<void> {
+    await this.sql.query(
+      `insert into slack_identities (org_id, member_id, team_id, team_name, domain, user_id, name, image, sealed_token, status, connected_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       on conflict (org_id, member_id, team_id) do update set team_name = excluded.team_name, domain = excluded.domain, user_id = excluded.user_id,
+         name = excluded.name, image = excluded.image, sealed_token = excluded.sealed_token, status = excluded.status, connected_at = excluded.connected_at`,
+      [this.orgId, i.memberId, i.teamId, i.teamName, i.domain, i.userId, i.name, i.image ?? null, i.sealedToken, i.status, i.connectedAt],
+    );
+  }
+
+  async deleteSlackIdentity(memberId: string, teamId: string): Promise<void> {
+    await this.sql.query('delete from slack_identities where org_id = $1 and member_id = $2 and team_id = $3', [this.orgId, memberId, teamId]);
+  }
+
+  async getSlackMirror(spaceId: string): Promise<StoredSlackMirror | undefined> {
+    const [row] = await this.sql.query<SlackMirrorRow>('select * from slack_mirrors where org_id = $1 and space_id = $2', [this.orgId, spaceId]);
+    return row ? slackMirrorOf(row) : undefined;
+  }
+
+  async findSlackMirror(teamId: string, channelId: string): Promise<StoredSlackMirror | undefined> {
+    const [row] = await this.sql.query<SlackMirrorRow>('select * from slack_mirrors where org_id = $1 and team_id = $2 and channel_id = $3', [this.orgId, teamId, channelId]);
+    return row ? slackMirrorOf(row) : undefined;
+  }
+
+  async listSlackMirrors(): Promise<StoredSlackMirror[]> {
+    return (await this.sql.query<SlackMirrorRow>('select * from slack_mirrors where org_id = $1 order by created_at, space_id', [this.orgId])).map(slackMirrorOf);
+  }
+
+  async putSlackMirror(m: StoredSlackMirror): Promise<void> {
+    await this.sql.query(
+      `insert into slack_mirrors (space_id, org_id, team_id, channel_id, channel_name, shared, member_id, status, problem, created_by, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       on conflict (space_id) do update set team_id = excluded.team_id, channel_id = excluded.channel_id, channel_name = excluded.channel_name,
+         shared = excluded.shared, member_id = excluded.member_id, status = excluded.status, problem = excluded.problem,
+         created_by = excluded.created_by, created_at = excluded.created_at`,
+      [m.spaceId, this.orgId, m.teamId, m.channelId, m.channelName, m.shared, m.memberId, m.status, m.problem ?? null, m.createdBy, m.createdAt],
+    );
+  }
+
+  async deleteSlackMirror(spaceId: string): Promise<void> {
+    await this.sql.query('delete from slack_mirrors where org_id = $1 and space_id = $2', [this.orgId, spaceId]);
+    await this.sql.query('delete from slack_outbox where space_id = $1', [spaceId]);
+  }
+
+  async putSlackMirrorMessage(r: StoredSlackMessage): Promise<boolean> {
+    const rows = await this.sql.query<{ ts: string }>(
+      `insert into slack_mirror_messages (space_id, message_id, root_id, direction, team_id, domain, channel_id, ts, thread_ts, permalink)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict do nothing returning ts`,
+      [r.spaceId, r.messageId, r.rootId ?? null, r.direction, r.teamId, r.domain, r.channelId, r.ts, r.threadTs ?? null, r.permalink ?? null],
+    );
+    return rows.length > 0;
+  }
+
+  async listSlackMirrorMessages(spaceId: string, messageIds: readonly string[]): Promise<StoredSlackMessage[]> {
+    if (messageIds.length === 0) return [];
+    const rows = await this.sql.query<SlackMessageRow>('select * from slack_mirror_messages where space_id = $1 and message_id = any($2::text[])', [spaceId, [...messageIds]]);
+    return rows.map(slackMessageOf);
+  }
+
+  async findSlackMirrorMessage(spaceId: string, ts: string): Promise<string | undefined> {
+    return (await this.sql.query<{ message_id: string }>('select message_id from slack_mirror_messages where space_id = $1 and ts = $2', [spaceId, ts]))[0]?.message_id;
+  }
+
+  async findSlackThreadRoot(spaceId: string, threadTs: string): Promise<string | undefined> {
+    return (await this.sql.query<{ root: string }>(
+      `select coalesce(root_id, message_id) as root from slack_mirror_messages where space_id = $1 and (ts = $2 or thread_ts = $2)
+       order by (ts = $2) desc, ts limit 1`,
+      [spaceId, threadTs],
+    ))[0]?.root;
+  }
+
+  async findSlackThreadTs(spaceId: string, rootId: string): Promise<string | undefined> {
+    return (await this.sql.query<{ thread: string }>(
+      `select coalesce(thread_ts, ts) as thread from slack_mirror_messages where space_id = $1 and (message_id = $2 or root_id = $2)
+       order by (message_id = $2) desc, ts limit 1`,
+      [spaceId, rootId],
+    ))[0]?.thread;
+  }
+
+  async enqueueSlackOutbound(spaceId: string, messageId: string, at: string): Promise<void> {
+    await this.sql.query(
+      'insert into slack_outbox (space_id, message_id, queued_at, attempts, next_at) values ($1, $2, $3, 0, $3) on conflict do nothing',
+      [spaceId, messageId, at],
+    );
+  }
+
+  async listDueSlackOutbound(now: string, limit: number): Promise<StoredSlackOutbound[]> {
+    const rows = await this.sql.query<{ space_id: string; message_id: string; queued_at: string; attempts: number; next_at: string; via_bot: boolean }>(
+      `select o.* from slack_outbox o join spaces s on s.id = o.space_id where s.org_id = $1 and o.next_at <= $2
+       order by o.queued_at, o.message_id limit $3`,
+      [this.orgId, now, limit],
+    );
+    return rows.map((r) => ({ spaceId: r.space_id, messageId: r.message_id, queuedAt: r.queued_at, attempts: Number(r.attempts), nextAt: r.next_at, viaBot: r.via_bot === true }));
+  }
+
+  async deleteSlackOutbound(spaceId: string, messageId: string): Promise<void> {
+    await this.sql.query('delete from slack_outbox where space_id = $1 and message_id = $2', [spaceId, messageId]);
+  }
+
+  async retrySlackOutbound(spaceId: string, messageId: string, attempts: number, nextAt: string, viaBot?: boolean): Promise<void> {
+    await this.sql.query(
+      'update slack_outbox set attempts = $3, next_at = $4, via_bot = coalesce($5, via_bot) where space_id = $1 and message_id = $2',
+      [spaceId, messageId, attempts, nextAt, viaBot ?? null],
+    );
+  }
+
+  async insertSlackInbound(eventId: string, envelope: unknown, at: string): Promise<boolean> {
+    const rows = await this.sql.query<{ event_id: string }>(
+      'insert into slack_inbox (org_id, event_id, received_at, envelope) values ($1, $2, $3, $4::jsonb) on conflict do nothing returning event_id',
+      [this.orgId, eventId, at, JSON.stringify(envelope)],
+    );
+    return rows.length > 0;
+  }
+
+  async listSlackInbound(limit: number): Promise<StoredSlackInbound[]> {
+    const rows = await this.sql.query<{ event_id: string; received_at: string; envelope: unknown; attempts: number }>(
+      'select event_id, received_at, envelope, attempts from slack_inbox where org_id = $1 order by seq limit $2',
+      [this.orgId, limit],
+    );
+    return rows.map((r) => ({ eventId: r.event_id, receivedAt: r.received_at, envelope: r.envelope, attempts: Number(r.attempts) }));
+  }
+
+  async deleteSlackInbound(eventId: string): Promise<void> {
+    await this.sql.query('delete from slack_inbox where org_id = $1 and event_id = $2', [this.orgId, eventId]);
+  }
+
+  async retrySlackInbound(eventId: string, attempts: number): Promise<void> {
+    await this.sql.query('update slack_inbox set attempts = $3 where org_id = $1 and event_id = $2', [this.orgId, eventId, attempts]);
+  }
+
+  async listSlackImportSpaces(workspace: string): Promise<string[]> {
+    return (await this.sql.query<{ space_id: string }>('select distinct space_id from slack_import_sources where org_id = $1 and workspace = $2', [this.orgId, workspace])).map((r) => r.space_id);
+  }
+
   async putConnection(c: StoredConnection): Promise<void> {
     await this.sql.query(
       `insert into space_connections (id, space_id, member_id, app_slug, app_name, app_logo, name, status, problem, account_id, triggers, filter, paused, customer, sealed_key, created_by, created_at, agent_access, ask_before_changes, address)
@@ -1917,8 +2127,8 @@ export class PgStore implements Store {
 
   async appendMessage(message: Message): Promise<void> {
     await this.sql.query(
-      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, edited_at, deleted_at, calendar_entry, task, chart_proposal, browser_login)
-       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21, $22, $23::jsonb, $24::jsonb, $25::jsonb, $26::jsonb)`,
+      `insert into messages (id, space_id, thread_root, author, body, posted_at, stream_offset, reply_count, last_reply_at, anchor_change_set_id, poll, mentions, mentions_here, mentions_rowboat, search_text, approval, summary, people_only, secrets, session_title, edited_at, deleted_at, calendar_entry, task, chart_proposal, browser_login, session_kind)
+       values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, $14, $15, $16::jsonb, $17, $18, $19::jsonb, $20, $21, $22, $23::jsonb, $24::jsonb, $25::jsonb, $26::jsonb, $27)`,
       [
         message.id,
         message.spaceId,
@@ -1946,6 +2156,7 @@ export class PgStore implements Store {
         message.task ? JSON.stringify(message.task) : null,
         message.chartProposal ? JSON.stringify(message.chartProposal) : null,
         message.browserLogin ? JSON.stringify(message.browserLogin) : null,
+        message.session?.kind ?? null,
       ],
     );
   }
@@ -1977,8 +2188,10 @@ export class PgStore implements Store {
     return rows.map(rowToMessage);
   }
 
-  async setThreadSession(spaceId: string, rootMessageId: string, title: string | null): Promise<void> {
-    await this.sql.query('update messages set session_title = $3 where space_id = $1 and id = $2', [spaceId, rootMessageId, title]);
+  async setThreadSession(spaceId: string, rootMessageId: string, session: SessionMark | null): Promise<void> {
+    await this.sql.query('update messages set session_title = $3, session_kind = $4 where space_id = $1 and id = $2', [
+      spaceId, rootMessageId, session?.title ?? null, session?.kind ?? null,
+    ]);
   }
 
   async listMemberThreadRoots(memberId: string, spaceIds: string[], limit: number): Promise<Message[]> {
@@ -2811,6 +3024,53 @@ export class PgStore implements Store {
       [spaceId, this.orgId, messageIds],
     );
     return rows.map((r) => r.data);
+  }
+
+  // --- the space agents' check-ins (2026-12-24, "Home" in rowboat) ---
+
+  async noteCheckInActivity(input: { spaceId: string; offset: number; dueAt: string; at: string }): Promise<void> {
+    // One statement in the message's own transaction. A row that is already due keeps its time, so a burst of
+    // messages is one check, a quarter of an hour after its first.
+    await this.sql.query(
+      `insert into space_agent_check_ins (org_id, space_id, due_at, since_offset, updated_at)
+       values ($1, $2, $4, $3 - 1, $5)
+       on conflict (space_id) do update set due_at = excluded.due_at, updated_at = excluded.updated_at
+         where space_agent_check_ins.due_at is null`,
+      [this.orgId, input.spaceId, input.offset, input.dueAt, input.at],
+    );
+  }
+  async listDueCheckIns(now: string, lockedBefore: string, limit: number): Promise<Array<{ spaceId: string; dueAt: string }>> {
+    const rows = await this.sql.query<{ space_id: string; due_at: string }>(
+      `select space_id, due_at from space_agent_check_ins
+       where org_id = $1 and due_at is not null and due_at <= $2 and (locked_at is null or locked_at < $3)
+       order by due_at limit $4`,
+      [this.orgId, now, lockedBefore, limit],
+    );
+    return rows.map((r) => ({ spaceId: r.space_id, dueAt: r.due_at }));
+  }
+  async claimCheckIn(input: { spaceId: string; expected: string; lockedBefore: string; at: string }): Promise<{ sinceOffset: number } | undefined> {
+    const rows = await this.sql.query<{ since_offset: string | number }>(
+      `update space_agent_check_ins set due_at = null, locked_at = $4, updated_at = $4
+       where space_id = $1 and org_id = $5 and due_at = $2 and (locked_at is null or locked_at < $3)
+       returning since_offset`,
+      [input.spaceId, input.expected, input.lockedBefore, input.at, this.orgId],
+    );
+    return rows[0] ? { sinceOffset: Number(rows[0].since_offset) } : undefined;
+  }
+  async settleCheckIn(input: { spaceId: string; lockedAt: string; readTo?: number; at: string }): Promise<void> {
+    await this.sql.query(
+      `update space_agent_check_ins set locked_at = null, since_offset = greatest(since_offset, coalesce($3::bigint, since_offset)), updated_at = $4
+       where space_id = $1 and org_id = $5 and locked_at = $2`,
+      [input.spaceId, input.lockedAt, input.readTo ?? null, input.at, this.orgId],
+    );
+  }
+  async getCheckIn(spaceId: string): Promise<{ dueAt?: string; sinceOffset: number; lockedAt?: string } | undefined> {
+    const rows = await this.sql.query<{ due_at: string | null; since_offset: string | number; locked_at: string | null }>(
+      'select due_at, since_offset, locked_at from space_agent_check_ins where space_id = $1 and org_id = $2',
+      [spaceId, this.orgId],
+    );
+    const r = rows[0];
+    return r ? { ...(r.due_at ? { dueAt: r.due_at } : {}), sinceOffset: Number(r.since_offset), ...(r.locked_at ? { lockedAt: r.locked_at } : {}) } : undefined;
   }
 
   // --- the space agent's wake-ups (2026-12-05; rules and runs since 2026-12-07) ---

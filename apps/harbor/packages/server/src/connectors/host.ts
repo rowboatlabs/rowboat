@@ -8,6 +8,7 @@ import type { HarborService } from '../service.js';
 import type { Store } from '../store.js';
 import type { CredentialTarget, PlatformSetup } from '../core/agents.js';
 import type { WakeUpOutcome } from './space-agent/wake-ups.js';
+import type { CheckInInput, CheckInOutcome } from './space-agent/check-ins.js';
 import { HOSTED_CONNECTIONS, PLATFORMS, type ConnectorEnv, type ConnectorPlatform, type RunningConnector } from './platforms.js';
 import type { SpaceAgentModels } from './space-agent/models.js';
 import { spaceAgentPlatform } from './space-agent/index.js';
@@ -84,6 +85,11 @@ export class HostedConnectors {
   /** Hand a wake-up's run to its agent's connector (wake-ups.ts, 2026-12-05); undefined when the agent isn't running here. */
   wakeUp(agentId: string, entry: CalendarEntry, signal: AbortSignal): Promise<WakeUpOutcome> | undefined {
     return this.running.get(agentId)?.wakeUp?.(entry, signal);
+  }
+
+  /** Hand a check-in to its agent's connector (check-ins.ts, 2026-12-24); undefined when the agent isn't running here. */
+  checkIn(agentId: string, input: CheckInInput, signal: AbortSignal): Promise<CheckInOutcome> | undefined {
+    return this.running.get(agentId)?.checkIn?.(input, signal);
   }
 
   /** A test call with the agent's saved credential (2026-12-15, Grok Bot): throws what to fix. */

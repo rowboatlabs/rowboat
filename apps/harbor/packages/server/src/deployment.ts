@@ -1,4 +1,4 @@
-import { createServer, type IncomingMessage, type Server as HttpServer } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { getRequestListener } from '@hono/node-server';
 import { buildApexApp } from './apex.js';
@@ -16,7 +16,10 @@ import { PgStore } from './pg-store.js';
 import { buildOrgRuntime, type OrgRuntime } from './runtime.js';
 import type { SqlDb } from './sql.js';
 import { attachLive } from './ws.js';
-import { HARBOR_RUN_CONNECTIONS } from '@rowboat/spaces-protocol';
+import { HARBOR_RUN_CONNECTIONS, routes } from '@rowboat/spaces-protocol';
+import { MAX_DELIVERY_BYTES } from './core/connections.js';
+import { parseSlackEnvelope } from './core/slack.js';
+import { slackApiFromEnv, stateOrg, type SlackApi } from './slack/api.js';
 
 // The multi-org deployment (spec §4 "Deployment and tenancy"): one process,
 // 1..N orgs, resolved from the Host header (X-Forwarded-Host wins — every
@@ -68,6 +71,13 @@ export interface DeploymentOptions {
    * tests leave it off.
    */
   internal?: { key?: string; log?: boolean };
+  /**
+   * Rowboat's Slack app (spec §8 Slack channels, 2026-12-10), for every org:
+   * a stand-in in tests; absent = from HARBOR_SLACK_*. Slack sends every
+   * event to one address, which this layer routes to the org whose space
+   * mirrors the channel.
+   */
+  slack?: { api: SlackApi; redirectUri?: string; tickMs?: number };
 }
 
 export interface RunningDeployment {
@@ -129,6 +139,7 @@ export async function startHarborDeployment(options: DeploymentOptions): Promise
               ...(options.webOrigins ? { webOrigins: options.webOrigins } : {}),
               ...(apexDomain ? { sessionCookieDomain: apexDomain } : {}),
               ...(options.webAppUrl ? { webAppUrl: options.webAppUrl } : {}),
+              ...(options.slack ? { slack: options.slack } : {}),
             });
       runtimes.set(org.id, pending);
       // A failed build is not cached — the next request tries again.
@@ -170,6 +181,10 @@ export async function startHarborDeployment(options: DeploymentOptions): Promise
         )
       : undefined;
 
+  const header = (req: IncomingMessage, name: string): string | undefined => {
+    const value = req.headers[name];
+    return typeof value === 'string' ? value : undefined;
+  };
   const hostOf = (req: IncomingMessage): string | undefined => {
     const forwarded = req.headers['x-forwarded-host'];
     return typeof forwarded === 'string' ? forwarded : req.headers.host;
@@ -184,6 +199,44 @@ export async function startHarborDeployment(options: DeploymentOptions): Promise
     return org ? runtimeForOrg(org) : undefined;
   }
 
+  // Slack's events address is one for the whole deployment (spec §8 Slack channels, 2026-12-10): the request
+  // is checked here, then handed to each org it concerns, which checks it again. A channel's message goes to the
+  // org whose space mirrors it; a revoked token or an uninstall to every org with an install or identity there.
+  const slackApi = options.slack?.api ?? slackApiFromEnv();
+  async function slackEvent(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const send = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (!slackApi) return void send(404, { code: 'not_found', message: 'this server has no Slack app', retryable: false });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += (chunk as Buffer).length;
+      if (size > MAX_DELIVERY_BYTES) return void send(413, { code: 'payload_too_large', message: 'too large', retryable: false });
+      chunks.push(chunk as Buffer);
+    }
+    const raw = {
+      timestamp: header(req, 'x-slack-request-timestamp'),
+      signature: header(req, 'x-slack-signature'),
+      body: Buffer.concat(chunks).toString('utf8'),
+    };
+    if (!slackApi.verify(raw)) return void send(401, { code: 'unauthorized', message: 'the request is not signed by Slack', retryable: false });
+    const envelope = parseSlackEnvelope(raw.body);
+    if (!envelope) return void send(400, { code: 'invalid_request', message: 'not a Slack event', retryable: false });
+    if (envelope.type === 'url_verification') return void send(200, { challenge: envelope.challenge ?? '' });
+    const teamId = envelope.team_id;
+    const channel = typeof envelope.event?.channel === 'string' ? envelope.event.channel : undefined;
+    const orgs = !teamId
+      ? []
+      : channel && envelope.event?.type !== 'tokens_revoked' && envelope.event?.type !== 'app_uninstalled'
+        ? await options.db.query<{ org_id: string }>('select org_id from slack_mirrors where team_id = $1 and channel_id = $2', [teamId, channel])
+        : await options.db.query<{ org_id: string }>('select org_id from slack_installs where team_id = $1 union select org_id from slack_identities where team_id = $1', [teamId]);
+    for (const { org_id } of orgs) {
+      const org = await directory.getById(org_id);
+      const runtime = org ? await runtimeForOrg(org) : undefined;
+      if (runtime) await runtime.service.receiveSlackEvent(raw);
+    }
+    send(200, { ok: true });
+  }
+
   const server = createServer((req, res) => {
     void (async () => {
       // Host-independent liveness for platform health checks (they probe the
@@ -193,6 +246,22 @@ export async function startHarborDeployment(options: DeploymentOptions): Promise
         return;
       }
       if (internal(req, res)) return;
+      const path = (req.url ?? '/').split('?')[0];
+      if (path === routes.receiveSlackEvent.path && req.method === 'POST') {
+        await slackEvent(req, res);
+        return;
+      }
+      // Slack sends the browser back to the one address configured on the app: the state it carries names the org.
+      if (path === routes.slackOAuthCallback.path && req.method === 'GET') {
+        const state = new URL(req.url ?? '/', 'http://localhost').searchParams.get('state');
+        const orgId = state ? stateOrg(state) : undefined;
+        const org = orgId ? await directory.getById(orgId) : undefined;
+        const runtime = org ? await runtimeForOrg(org) : undefined;
+        if (runtime) {
+          runtime.handle(req, res);
+          return;
+        }
+      }
       const host = hostOf(req);
       const key = req.headers.authorization?.replace(/^Bearer /, '');
       if (key?.startsWith(AGENT_KEY_PREFIX)) {
@@ -258,13 +327,14 @@ export async function startHarborDeployment(options: DeploymentOptions): Promise
   // in every org with the key (spec §8 Jev, 2026-10-07), so only the orgs
   // where someone has added it to a space are woken for it. An org with a
   // space connection is woken too (2026-11-28): events it took before the
-  // restart are waiting to be decided.
+  // restart are waiting to be decided. So is an org with a Slack mirror (2026-12-10): its outbox may hold posts.
   const connectorOrgs = await options.db.query<{ org_id: string }>(
     `select distinct m.org_id from members m
      where m.kind = 'agent' and m.removed_at is null and m.deactivated_at is null and (m.agent_connection = any($1::text[])
        or (m.agent_connection = 'plugin' and m.agent_kind = 'hermes' and m.agent_instance is not null))
      union select org_id from spaces where graph
-     union select s.org_id from space_connections c join spaces s on s.id = c.space_id`,
+     union select s.org_id from space_connections c join spaces s on s.id = c.space_id
+     union select org_id from slack_mirrors`,
     [[...HARBOR_RUN_CONNECTIONS]],
   );
   for (const { org_id } of connectorOrgs) {

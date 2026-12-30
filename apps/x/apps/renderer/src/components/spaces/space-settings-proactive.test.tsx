@@ -32,25 +32,49 @@ beforeEach(() => {
     ;(window as unknown as { ipc: unknown }).ipc = { invoke, on: () => () => {} }
 })
 
-// Proactive (2026-12-21): the space agent's switch is the space's autonomy with that agent as DRI; settings no longer say "autonomous" or "DRI".
-describe('the Proactive switch', () => {
+// Runs the space (2026-12-21, labelled Proactive until 2026-12-24): the switch is the space's autonomy with that agent as DRI; settings no longer say "autonomous" or "DRI".
+describe('the Runs the space switch', () => {
     it('makes the space agent the DRI when turned on, and the space regular when turned off', async () => {
         render(<SpaceSettings org={org} space={base} members={members} onBack={vi.fn()} onShowSidebar={vi.fn()} />)
         expect(screen.queryByText('Who runs it')).toBeNull()
-        const proactive = screen.getByRole('switch', { name: /Proactive/ })
-        expect(proactive).not.toBeChecked()
-        fireEvent.click(proactive)
+        const runs = screen.getByRole('switch', { name: /Runs the space/ })
+        expect(runs).not.toBeChecked()
+        fireEvent.click(runs)
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:setAutonomy', { orgId: 'org', spaceId: SPACE, dri: own.id }))
         cleanup()
         invoke.mockClear()
         render(<SpaceSettings org={org} space={{ ...base, autonomous: true, dri: own.id }} members={members} onBack={vi.fn()} onShowSidebar={vi.fn()} />)
-        expect(screen.getByRole('switch', { name: /Proactive/ })).toBeChecked()
-        fireEvent.click(screen.getByRole('switch', { name: /Proactive/ }))
+        expect(screen.getByRole('switch', { name: /Runs the space/ })).toBeChecked()
+        fireEvent.click(screen.getByRole('switch', { name: /Runs the space/ }))
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:setAutonomy', { orgId: 'org', spaceId: SPACE, dri: null }))
     })
 
     it('is not there while the space has no agent', () => {
         render(<SpaceSettings org={org} space={{ ...base, agentId: undefined }} members={[me]} onBack={vi.fn()} onShowSidebar={vi.fn()} />)
-        expect(screen.queryByRole('switch', { name: /Proactive/ })).toBeNull()
+        expect(screen.queryByRole('switch', { name: /Runs the space/ })).toBeNull()
+    })
+})
+
+// Proactive (2026-12-24, harbor Space.agentProactive): whether the agent looks in after something is said. Off by default.
+describe('the Proactive switch', () => {
+    it('turns the fifteen-minute look on and off, apart from who runs the space', async () => {
+        render(<SpaceSettings org={org} space={base} members={members} onBack={vi.fn()} onShowSidebar={vi.fn()} />)
+        const proactive = screen.getByRole('switch', { name: /^Proactive/ })
+        expect(proactive).not.toBeChecked()
+        fireEvent.click(proactive)
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:setSpaceAgent', { orgId: 'org', spaceId: SPACE, enabled: true, proactive: true }))
+        expect(invoke).not.toHaveBeenCalledWith('spaces:setAutonomy', expect.anything())
+        cleanup()
+        invoke.mockClear()
+        render(<SpaceSettings org={org} space={{ ...base, agentProactive: true }} members={members} onBack={vi.fn()} onShowSidebar={vi.fn()} />)
+        expect(screen.getByRole('switch', { name: /^Proactive/ })).toBeChecked()
+        expect(screen.getByRole('switch', { name: /Runs the space/ })).not.toBeChecked()
+        fireEvent.click(screen.getByRole('switch', { name: /^Proactive/ }))
+        await waitFor(() => expect(invoke).toHaveBeenCalledWith('spaces:setSpaceAgent', { orgId: 'org', spaceId: SPACE, enabled: true, proactive: false }))
+    })
+
+    it('is not there while the space has no agent', () => {
+        render(<SpaceSettings org={org} space={{ ...base, agentId: undefined }} members={[me]} onBack={vi.fn()} onShowSidebar={vi.fn()} />)
+        expect(screen.queryByRole('switch', { name: /^Proactive/ })).toBeNull()
     })
 })

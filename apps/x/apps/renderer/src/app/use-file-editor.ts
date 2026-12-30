@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
+import { flushSync } from 'react-dom'
 import { type BaseConfig, DEFAULT_BASE_CONFIG } from '@/components/bases-view'
 import type { ConfirmOptions } from '@/components/kit/confirm-dialog'
 import { toast } from '@/components/kit/toast'
@@ -9,6 +10,8 @@ import {
 } from '@/lib/active-markdown-external-change'
 import * as analytics from '@/lib/analytics'
 import { joinFrontmatter, splitFrontmatter } from '@/lib/frontmatter'
+import { mergeFrontmatter, mergeLines } from '@/lib/note-merge'
+import { type NoteOnDisk, saveNote } from '@/lib/save-note'
 import { sayFailed } from '@/lib/say-failed'
 import { isMac } from '@/lib/shortcuts'
 import { useDebounce } from '@/hooks/use-debounce'
@@ -74,6 +77,12 @@ export function useFileEditor({
 
   // Frontmatter state: store raw frontmatter per file path
   const frontmatterByPathRef = useRef<Map<string, string | null>>(new Map())
+  // Each note's file as this editor last read or wrote it: what its text was
+  // edited from. Kept when the watcher drops a note's cache, since an edit from
+  // it may still be waiting to save.
+  const noteOnDiskByPathRef = useRef<Map<string, NoteOnDisk>>(new Map())
+  // Note saves run one at a time. Two at once would each merge with the other.
+  const lastSaveRef = useRef<Promise<unknown>>(Promise.resolve())
 
   // Version history state
   const [versionHistoryPath, setVersionHistoryPath] = useState<string | null>(null)
@@ -129,9 +138,56 @@ export function useFileEditor({
     })
   }, [])
 
+  const queueSave = useCallback(<T,>(save: () => Promise<T>): Promise<T> => {
+    const run = lastSaveRef.current.then(save)
+    lastSaveRef.current = run.catch(() => {})
+    return run
+  }, [])
+
+  /**
+   * Save a note's body with its frontmatter, and take in whatever someone else
+   * wrote to the file meanwhile. Only call inside queueSave. `previousPath` is
+   * the open note's path when this save is also renaming it.
+   */
+  const writeNote = useCallback(async (path: string, body: string, previousPath = path) => {
+    const onDisk = noteOnDiskByPathRef.current.get(path)
+    if (!onDisk) throw new Error('The note has not loaded yet')
+    const frontmatter = frontmatterByPathRef.current.get(path) ?? null
+    const data = joinFrontmatter(frontmatter, body)
+    const saved = await saveNote(path, data, onDisk)
+    noteOnDiskByPathRef.current.set(path, saved)
+    const isOpen = selectedPathRef.current === path || selectedPathRef.current === previousPath
+    let savedBody = body
+    if (saved.data !== data) {
+      const merged = splitFrontmatter(saved.data)
+      savedBody = merged.body
+      frontmatterByPathRef.current.set(path, mergeFrontmatter(frontmatter, frontmatterByPathRef.current.get(path) ?? null, merged.raw))
+      const live = editorContentByPathRef.current.get(path)
+      if (live !== undefined) {
+        // The user may have typed on while the save ran.
+        const next = mergeLines(body, live, savedBody)
+        // At once: a key pressed before the editor shows the merged lines would
+        // hand back text without them, and the next save would delete them.
+        flushSync(() => {
+          setEditorCacheForPath(path, next)
+          if (isOpen && editorPathRef.current === path) {
+            editorContentRef.current = next
+            setEditorContent(next)
+          }
+        })
+      }
+    }
+    setInitialContentForPath(path, savedBody)
+    if (isOpen) {
+      initialContentRef.current = savedBody
+      setLastSaved(new Date()) // Also re-renders the properties when only they merged.
+    }
+  }, [selectedPathRef, setEditorCacheForPath, setInitialContentForPath])
+
   const reloadMarkdownFileIntoEditor = useCallback(async (path: string) => {
     const result = await window.ipc.invoke('workspace:readFile', { path, encoding: 'utf8' })
     const { raw: fm, body } = splitFrontmatter(result.data)
+    noteOnDiskByPathRef.current.set(path, { data: result.data, etag: result.etag })
     frontmatterByPathRef.current.set(path, fm)
     setFileContent(result.data)
     setEditorContent(body)
@@ -289,6 +345,7 @@ export function useFileEditor({
         changedPath === pathToReload || changedPaths.includes(pathToReload)
 
       if (isCurrentFileChanged) {
+        let etag = ''
         await reloadCleanActiveMarkdownAfterExternalChange({
           path: pathToReload,
           getSelectedPath: () => selectedPathRef.current,
@@ -301,11 +358,16 @@ export function useFileEditor({
           },
           beginRequest: () => (fileLoadRequestIdRef.current += 1),
           isCurrentRequest: (requestId) => fileLoadRequestIdRef.current === requestId,
-          readFile: () => window.ipc.invoke('workspace:readFile', { path: pathToReload }),
+          readFile: async () => {
+            const result = await window.ipc.invoke('workspace:readFile', { path: pathToReload })
+            etag = result.etag
+            return result
+          },
           getDiskEditorContent: (data) => splitFrontmatter(data).body,
           applyReload: (data) => {
             setFileContent(data)
             const { raw: fm, body } = splitFrontmatter(data)
+            noteOnDiskByPathRef.current.set(pathToReload, { data, etag })
             frontmatterByPathRef.current.set(pathToReload, fm)
             setEditorContent(body)
             setEditorCacheForPath(pathToReload, body)
@@ -317,6 +379,7 @@ export function useFileEditor({
           applyUnchangedReload: (data) => {
             setFileContent(data)
             const { raw: fm, body } = splitFrontmatter(data)
+            noteOnDiskByPathRef.current.set(pathToReload, { data, etag })
             frontmatterByPathRef.current.set(pathToReload, fm)
             setEditorCacheForPath(pathToReload, body)
             setInitialContentForPath(pathToReload, body)
@@ -417,7 +480,6 @@ export function useFileEditor({
         if (!result) return
         setFileContent(result.data)
         const { raw: fm, body } = splitFrontmatter(result.data)
-        frontmatterByPathRef.current.set(pathToLoad, fm)
         const normalizeForCompare = (s: string) => s.split('\n').map(line => line.trimEnd()).join('\n').trim()
         const isSameEditorFile = editorPathRef.current === pathToLoad
         const knownBaseline = initialContentByPathRef.current.get(pathToLoad)
@@ -427,6 +489,7 @@ export function useFileEditor({
           && normalizeForCompare(editorContentRef.current) !== normalizeForCompare(knownBaseline)
         const shouldPreserveActiveDraft = isSameEditorFile && hasUnsavedEdits
         if (!shouldPreserveActiveDraft) {
+          frontmatterByPathRef.current.set(pathToLoad, fm)
           setEditorContent(body)
           if (pathToLoad.endsWith('.md')) {
             setEditorCacheForPath(pathToLoad, body)
@@ -435,6 +498,7 @@ export function useFileEditor({
           editorPathRef.current = pathToLoad
           setInitialContentForPath(pathToLoad, body)
           initialContentRef.current = body
+          noteOnDiskByPathRef.current.set(pathToLoad, { data: result.data, etag: result.etag })
           setLastSaved(null)
         } else {
           // Still update the editor's path so subsequent autosaves write to the correct file.
@@ -466,10 +530,17 @@ export function useFileEditor({
     if (selectedPathRef.current === pathAtStart && debouncedContent !== editorContentRef.current) return
 
     const saveFile = async () => {
+      // The save before this one may have merged lines into the note, so take
+      // its text as it is now, not as it was when this save was queued.
+      const body = editorContentByPathRef.current.get(pathAtStart) ?? debouncedContent
+      if (!body) return
+      // Deleted here while an edit waited: don't bring it back.
+      if (!noteOnDiskByPathRef.current.has(pathAtStart) && selectedPathRef.current !== pathAtStart) return
+      if (body === initialContentByPathRef.current.get(pathAtStart) && !untitledRenameReadyPathsRef.current.has(pathAtStart)) return
       const wasActiveAtStart = selectedPathRef.current === pathAtStart
       if (wasActiveAtStart) setIsSaving(true)
       let pathToSave = pathAtStart
-      let contentToSave = joinFrontmatter(frontmatterByPathRef.current.get(pathAtStart) ?? null, debouncedContent)
+      let bodyToSave = body
       let renamedFrom: string | null = null
       let renamedTo: string | null = null
       try {
@@ -482,7 +553,7 @@ export function useFileEditor({
         ) {
           const currentBase = getBaseName(pathAtStart)
           if (isUntitledPlaceholderName(currentBase)) {
-            const headingTitle = getHeadingTitle(debouncedContent)
+            const headingTitle = getHeadingTitle(body)
             const desiredName = headingTitle ? sanitizeHeadingForFilename(headingTitle) : null
             const shouldAutoRename = untitledRenameReadyPathsRef.current.has(pathAtStart)
             if (shouldAutoRename && desiredName && desiredName !== currentBase) {
@@ -499,12 +570,11 @@ export function useFileEditor({
                 renameInProgressRef.current = true
                 await window.ipc.invoke('workspace:rename', { from: pathAtStart, to: targetPath })
                 pathToSave = targetPath
-                const rewrittenBody = rewriteWikiLinksForRenamedFileInMarkdown(
-                  debouncedContent,
+                bodyToSave = rewriteWikiLinksForRenamedFileInMarkdown(
+                  body,
                   pathAtStart,
                   targetPath
                 )
-                contentToSave = joinFrontmatter(frontmatterByPathRef.current.get(pathAtStart) ?? null, rewrittenBody)
                 renamedFrom = pathAtStart
                 renamedTo = targetPath
                 editorPathRef.current = targetPath
@@ -513,6 +583,9 @@ export function useFileEditor({
                 const fmEntry = frontmatterByPathRef.current.get(pathAtStart)
                 frontmatterByPathRef.current.delete(pathAtStart)
                 frontmatterByPathRef.current.set(targetPath, fmEntry ?? null)
+                const onDisk = noteOnDiskByPathRef.current.get(pathAtStart)
+                noteOnDiskByPathRef.current.delete(pathAtStart)
+                if (onDisk) noteOnDiskByPathRef.current.set(targetPath, onDisk)
                 deleteInitialContentForPath(pathAtStart)
                 const cachedContent = editorContentByPathRef.current.get(pathAtStart)
                 if (cachedContent !== undefined) {
@@ -537,22 +610,15 @@ export function useFileEditor({
                   })
                 }
                 if (selectedPathRef.current === pathAtStart) {
-                  const bodyForEditor = splitFrontmatter(contentToSave).body
-                  editorContentRef.current = bodyForEditor
-                  setEditorContent(bodyForEditor)
+                  editorContentRef.current = bodyToSave
+                  setEditorContent(bodyToSave)
                 }
               }
             }
           }
         }
-        await window.ipc.invoke('workspace:writeFile', {
-          path: pathToSave,
-          data: contentToSave,
-          opts: { encoding: 'utf8' }
-        })
+        await writeNote(pathToSave, bodyToSave, pathAtStart)
         analytics.noteEdited(pathToSave)
-        // Store body-only baseline (matches what debouncedContent compares against)
-        setInitialContentForPath(pathToSave, splitFrontmatter(contentToSave).body)
 
         // If we renamed the active file, update state/history AFTER the write completes so the editor
         // doesn't reload stale on-disk content mid-typing (which can drop the latest character).
@@ -570,12 +636,6 @@ export function useFileEditor({
             setSelectedPath(toPath)
           }
         }
-
-        // Only update "current file" UI state if we're still on this file
-        if (selectedPathRef.current === pathAtStart || selectedPathRef.current === pathToSave) {
-          initialContentRef.current = splitFrontmatter(contentToSave).body
-          setLastSaved(new Date())
-        }
       } catch (err) {
         sayFailed('Could not save the note', err)
       } finally {
@@ -585,8 +645,8 @@ export function useFileEditor({
         }
       }
     }
-    saveFile()
-  }, [debouncedContent, deleteInitialContentForPath, historyRef, selectedPathRef, setHistory, setInitialContentForPath, setSelectedPath])
+    void queueSave(saveFile)
+  }, [debouncedContent, deleteInitialContentForPath, historyRef, queueSave, selectedPathRef, setHistory, setSelectedPath, writeNote])
 
   // Close version history panel when switching files
   useEffect(() => {
@@ -599,15 +659,30 @@ export function useFileEditor({
   const saveTabMarkdown = useCallback(async (paths: string[]) => {
     for (const path of paths) {
       if (!path.endsWith('.md')) continue
-      const content = editorContentByPathRef.current.get(path)
-      const baseline = initialContentByPathRef.current.get(path)
-      if (content === undefined || baseline === undefined || content === baseline) continue
-      await window.ipc.invoke('workspace:writeFile', {
-        path, data: joinFrontmatter(frontmatterByPathRef.current.get(path) ?? null, content),
+      await queueSave(async () => {
+        const content = editorContentByPathRef.current.get(path)
+        const baseline = initialContentByPathRef.current.get(path)
+        if (content === undefined || baseline === undefined || content === baseline) return
+        await writeNote(path, content)
       })
-      setInitialContentForPath(path, content)
     }
-  }, [setInitialContentForPath])
+  }, [queueSave, writeNote])
+
+  // The note's properties save at once, with whatever its body holds.
+  const saveFrontmatter = useCallback(async (path: string, raw: string | null) => {
+    frontmatterByPathRef.current.set(path, raw)
+    bumpDocumentRevisionForPath(path) // A reload already reading must not put the old ones back.
+    try {
+      await queueSave(async () => {
+        const body = editorContentByPathRef.current.get(path) ?? initialContentByPathRef.current.get(path)
+        if (body === undefined) throw new Error('The note has not loaded yet')
+        frontmatterByPathRef.current.set(path, raw) // A reload may have run while this waited.
+        await writeNote(path, body)
+      })
+    } catch (err) {
+      sayFailed('Could not save the note', err)
+    }
+  }, [bumpDocumentRevisionForPath, queueSave, writeNote])
 
   const handleBaseConfigChange = useCallback((path: string, config: BaseConfig) => {
     setBaseConfigByPath((prev) => ({ ...prev, [path]: config }))
@@ -711,6 +786,11 @@ export function useFileEditor({
       frontmatterByPathRef.current.delete(oldPath)
       frontmatterByPathRef.current.set(newPath, fmEntry)
     }
+    const onDisk = noteOnDiskByPathRef.current.get(oldPath)
+    if (onDisk !== undefined) {
+      noteOnDiskByPathRef.current.delete(oldPath)
+      noteOnDiskByPathRef.current.set(newPath, onDisk)
+    }
     const baseline = initialContentByPathRef.current.get(oldPath)
     if (baseline !== undefined) {
       deleteInitialContentForPath(oldPath)
@@ -744,12 +824,13 @@ export function useFileEditor({
       deleteInitialContentForPath(path)
       untitledRenameReadyPathsRef.current.delete(path)
       frontmatterByPathRef.current.delete(path)
+      noteOnDiskByPathRef.current.delete(path)
     }
   }, [deleteInitialContentForPath, removeEditorCacheForPath])
 
   return {
-    editorContent, editorContentByPath, editorContentRef, editorPathRef, initialContentRef, frontmatterByPathRef,
-    untitledRenameReadyPathsRef, fileHistoryHandlersRef, editorSessionByPath, setInitialContentForPath,
+    editorContent, editorContentByPath, editorContentRef, editorPathRef, frontmatterByPathRef,
+    untitledRenameReadyPathsRef, fileHistoryHandlersRef, editorSessionByPath, saveFrontmatter,
     handleEditorChange, reloadMarkdownFileIntoEditor, isSaving, lastSaved, googleDocSyncDirection, syncGoogleDocDown, syncGoogleDocUp,
     versionHistoryPath, setVersionHistoryPath, viewingHistoricalVersion, setViewingHistoricalVersion,
     baseConfigByPath, setBaseConfigByPath, handleBaseConfigChange, saveTabMarkdown, handleImageUpload,

@@ -15,7 +15,7 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 import { useShortcut } from '@/hooks/use-shortcut'
 import { SHORTCUTS } from '@/lib/shortcuts'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/kit/dialog'
-import { DeleteAssetDialog } from '@/components/spaces/files-tab'
+import { DeleteAssetDialog, DeleteFolderDialog } from '@/components/spaces/files-tab'
 import { EmptyFolder, FilesGallery, FilesGroupSwitch, FilesList, FolderCrumbs, folderItems, useFolderDrop, type FilesActions, type FilesGroup, type FilesSort } from '@/components/spaces/files-browser'
 import { KIND_FILTERS, matchingFiles, recencySections, SMART_FILTERS, type FilesFilter } from '@/lib/spaces-files-search'
 import { Segmented } from '@/components/kit/segmented'
@@ -68,6 +68,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
     const [creating, setCreating] = useState<{ kind: 'file' | 'folder' | 'board' | 'todo'; folder: string } | null>(null)
     const [renaming, setRenaming] = useState<{ entry: spaces.SpacesAssetEntry; value: string } | null>(null)
     const [deleting, setDeleting] = useState<spaces.SpacesAssetEntry | null>(null)
+    const [deletingFolder, setDeletingFolder] = useState<string | null>(null)
     const uploadInputRef = useRef<HTMLInputElement | null>(null)
     const [layout, setLayout] = useFilesLayout(spaceId)
     // Newest first: "what changed?" is what a shared space's files are asked most.
@@ -133,6 +134,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
         },
         onNewFileIn: (into) => setCreating({ kind: 'file', folder: into }),
         onRemoveFolder,
+        onDeleteFolder: setDeletingFolder,
         onPin: (entry, pinned) => {
             invokeSpace('spaces:pinAsset', { orgId, spaceId, assetId: entry.id, pinned }).catch((err) => {
                 toast.error(err instanceof Error ? err.message : pinned ? 'Could not pin' : 'Could not unpin')
@@ -239,6 +241,18 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
             e.target.value = ''
         }} />
         {deleting && <DeleteAssetDialog orgId={orgId} spaceId={spaceId} entry={deleting} onClose={() => setDeleting(null)} />}
+        {deletingFolder !== null && (
+            <DeleteFolderDialog orgId={orgId} spaceId={spaceId} folder={deletingFolder}
+                entries={entries.filter((e) => !e.state && e.path.startsWith(`${deletingFolder}/`))}
+                onClose={() => setDeletingFolder(null)}
+                onDeleted={() => {
+                    onRemoveFolder(deletingFolder)
+                    // Inside the folder that just went: climb to where it was.
+                    if (folder === deletingFolder || folder.startsWith(`${deletingFolder}/`)) {
+                        openFolder(deletingFolder.includes('/') ? deletingFolder.slice(0, deletingFolder.lastIndexOf('/')) : '')
+                    }
+                }} />
+        )}
         {renaming && (
             <Dialog open onOpenChange={(open) => !open && setRenaming(null)}>
                 <DialogContent size="sm">

@@ -1492,6 +1492,8 @@ export const ipcSchemas = {
       z.object({ command: z.literal('new-chat') }),
       z.object({ command: z.literal('new-note') }),
       z.object({ command: z.literal('new-todo') }),
+      z.object({ command: z.literal('open-daily-note') }),
+      z.object({ command: z.literal('capture-daily-note') }),
       z.object({ command: z.literal('new-presentation') }),
       z.object({ command: z.literal('undo') }),
       z.object({ command: z.literal('redo') }),
@@ -2861,6 +2863,17 @@ export const ipcSchemas = {
     req: z.object({ path: z.string(), line: z.number(), col: z.number(), match: z.string(), target: z.string() }),
     res: z.object({ ok: z.boolean() }),
   },
+  // Today's scratch note (B5, 2026-12-23): opened, made with its date heading
+  // on first use. The renderer names the day, its own, not main's UTC guess.
+  'knowledge:dailyNote': {
+    req: z.object({ date: z.string() }),
+    res: z.object({ path: z.string(), created: z.boolean() }),
+  },
+  // One capture added at the bottom of the day's note, made first if need be.
+  'knowledge:captureDaily': {
+    req: z.object({ date: z.string(), text: z.string(), time: z.string().optional() }),
+    res: z.object({ path: z.string(), created: z.boolean() }),
+  },
   // Google Docs linked knowledge files
   'google-docs:getStatus': {
     req: z.null(),
@@ -4178,7 +4191,8 @@ export const ipcSchemas = {
   // admin turns it on or off; Harbor runs it.
   'spaces:setSpaceAgent': {
     // `homeOnly` (2026-12-19): who may ask the agent outside its own space (harbor Space.agentHomeOnly).
-    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional(), homeOnly: z.boolean().optional() }),
+    // `proactive` (2026-12-24): whether it looks in after something is said (harbor Space.agentProactive).
+    req: z.object({ orgId: z.string(), spaceId: z.string(), enabled: z.boolean(), name: z.string().optional(), homeOnly: z.boolean().optional(), proactive: z.boolean().optional() }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
   // The space graph (2026-11-12, harbor spec §8 Space graph): an admin turns
@@ -4262,6 +4276,50 @@ export const ipcSchemas = {
   'spaces:listConnectionCalls': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), connectionId: z.string(), limit: z.number().optional() }),
     res: z.object({ calls: z.array(z.custom<SpacesTypes.ConnectionCall>()) }),
+  },
+  // Slack channels (2026-12-10, harbor spec §8 Slack channels): Rowboat's own
+  // Slack app, not a space connection. A person connects their own Slack
+  // identity; an org admin installs the app in a Slack workspace and mirrors
+  // one of its channels to a shared space. One Harbor route each (api.ts), so
+  // the desktop and the web app serve them from the same table. Connecting
+  // and installing answer the address where the person signs in with Slack;
+  // Slack sends the browser back to Harbor, not to the app, so the app reads
+  // getSlack again when its window regains focus.
+  'spaces:getSlack': {
+    req: z.object({ orgId: z.string() }),
+    res: z.custom<SpacesTypes.SlackStatus>(),
+  },
+  'spaces:connectSlack': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ authorizeUrl: z.string() }),
+  },
+  'spaces:installSlack': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ authorizeUrl: z.string() }),
+  },
+  'spaces:disconnectSlack': {
+    req: z.object({ orgId: z.string(), workspaceId: z.string() }),
+    res: z.object({}),
+  },
+  'spaces:removeSlackInstall': {
+    req: z.object({ orgId: z.string(), workspaceId: z.string() }),
+    res: z.object({}),
+  },
+  'spaces:listSlackChannels': {
+    req: z.object({ orgId: z.string(), workspaceId: z.string(), search: z.string().optional() }),
+    res: z.object({ channels: z.array(z.custom<SpacesTypes.SlackChannel>()) }),
+  },
+  'spaces:getSlackMirror': {
+    req: z.object({ orgId: z.string(), spaceId: z.string() }),
+    res: z.object({ mirror: z.custom<SpacesTypes.SlackMirror>().nullable(), available: z.boolean() }),
+  },
+  'spaces:setSlackMirror': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), workspaceId: z.string(), channelId: z.string() }),
+    res: z.object({ mirror: z.custom<SpacesTypes.SlackMirror>() }),
+  },
+  'spaces:removeSlackMirror': {
+    req: z.object({ orgId: z.string(), spaceId: z.string() }),
+    res: z.object({}),
   },
   // Archive, unarchive and delete a shared space (2026-10-14, harbor #1186
   // and #1189): admin only. A delete's departure reaches every window as
@@ -4670,6 +4728,13 @@ export const ipcSchemas = {
   'huddle:liveEnd': {
     req: z.object({ sessionId: z.string() }),
     res: z.object({}),
+  },
+  // Who should speak next in a group on GPT-Live when the person names nobody (2026-12-23): yes/no
+  // questions, asked over the gateway's socket for that call, which main holds. `scores` is null when
+  // nothing could say in time.
+  'huddle:decide': {
+    req: z.object({ sessionId: z.string(), input: z.string().min(1).max(8000), questions: z.array(z.string().min(1).max(600)).min(1).max(8) }),
+    res: z.object({ scores: z.array(z.number().nullable()).nullable(), via: z.enum(['decisions', 'flash']) }),
   },
   // The voices to pick from before a GPT-Live huddle, and each agent's default (2026-12-02).
   'huddle:liveVoices': {

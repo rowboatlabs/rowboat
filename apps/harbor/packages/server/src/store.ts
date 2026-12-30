@@ -1,4 +1,4 @@
-import type { ActivityKind, LinkPreview } from '@rowboat/spaces-protocol';
+import type { ActivityKind, LinkPreview, SessionMark } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
   ChartProposal,
@@ -88,6 +88,79 @@ export interface StoredConnection {
   sealedKey?: string;
   createdBy: string;
   createdAt: string;
+}
+
+/** Rowboat's Slack app installed in one of the org's Slack workspaces (spec §8 Slack channels, 2026-12-10). */
+export interface StoredSlackInstall {
+  teamId: string;
+  teamName: string;
+  domain: string;
+  botUserId: string;
+  sealedBotToken: string;
+  status: import('@rowboat/spaces-protocol').SlackLinkStatus;
+  installedBy: string;
+  installedAt: string;
+}
+
+/** A member's own Slack identity in one Slack workspace; the token sealed, never on the wire. */
+export interface StoredSlackIdentity {
+  memberId: string;
+  teamId: string;
+  teamName: string;
+  domain: string;
+  userId: string;
+  name: string;
+  image?: string;
+  sealedToken: string;
+  status: import('@rowboat/spaces-protocol').SlackLinkStatus;
+  connectedAt: string;
+}
+
+/** A shared space mirroring one Slack channel. */
+export interface StoredSlackMirror {
+  spaceId: string;
+  teamId: string;
+  channelId: string;
+  channelName: string;
+  shared: boolean;
+  memberId: string;
+  status: import('@rowboat/spaces-protocol').SlackMirrorStatus;
+  problem?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+/** A message in a mirrored space and its Slack counterpart; `rootId` is its Rowboat thread's root when it is a reply. */
+export interface StoredSlackMessage {
+  spaceId: string;
+  messageId: string;
+  rootId?: string;
+  direction: 'in' | 'out';
+  teamId: string;
+  domain: string;
+  channelId: string;
+  ts: string;
+  threadTs?: string;
+  permalink?: string;
+}
+
+/** A message in a mirrored space waiting to go to Slack. */
+export interface StoredSlackOutbound {
+  spaceId: string;
+  messageId: string;
+  queuedAt: string;
+  attempts: number;
+  nextAt: string;
+  /** The author's own token could not post there: the bot sends it. */
+  viaBot: boolean;
+}
+
+/** One event Slack sent, taken and waiting to be posted. */
+export interface StoredSlackInbound {
+  eventId: string;
+  receivedAt: string;
+  envelope: unknown;
+  attempts: number;
 }
 
 /** One event a connection received. `payload` is kept only while the event is `pending`. */
@@ -485,6 +558,8 @@ export interface Store {
   setAgentProfile(id: string, profile: { title: string | null; instructions: string | null }): Promise<void>;
   recordProfileEmail(memberId: string, email: string | null): Promise<void>;
   reviewEmails(): Promise<{ id: string; email: string }[]>;
+  /** The email a person signs in with, lowercased, as their last sign-in gave it; undefined when it gave none. */
+  getProfileEmail(memberId: string): Promise<string | undefined>;
   /** The whole org roster — operator-side reads only (the mentions backfill). */
   listAllMembers(): Promise<Member[]>;
   /**
@@ -676,7 +751,7 @@ export interface Store {
   /** The space's archived roots, newest activity first. */
   listArchivedRoots(spaceId: string): Promise<Message[]>;
   /** A session's mark (Message.session, 2026-11-05) on its root; null clears it. */
-  setThreadSession(spaceId: string, rootMessageId: string, title: string | null): Promise<void>;
+  setThreadSession(spaceId: string, rootMessageId: string, session: SessionMark | null): Promise<void>;
   /**
    * A member's threads in these spaces (myThreads, 2026-11-05): live roots
    * they posted that have replies or are sessions, and roots they follow,
@@ -927,6 +1002,23 @@ export interface Store {
   /** The approvals riding on these messages (their cards). */
   listApprovalsForMessages(spaceId: string, messageIds: string[]): Promise<Approval[]>;
 
+  // --- the space agents' check-ins (2026-12-24, "Home" in rowboat; connectors/space-agent/check-ins.ts) ---
+  /**
+   * Something was said in a space whose own agent is proactive, in that
+   * message's own transaction: the agent is owed a look at `dueAt`, unless
+   * one is already owed sooner. The caller decides whether the space is one
+   * (core/space-agent.ts `said`).
+   */
+  noteCheckInActivity(input: { spaceId: string; offset: number; dueAt: string; at: string }): Promise<void>;
+  /** The org's checks that have come due, earliest first; one whose check is running is left out until `lockedBefore` passes its lock. */
+  listDueCheckIns(now: string, lockedBefore: string, limit: number): Promise<Array<{ spaceId: string; dueAt: string }>>;
+  /** Take a due check, in one statement: only if it is still due at `expected` and no check is running. Answers how far the agent has read; undefined when another worker took it. */
+  claimCheckIn(input: { spaceId: string; expected: string; lockedBefore: string; at: string }): Promise<{ sinceOffset: number } | undefined>;
+  /** Release a check taken at `lockedAt`. `readTo` moves how far the agent has read; without it the next check reads from where this one began. */
+  settleCheckIn(input: { spaceId: string; lockedAt: string; readTo?: number; at: string }): Promise<void>;
+  /** A space's check-in row, for tests: Harbor's own bookkeeping, never on the wire. */
+  getCheckIn(spaceId: string): Promise<{ dueAt?: string; sinceOffset: number; lockedAt?: string } | undefined>;
+
   // --- the space agent's wake-ups (2026-12-05; rules and runs since 2026-12-07) ---
   /** Keep an entry's rule: the next start it is owed, or null when it will not run again. Called in the entry's own write. */
   putWakeUp(spaceId: string, entryId: string, nextRunAt: string | null, at: string): Promise<void>;
@@ -1032,6 +1124,48 @@ export interface Store {
   markBackfillDone(id: string, at: string): Promise<void>;
 
   // space connections (spec §8 Space connections, 2026-11-28): settings and received events, never part of the log
+  // Slack channels (spec §8 Slack channels, 2026-12-10).
+  listSlackInstalls(): Promise<StoredSlackInstall[]>;
+  getSlackInstall(teamId: string): Promise<StoredSlackInstall | undefined>;
+  putSlackInstall(install: StoredSlackInstall): Promise<void>;
+  deleteSlackInstall(teamId: string): Promise<void>;
+  listSlackIdentities(memberId: string): Promise<StoredSlackIdentity[]>;
+  getSlackIdentity(memberId: string, teamId: string): Promise<StoredSlackIdentity | undefined>;
+  /** Who in this org holds a Slack user, broken or not. */
+  findSlackIdentityByUser(teamId: string, userId: string): Promise<StoredSlackIdentity | undefined>;
+  /** Every identity in one Slack workspace (Slack revoking tokens there names users). */
+  listSlackIdentitiesIn(teamId: string): Promise<StoredSlackIdentity[]>;
+  putSlackIdentity(identity: StoredSlackIdentity): Promise<void>;
+  deleteSlackIdentity(memberId: string, teamId: string): Promise<void>;
+  getSlackMirror(spaceId: string): Promise<StoredSlackMirror | undefined>;
+  /** The mirror of a channel, in this org. */
+  findSlackMirror(teamId: string, channelId: string): Promise<StoredSlackMirror | undefined>;
+  listSlackMirrors(): Promise<StoredSlackMirror[]>;
+  putSlackMirror(mirror: StoredSlackMirror): Promise<void>;
+  deleteSlackMirror(spaceId: string): Promise<void>;
+  /** Records that a message and a Slack message are the same one; false when either side already had a match (a redelivery). */
+  putSlackMirrorMessage(row: StoredSlackMessage): Promise<boolean>;
+  /** The Slack counterparts of these messages. */
+  listSlackMirrorMessages(spaceId: string, messageIds: readonly string[]): Promise<StoredSlackMessage[]>;
+  /** The message a Slack message is, by its ts. */
+  findSlackMirrorMessage(spaceId: string, ts: string): Promise<string | undefined>;
+  /** The Rowboat thread a Slack thread is: its root's, or the first mirrored message's in it. */
+  findSlackThreadRoot(spaceId: string, threadTs: string): Promise<string | undefined>;
+  /** The Slack thread a Rowboat thread is: its root's ts, or the first of its messages that reached Slack. */
+  findSlackThreadTs(spaceId: string, rootId: string): Promise<string | undefined>;
+  enqueueSlackOutbound(spaceId: string, messageId: string, at: string): Promise<void>;
+  /** The outbound messages due by `now`, oldest first, in this org. */
+  listDueSlackOutbound(now: string, limit: number): Promise<StoredSlackOutbound[]>;
+  deleteSlackOutbound(spaceId: string, messageId: string): Promise<void>;
+  retrySlackOutbound(spaceId: string, messageId: string, attempts: number, nextAt: string, viaBot?: boolean): Promise<void>;
+  /** Takes one of Slack's events once; false for an event id already taken (a redelivery). */
+  insertSlackInbound(eventId: string, envelope: unknown, at: string): Promise<boolean>;
+  /** The events taken and not yet posted, oldest first. */
+  listSlackInbound(limit: number): Promise<StoredSlackInbound[]>;
+  deleteSlackInbound(eventId: string): Promise<void>;
+  retrySlackInbound(eventId: string, attempts: number): Promise<void>;
+  /** The spaces imported from a Slack workspace (by its domain) in this org, for linking a connected identity's history. */
+  listSlackImportSpaces(workspace: string): Promise<string[]>;
   putConnection(connection: StoredConnection): Promise<void>;
   /** This org's connection, or undefined: the id alone must never reach another org's. */
   getConnection(id: string): Promise<StoredConnection | undefined>;

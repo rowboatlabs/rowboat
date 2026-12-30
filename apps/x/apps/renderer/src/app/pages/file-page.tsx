@@ -9,7 +9,6 @@ import { PersistentViewerCache } from '@/components/persistent-viewer-cache'
 import { VersionHistoryPanel } from '@/components/version-history-panel'
 import * as analytics from '@/lib/analytics'
 import { isCacheableViewerPath } from '@/lib/file-types'
-import { joinFrontmatter, splitFrontmatter } from '@/lib/frontmatter'
 import { sayFailed } from '@/lib/say-failed'
 import { getBaseName, isUntitledPlaceholderName } from '@/app/files'
 import type { useFileEditor } from '@/app/use-file-editor'
@@ -74,8 +73,8 @@ type FilePageProps = {
 export function FilePage({ selectedPath, editor, wikiLinkConfig, markdownEditorRef, liveNotePanelPath, setLiveNotePanelPath, handleDeckSlideChange }: FilePageProps) {
   const {
     viewingHistoricalVersion, versionHistoryPath, setVersionHistoryPath, setViewingHistoricalVersion,
-    frontmatterByPathRef, editorContentByPath, editorPathRef, editorContent, editorContentRef, initialContentRef,
-    handleEditorChange, untitledRenameReadyPathsRef, handleImageUpload, editorSessionByPath, setInitialContentForPath,
+    frontmatterByPathRef, editorContentByPath, editorPathRef, editorContent,
+    handleEditorChange, untitledRenameReadyPathsRef, handleImageUpload, editorSessionByPath, saveFrontmatter, reloadMarkdownFileIntoEditor,
     fileHistoryHandlersRef, googleDocSyncDirection, syncGoogleDocDown, syncGoogleDocUp,
   } = editor
   return (
@@ -126,19 +125,7 @@ export function FilePage({ selectedPath, editor, wikiLinkConfig, markdownEditorR
                   onImageUpload={handleImageUpload}
                   editorSessionKey={editorSessionByPath[notePath] ?? 0}
                   frontmatter={noteFrontmatter}
-                  onFrontmatterChange={(newRaw) => {
-                    frontmatterByPathRef.current.set(notePath, newRaw)
-                    // Write updated frontmatter to disk immediately
-                    const currentBody = editorContentRef.current
-                    const fullContent = joinFrontmatter(newRaw, currentBody)
-                    setInitialContentForPath(notePath, splitFrontmatter(fullContent).body)
-                    initialContentRef.current = splitFrontmatter(fullContent).body
-                    void window.ipc.invoke('workspace:writeFile', {
-                      path: notePath,
-                      data: fullContent,
-                      opts: { encoding: 'utf8' },
-                    })
-                  }}
+                  onFrontmatterChange={(newRaw) => { void saveFrontmatter(notePath, newRaw) }}
                   onHistoryHandlersChange={(handlers) => {
                     fileHistoryHandlersRef.current = handlers ?? null
                   }}
@@ -174,7 +161,7 @@ export function FilePage({ selectedPath, editor, wikiLinkConfig, markdownEditorR
           })()}
           {/* eslint-enable react-hooks/refs */}
         </div>
-        {isIndexedNote(selectedPath) ? <NoteKeyboard /> : null}
+        {isIndexedNote(selectedPath) ? <NoteKeyboard path={selectedPath} /> : null}
         <LiveNoteSidebar
           filePath={liveNotePanelPath}
           onClose={() => setLiveNotePanelPath(null)}
@@ -201,9 +188,9 @@ export function FilePage({ selectedPath, editor, wikiLinkConfig, markdownEditorR
                     : versionHistoryPath,
                   oid,
                 })
-                // Reload file content
-                const result = await window.ipc.invoke('workspace:readFile', { path: versionHistoryPath })
-                handleEditorChange(versionHistoryPath, result.data)
+                // From the file, not as an edit: an edit would be saved again,
+                // with the frontmatter a second time (2026-12-27).
+                await reloadMarkdownFileIntoEditor(versionHistoryPath)
                 setViewingHistoricalVersion(null)
                 setVersionHistoryPath(null)
               } catch (err) {

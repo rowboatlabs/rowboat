@@ -10,6 +10,7 @@ import { collectDirPaths, type useKnowledgeTree } from '@/app/use-knowledge-tree
 import type { useFileEditor } from '@/app/use-file-editor'
 import type { ViewState } from '@/app/view-state'
 import { useNoteIndex } from '@/lib/note-index-store'
+import { movedPath } from '@/lib/note-actions'
 
 // What the Brain's menus and its tree do (moved out of App.tsx, 2026-12-12,
 // "splitting App.tsx" step 2): new notes, folders, Google Docs and decks,
@@ -22,7 +23,7 @@ type ActionsArgs = {
   knowledgeTree: Pick<ReturnType<typeof useKnowledgeTree>,
     'tree' | 'setTree' | 'expandedPaths' | 'setExpandedPaths' | 'loadDirectory' | 'knowledgeFiles' | 'recentWikiFiles'>
   editor: Pick<ReturnType<typeof useFileEditor>,
-    'setBaseConfigByPath' | 'reloadMarkdownFileIntoEditor' | 'moveEditorState' | 'dropEditorState'>
+    'setBaseConfigByPath' | 'moveEditorState' | 'dropEditorState'>
   selectedPath: string | null
   selectedPathRef: RefObject<string | null>
   setSelectedPath: (path: string | null) => void
@@ -39,7 +40,7 @@ export function useKnowledgeActions({
   navigateToFile, navigateToView, openProjects, isFullScreenChat, setIsRightPaneMaximized, workspaceRoot,
 }: ActionsArgs) {
   const { tree, setTree, expandedPaths, setExpandedPaths, loadDirectory, knowledgeFiles, recentWikiFiles } = knowledgeTree
-  const { setBaseConfigByPath, reloadMarkdownFileIntoEditor, moveEditorState, dropEditorState } = editor
+  const { setBaseConfigByPath, moveEditorState, dropEditorState } = editor
   const [googleDocPickerOpen, setGoogleDocPickerOpen] = useState(false)
   const [googleDocPickerTargetFolder, setGoogleDocPickerTargetFolder] = useState('knowledge')
   const [newPresentationOpen, setNewPresentationOpen] = useState(false)
@@ -191,6 +192,19 @@ export function useKnowledgeActions({
         throw err
       }
     },
+    // Move a note into another folder, keeping its name (2026-12-23, sprint B6:
+    // ⌘K's Move and `m`). workspace:rename rewrites the links to it elsewhere.
+    move: async (oldPath: string, folder: string): Promise<string> => {
+      const newPath = movedPath(oldPath, folder)
+      if (newPath === oldPath) return oldPath
+      const exists = await window.ipc.invoke('workspace:exists', { path: newPath })
+      if (exists.exists) throw new Error(`There is already a note named “${oldPath.split('/').pop()?.replace(/\.md$/i, '')}” there.`)
+      await window.ipc.invoke('workspace:rename', { from: oldPath, to: newPath })
+      moveEditorState(oldPath, newPath, false)
+      if (selectedPath === oldPath) setSelectedPath(newPath)
+      setExpandedPaths(prev => new Set([...prev, folder]))
+      return newPath
+    },
     remove: async (path: string) => {
       try {
         await window.ipc.invoke('workspace:remove', { path, opts: { trash: true } })
@@ -241,20 +255,14 @@ export function useKnowledgeActions({
       return newSet
     })
 
-    // If the note is already on screen (e.g. second call after transcription),
-    // force a content reload instead of re-navigating.
-    if (selectedPathRef.current === notePath) {
-      try {
-        await reloadMarkdownFileIntoEditor(notePath)
-      } catch {
-        // File read failed — ignore
-      }
-      return
-    }
+    // Already on screen (the second call, after transcription): the watcher
+    // brings the new text in. Reloading here dropped whatever the user had typed
+    // in the last half second (2026-12-27, safe note saves).
+    if (selectedPathRef.current === notePath) return
 
     // First call — open the file
     navigateToFile(notePath)
-  }, [loadDirectory, navigateToFile, reloadMarkdownFileIntoEditor, selectedPathRef, setExpandedPaths, setTree])
+  }, [loadDirectory, navigateToFile, selectedPathRef, setExpandedPaths, setTree])
 
   const resolveWikiFilePath = useCallback((wikiPath: string) => {
     const normalized = normalizeWikiPath(wikiPath)

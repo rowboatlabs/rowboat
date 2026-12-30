@@ -12,7 +12,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { FileGlyph, FolderGlyph } from '@/components/spaces/file-glyph'
-import { invokeSpace } from '@/lib/spaces-invoke'
+import { prefetchSpaceAsset, readSpaceAsset } from '@/lib/space-asset-cache'
 import { attributionLabel, blobAppUrl, formatBytes, formatFeedTime } from '@/lib/spaces-presentation'
 import { changedAgo } from '@/lib/spaces-files-search'
 import type { FilesLayout } from '@/lib/spaces-files-browse'
@@ -130,8 +130,18 @@ export interface FilesActions {
     onNewFileIn: (folder: string) => void
     /** Only for a folder with nothing in it yet (it exists in this view alone). */
     onRemoveFolder: (folder: string) => void
+    /** A folder with files: every file under it goes to Trash, after a confirm (2026-12-23). */
+    onDeleteFolder: (folder: string) => void
     /** Pin to the top of Files, or unpin: one list the whole space shares (2026-12-21). */
     onPin: (entry: spaces.SpacesAssetEntry, pinned: boolean) => void
+}
+
+// The pointer on a row, or focus from the keys, starts the file's read, so the open that
+// usually follows has it (2026-12-23).
+function prefetchOn(entry: spaces.SpacesAssetEntry | undefined, a: Pick<FilesActions, 'orgId' | 'spaceId'>) {
+    if (!entry) return {}
+    const go = () => prefetchSpaceAsset(a.orgId, a.spaceId, entry)
+    return { onPointerEnter: go, onFocus: go }
 }
 
 interface MenuItem {
@@ -148,7 +158,9 @@ function menuFor(item: FolderItem, a: FilesActions): MenuItem[] {
         return [
             { label: 'Open', icon: FolderOpen, onSelect: () => a.onOpenFolder(item.path) },
             { label: 'New file here', icon: Plus, onSelect: () => a.onNewFileIn(item.path), disabled: !a.writable },
-            ...(item.fileCount === 0 && a.writable ? [{ label: 'Remove folder', icon: Trash2, onSelect: () => a.onRemoveFolder(item.path), apart: true }] : []),
+            item.fileCount === 0
+                ? { label: 'Remove folder', icon: Trash2, onSelect: () => a.onRemoveFolder(item.path), disabled: !a.writable, apart: true }
+                : { label: 'Delete folder…', icon: Trash2, onSelect: () => a.onDeleteFolder(item.path), disabled: !a.writable, apart: true },
         ]
     }
     const entry = item.entry
@@ -394,7 +406,8 @@ export function FilesList({ folder, sections, entries, draftFolders, sort, onSor
                     {guides(depth)}
                     <ListRowTarget className="flex min-w-0 items-center gap-2.5" style={{ paddingLeft: depth * INDENT + (isFolder || flat ? 0 : INDENT) }}
                         aria-expanded={isFolder ? open : undefined} data-files-nav={isFolder ? item.path : ''}
-                        onClick={() => (item.entry ? actions.onOpenFile(item.entry.id) : onToggle(item.path))}>
+                        onClick={() => (item.entry ? actions.onOpenFile(item.entry.id) : onToggle(item.path))}
+                        {...prefetchOn(item.entry, actions)}>
                         {isFolder && <ChevronRight aria-hidden className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />}
                         {isFolder ? <FolderGlyph size={20} open={open} /> : <ItemGlyph item={item} />}
                         <span className={cn('truncate text-sm text-foreground', isFolder && 'font-medium')}>{base}</span>
@@ -490,7 +503,7 @@ function usePageExcerpt(orgId: string, spaceId: string, entry: spaces.SpacesAsse
         const known = excerpts.get(key)
         if (known !== undefined) { setText(known); return }
         let live = true
-        invokeSpace('spaces:readAsset', { orgId, spaceId, assetId: entry.id }).then(
+        readSpaceAsset(orgId, spaceId, entry.id).then(
             (res) => {
                 const excerpt = excerptOf(res.content ?? '')
                 excerpts.set(key, excerpt)
@@ -541,7 +554,7 @@ function GalleryCard({ orgId, spaceId, item, memberNames, unread, onOpen }: {
     return (
         <Card asChild size="none" interactive className="group flex w-full flex-col overflow-hidden text-left">
             {/* Exception: the whole card opens the file, so the card is the button; the kit's Card draws it. */}
-            <Pressable onClick={onOpen} aria-label={`Open ${item.title}`} data-files-nav="">
+            <Pressable onClick={onOpen} aria-label={`Open ${item.title}`} data-files-nav="" {...prefetchOn(item.entry, { orgId, spaceId })}>
                 <span className={cn('relative block aspect-[4/3] w-full overflow-hidden border-b border-border bg-muted',
                     item.kind === 'board' && 'bg-background bg-[radial-gradient(color-mix(in_srgb,var(--foreground)_14%,transparent)_1px,transparent_1px)] bg-[length:14px_14px]')}>
                     {item.kind === 'image' && blob ? (
@@ -602,7 +615,7 @@ function useRawFor(entry: spaces.SpacesAssetEntry | undefined, orgId: string, sp
     useEffect(() => {
         if (!entry || raws.has(key)) return
         let live = true
-        invokeSpace('spaces:readAsset', { orgId, spaceId, assetId: entry.id }).then(
+        readSpaceAsset(orgId, spaceId, entry.id).then(
             (res) => {
                 raws.set(key, res.content ?? '')
                 if (live) setLoaded((n) => n + 1)

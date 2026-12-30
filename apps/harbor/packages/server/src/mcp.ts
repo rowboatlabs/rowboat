@@ -271,8 +271,8 @@ async function dispatch(
       return { space: await service.renameSpace(ctx, a.spaceId, { name: a.name, ...attribution }) };
     }
     case 'set_space_agent': {
-      const a = args as { spaceId: string; enabled: boolean; name?: string; homeOnly?: boolean };
-      return { space: await service.setSpaceAgent(ctx, a.spaceId, { enabled: a.enabled, ...(a.name !== undefined ? { name: a.name } : {}), ...(a.homeOnly !== undefined ? { homeOnly: a.homeOnly } : {}), ...attribution }) };
+      const a = args as { spaceId: string; enabled: boolean; name?: string; homeOnly?: boolean; proactive?: boolean };
+      return { space: await service.setSpaceAgent(ctx, a.spaceId, { enabled: a.enabled, ...(a.name !== undefined ? { name: a.name } : {}), ...(a.homeOnly !== undefined ? { homeOnly: a.homeOnly } : {}), ...(a.proactive !== undefined ? { proactive: a.proactive } : {}), ...attribution }) };
     }
     case 'set_space_graph': {
       const a = args as { spaceId: string; enabled: boolean };
@@ -318,6 +318,19 @@ async function dispatch(
       await service.deleteSpaceConnection(ctx, a.spaceId, a.connectionId);
       return {};
     }
+    case 'get_slack_mirror':
+      return service.getSlackMirror(ctx, (args as { spaceId: string }).spaceId);
+    case 'list_slack_channels': {
+      const a = args as { workspaceId: string; search?: string };
+      return { channels: await service.listSlackChannels(ctx, a.workspaceId, a.search) };
+    }
+    case 'set_slack_mirror': {
+      const a = args as { spaceId: string; workspaceId: string; channelId: string };
+      return { mirror: await service.setSlackMirror(ctx, a.spaceId, { workspaceId: a.workspaceId, channelId: a.channelId, ...attribution }) };
+    }
+    case 'remove_slack_mirror':
+      await service.removeSlackMirror(ctx, (args as { spaceId: string }).spaceId);
+      return {};
     case 'list_connection_events': {
       const a = args as { spaceId: string; connectionId: string; outcome?: 'pending' | 'posted' | 'skipped' | 'failed'; limit?: number };
       return { events: await service.listConnectionEvents(ctx, a.spaceId, a.connectionId, { ...(a.outcome ? { outcome: a.outcome } : {}), limit: a.limit ?? 30 }) };

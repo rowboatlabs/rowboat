@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { spaces } from '@x/shared'
-import { isConnectionMember } from '@x/shared/dist/spaces.js'
+import { SLACK_CONNECTION, isConnectionMember } from '@x/shared/dist/spaces.js'
 
 // A space's connections as Harbor last listed them (spec §8 Space
 // connections, 2026-11-28), held per space for the session. Two readers:
@@ -70,7 +70,8 @@ export function useConnectionApp(orgId: string | undefined, memberId: string): C
  */
 export function useConnectionAppsOf(orgId: string, spaceId: string, members: readonly spaces.Member[]): void {
     const known = useSyncExternalStore(subscribe, () => apps)
-    const unknown = members.filter((m) => isConnectionMember(m) && !m.deactivatedAt && !known.has(`${orgId}/${m.id}`)).map((m) => m.id).join('|')
+    // A Slack mirror's member is a connection member with no space connection behind it (harbor spec §8 Slack channels, 2026-12-10): reading the list would never find it.
+    const unknown = members.filter((m) => isConnectionMember(m) && m.agentConnection !== SLACK_CONNECTION && !m.deactivatedAt && !known.has(`${orgId}/${m.id}`)).map((m) => m.id).join('|')
     useEffect(() => {
         if (!unknown) return
         const k = `${key(orgId, spaceId)}:${unknown}`

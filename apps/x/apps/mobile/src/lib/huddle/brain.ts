@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { HuddleSummary, transcriptText, type HuddleLine, type HuddleToolEvent, type HuddleTurnRequest, type HuddleTurnResult } from '@x/shared/dist/huddle.js';
-import { postHuddle } from '@x/spaces-client/dist/huddle-post.js';
+import { HuddleThread } from '@x/spaces-client/dist/huddle-thread.js';
 import type { HuddleSpaces } from '@x/spaces-client/dist/huddle-spaces.js';
 import { EXTRACTOR_SYSTEM, MAX_STEPS, emptyRecap, extractorPrompt, pickExtractor, pickFlash, recapOf, talkerTurn } from '@x/spaces-client/dist/huddle-talker.js';
 import { huddleTools, type HuddleTool } from '@x/spaces-client/dist/huddle-tools.js';
@@ -176,9 +176,15 @@ export async function extractHuddle(getToken: TokenGetter, input: { agentName: s
  * not posted. True when it was posted.
  */
 /** Writes the recap and posts it unless empty; the recap comes back for the wrap-up (2026-12-21). */
-export async function postRecap(getToken: TokenGetter, spaces: Pick<HuddleSpaces, 'postMessage'>, input: { spaceId: string; agent: { id: string; name: string }; lines: readonly HuddleLine[] }): Promise<{ posted: boolean; summary: HuddleSummary }> {
-  const summary = await extractHuddle(getToken, { agentName: input.agent.name, transcript: transcriptText(input.agent.name, [...input.lines]) });
-  if (emptyRecap(summary)) return { posted: false, summary };
-  await postHuddle(spaces, { spaceId: input.spaceId, agent: input.agent, summary });
-  return { posted: true, summary };
+// Since 2026-12-23 the recap is the huddle's card, posted during the call when it needed one
+// (spaces-client's huddle-thread.ts): finishing it edits the card, or posts it, or takes it down.
+export async function postRecap(getToken: TokenGetter, spaces: HuddleSpaces, input: { spaceId: string; agent: { id: string; name: string }; lines: readonly HuddleLine[]; card?: HuddleThread }): Promise<{ posted: boolean; summary: HuddleSummary | null }> {
+  const card = input.card ?? new HuddleThread(spaces, input.spaceId, input.agent);
+  const summary = await extractHuddle(getToken, { agentName: input.agent.name, transcript: transcriptText(input.agent.name, [...input.lines]) })
+    .catch((err: unknown) => {
+      console.warn('[huddle] no recap written:', err instanceof Error ? err.message : err);
+      return null;
+    });
+  const id = await card.finish(summary);
+  return { posted: !!id && !!summary && !emptyRecap(summary), summary };
 }

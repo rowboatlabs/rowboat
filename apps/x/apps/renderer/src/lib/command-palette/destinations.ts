@@ -78,4 +78,7 @@ export interface PaletteCommand {
     keywords: readonly string[]
     /** Its keys, as the view's "?" sheet lists them. */
     keys: readonly string[]
+    /** `note` (the default) belongs to the open note and leads the palette; `brain` works from anywhere
+     *  (today's note, 2026-12-23 sprint B5): found by typing, and listed under Brain's scope. */
+    group?: 'note' | 'brain'
 }

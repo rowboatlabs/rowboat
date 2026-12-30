@@ -24,19 +24,21 @@ async function loadXlsxModule(): Promise<any> {
     }
 }
 
-export type CellValue = string | number | boolean | null;
-export type SpreadsheetFormat = 'xlsx' | 'xls' | 'csv' | 'tsv';
+// The window, the search and the questions asked of a parsed workbook are shared with the web
+// app, which parses in the tab (2026-12-23).
+import {
+    findCells, resolveSheet, sheetMetas, sheetWindow, spreadsheetFormatOf,
+    type CellValue, type SheetMeta, type SpreadsheetFormat,
+} from "@x/shared/dist/spreadsheet-window.js";
+
+export { spreadsheetFormatOf };
+export type { CellValue, SheetMeta, SpreadsheetFormat };
 
 export interface SheetInput {
     name?: string;
     rows: CellValue[][];
 }
 
-export interface SheetMeta {
-    name: string;
-    rowCount: number;
-    columnCount: number;
-}
 
 export interface WorkbookMeta {
     path: string;
@@ -90,46 +92,12 @@ export const SpreadsheetOpSchema = z.discriminatedUnion('op', [
 export type SpreadsheetOp = z.infer<typeof SpreadsheetOpSchema>;
 
 const MAX_PARSE_BYTES = 50 * 1024 * 1024;
-const MAX_WINDOW_COLUMNS = 100;
 
-export function spreadsheetFormatOf(inputPath: string): SpreadsheetFormat {
-    const dot = inputPath.lastIndexOf('.');
-    const ext = dot >= 0 ? inputPath.slice(dot + 1).toLowerCase() : '';
-    if (ext === 'xlsx' || ext === 'xls' || ext === 'csv' || ext === 'tsv') return ext;
-    throw new Error(`Unsupported spreadsheet format '.${ext}'. Supported: .xlsx, .xls, .csv, .tsv`);
-}
 
 function assertWritableFormat(format: SpreadsheetFormat): asserts format is 'xlsx' | 'csv' {
     if (format !== 'xlsx' && format !== 'csv') {
         throw new Error(`'.${format}' files cannot be written. Writable formats: .xlsx, .csv`);
     }
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function sheetDimensions(XLSX: any, ws: any): { rowCount: number; columnCount: number } {
-    if (!ws?.['!ref']) return { rowCount: 0, columnCount: 0 };
-    const range = XLSX.utils.decode_range(ws['!ref']);
-    return { rowCount: range.e.r + 1, columnCount: range.e.c + 1 };
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function sheetMetas(XLSX: any, wb: any): SheetMeta[] {
-    return wb.SheetNames.map((name: string) => ({ name, ...sheetDimensions(XLSX, wb.Sheets[name]) }));
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function resolveSheet(wb: any, format: SpreadsheetFormat, name: string | undefined): string {
-    if (name === undefined) {
-        if (wb.SheetNames.length === 0) throw new Error('Workbook has no sheets');
-        return wb.SheetNames[0];
-    }
-    if (!wb.SheetNames.includes(name)) {
-        if (format === 'csv' || format === 'tsv') {
-            throw new Error(`CSV files have a single sheet ('${wb.SheetNames[0]}'); omit the sheet parameter`);
-        }
-        throw new Error(`Sheet '${name}' not found. Available: ${wb.SheetNames.join(', ')}`);
-    }
-    return name;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -144,12 +112,6 @@ function expandRef(XLSX: any, ws: any, addr: { r: number; c: number }): void {
     ws['!ref'] = XLSX.utils.encode_range(range);
 }
 
-function toCellValue(value: unknown): CellValue {
-    if (value === null || value === undefined) return null;
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
-    if (value instanceof Date) return value.toISOString();
-    return String(value);
-}
 
 // Single-entry parse cache so viewer page flips don't re-parse a large
 // workbook. Entries are only ever replaced whole; cached workbooks are never
@@ -373,23 +335,6 @@ export async function applyWorkbookOps(
 
 // Windowed read returning raw values (type info for alignment and copy) plus
 // formatted display text (dates, currency, percents render as in Excel).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function readWindow(XLSX: any, ws: any, offset: number, limit: number, rowCount: number, columnCount: number): {
-    rows: CellValue[][];
-    display: (string | null)[][];
-} {
-    if (rowCount === 0 || offset >= rowCount) return { rows: [], display: [] };
-    const range = {
-        s: { r: offset, c: 0 },
-        e: { r: Math.min(offset + limit, rowCount) - 1, c: Math.min(columnCount, MAX_WINDOW_COLUMNS) - 1 },
-    };
-    const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, blankrows: true, range }) as unknown[][];
-    const formatted = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, blankrows: true, raw: false, range }) as unknown[][];
-    return {
-        rows: raw.map((row) => row.map(toCellValue)),
-        display: formatted.map((row) => row.map((v) => (v === null || v === undefined ? null : String(v)))),
-    };
-}
 
 export async function loadSheetWindow(
     inputPath: string,
@@ -407,36 +352,25 @@ export async function loadSheetWindow(
     totalRows: number;
     totalColumns: number;
 }> {
-    if (offset < 0 || limit < 1) throw new Error('offset must be >= 0 and limit >= 1');
     const { XLSX, workbook, format, resolved, etag } = await readWorkbook(inputPath);
-    const activeSheet = resolveSheet(workbook, format, sheet);
-    const ws = workbook.Sheets[activeSheet];
-    const { rowCount, columnCount } = sheetDimensions(XLSX, ws);
-
-    const win = readWindow(XLSX, ws, offset, limit, rowCount, columnCount);
-    // Row 1 rides along on every window so the viewer can pin it as a header
-    // while paging through the rest of the sheet.
-    const first = offset === 0 && win.rows.length > 0
-        ? { rows: win.rows.slice(0, 1), display: win.display.slice(0, 1) }
-        : readWindow(XLSX, ws, 0, 1, rowCount, columnCount);
-
+    const win = sheetWindow(XLSX, workbook, format, sheet, offset, limit);
     return {
         meta: {
             path: resolved.path,
             resolvedPath: resolved.resolvedPath,
             workspaceRelPath: resolved.workspaceRelPath,
             format,
-            sheets: sheetMetas(XLSX, workbook),
+            sheets: win.sheets,
             etag,
         },
-        activeSheet,
+        activeSheet: win.activeSheet,
         rows: win.rows,
         display: win.display,
-        firstRow: first.rows[0] ?? null,
-        firstRowDisplay: first.display[0] ?? null,
-        offset,
-        totalRows: rowCount,
-        totalColumns: columnCount,
+        firstRow: win.firstRow,
+        firstRowDisplay: win.firstRowDisplay,
+        offset: win.offset,
+        totalRows: win.totalRows,
+        totalColumns: win.totalColumns,
     };
 }
 
@@ -447,26 +381,5 @@ export async function findInSheet(
     maxMatches = 1000,
 ): Promise<{ activeSheet: string; matches: Array<{ row: number; col: number }>; total: number }> {
     const { XLSX, workbook, format } = await readWorkbook(inputPath);
-    const activeSheet = resolveSheet(workbook, format, sheet);
-    const needle = query.trim().toLowerCase();
-    if (!needle) return { activeSheet, matches: [], total: 0 };
-
-    const ws = workbook.Sheets[activeSheet];
-    const matches: Array<{ row: number; col: number }> = [];
-    for (const [key, cell] of Object.entries(ws)) {
-        if (key.startsWith('!')) continue;
-        const c = cell as { v?: unknown; w?: string } | null;
-        if (!c || typeof c !== 'object' || c.v === undefined || c.v === null) continue;
-        const addr = XLSX.utils.decode_cell(key);
-        // Columns past the window cap never render, so a match there would be
-        // unreachable in the viewer.
-        if (addr.c >= MAX_WINDOW_COLUMNS) continue;
-        const display = typeof c.w === 'string' ? c.w.toLowerCase() : '';
-        const raw = typeof c.v === 'object' ? '' : String(c.v).toLowerCase();
-        if (display.includes(needle) || raw.includes(needle)) {
-            matches.push({ row: addr.r, col: addr.c });
-        }
-    }
-    matches.sort((a, b) => (a.row - b.row) || (a.col - b.col));
-    return { activeSheet, matches: matches.slice(0, maxMatches), total: matches.length };
+    return findCells(XLSX, workbook, format, sheet, query, maxMatches);
 }

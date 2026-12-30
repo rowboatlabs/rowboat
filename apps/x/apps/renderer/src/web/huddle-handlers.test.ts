@@ -31,7 +31,9 @@ class FakeSocket {
     addEventListener(type: string, fn: (e: { data?: unknown }) => void) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]) }
     send(data: string) {
         this.sent.push(data)
-        setTimeout(() => this.emit('message', JSON.stringify({ type: 'answer', sessionId: 'live_web', sdp: 'answer' })), 0)
+        const asked = JSON.parse(data) as { type: string; id?: string }
+        const reply = asked.type === 'decide' ? { type: 'decision', id: asked.id, scores: [0.1, 0.9] } : { type: 'answer', sessionId: 'live_web', sdp: 'answer', decisions: true }
+        setTimeout(() => this.emit('message', JSON.stringify(reply)), 0)
     }
     closed = false
     close() { this.closed = true; this.emit('close') }
@@ -73,6 +75,14 @@ describe('GPT-Live on the web', () => {
         expect(sockets[0]!.protocols).toEqual(['bearer', 'jwt'])
         sockets[0]!.emit('message', JSON.stringify({ type: 'closing', reason: 'credits' }))
         expect(emitted).toEqual([['huddle:liveClosed', { sessionId: 'live_web', reason: 'credits', final: false }]])
+    })
+
+    it('asks whose turn it is over the call’s socket, and has no answer without one', async () => {
+        const handlers = huddleWindowHandlers(() => {})
+        const ask = { input: 'Person: why is it slow?', questions: ['Mimi?', 'Pearl?'] }
+        expect(await handlers['huddle:decide']!({ sessionId: 'live_web', ...ask })).toEqual({ scores: null, via: 'decisions' })
+        await handlers['huddle:liveSession']!({ sdp: 'offer', instructions: 'Be brief.', agent: { id: 'A1', name: 'Atlas' } })
+        expect(await handlers['huddle:decide']!({ sessionId: 'live_web', ...ask })).toEqual({ scores: [0.1, 0.9], via: 'decisions' })
     })
 
     it('hangs up by closing the gateway’s socket, and only the call asked for', async () => {

@@ -47,7 +47,13 @@ export type GatewayEnd = { reason: 'credits' | 'time_limit' | 'restart' | 'conne
 
 const isReason = (r: unknown): r is Exclude<GatewayEnd['reason'], 'connection_lost'> => r === 'credits' || r === 'time_limit' || r === 'restart';
 
-export type GatewayCall = { sessionId: string; sdp: string; close: () => void };
+export type GatewayCall = {
+    sessionId: string;
+    sdp: string;
+    close: () => void;
+    /** Asks yes/no questions of a decision model (2026-12-23); null when it can't say in time. Absent on a gateway that has none. */
+    decide?: (decision: { input: string; questions: string[] }) => Promise<Array<number | null> | null>;
+};
 
 type WebSocketLike = {
     readonly readyState: number;
@@ -59,6 +65,8 @@ type WebSocketCtor = new (url: string, protocols?: string | string[]) => WebSock
 
 // The gateway answers once the call is up and it has attached to it.
 const ANSWER_MS = 30_000;
+// The gateway gives OpenAI 1.5 s for a decision; past this nobody is waiting for it.
+const DECIDE_MS = 2_000;
 
 /**
  * The person's words for a gateway error code, or for a socket that wouldn't open. Always the app's
@@ -93,6 +101,20 @@ export function startGatewayCall(input: {
     return new Promise<GatewayCall>((resolve, reject) => {
         let answered = false;
         let ended = false;
+        const deciding = new Map<string, (scores: Array<number | null> | null) => void>();
+        let asked = 0;
+        const decide: NonNullable<GatewayCall['decide']> = ({ input: text, questions }) => new Promise((done) => {
+            if (ended) return done(null);
+            const id = `d${++asked}`;
+            const give = (scores: Array<number | null> | null) => {
+                clearTimeout(late);
+                deciding.delete(id);
+                done(scores);
+            };
+            const late = setTimeout(() => give(null), DECIDE_MS);
+            deciding.set(id, give);
+            ws.send(JSON.stringify({ type: 'decide', id, input: text, questions }));
+        });
         const end = (e: GatewayEnd) => {
             if (ended || !answered) return;
             if (e.final) ended = true;
@@ -113,7 +135,7 @@ export function startGatewayCall(input: {
             (err: unknown) => fail(err instanceof Error ? err : new Error(String(err))),
         );
         ws.addEventListener('message', (event) => {
-            let message: { type?: string; sessionId?: string; sdp?: string; code?: string; message?: string; reason?: string };
+            let message: { type?: string; sessionId?: string; sdp?: string; code?: string; message?: string; reason?: string; id?: string; scores?: Array<number | null> | null; decisions?: boolean };
             try {
                 message = JSON.parse(String(event.data));
             } catch {
@@ -122,7 +144,9 @@ export function startGatewayCall(input: {
             if (message.type === 'answer' && message.sessionId && message.sdp && !answered) {
                 answered = true;
                 clearTimeout(timer);
-                resolve({ sessionId: message.sessionId, sdp: message.sdp, close: () => { ended = true; ws.close(1000); } });
+                resolve({ sessionId: message.sessionId, sdp: message.sdp, close: () => { ended = true; ws.close(1000); }, ...(message.decisions ? { decide } : {}) });
+            } else if (message.type === 'decision' && message.id) {
+                deciding.get(message.id)?.(Array.isArray(message.scores) ? message.scores : null);
             } else if (message.type === 'error') {
                 fail(new Error(gatewayErrorText(message.code)));
             } else if (message.type === 'closing' && isReason(message.reason)) {

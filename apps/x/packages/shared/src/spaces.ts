@@ -32,6 +32,9 @@ export { defaultSpaceAgentName, isSpaceAgent } from '@rowboat/spaces-protocol';
 export type { SpaceConnection, ConnectionApp, ConnectionTriggerType, ConnectionTrigger, ConnectionTriggerInput, ConnectionEvent, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
 // Tools (harbor spec §8 Space connections, tools, 2026-12-01): what agents may do with a connected app, its actions, and the record of their use.
 export type { ConnectionAgentAccess, ConnectionTool, ConnectionCall, ConnectionCallStatus, ApprovalAction, BrowserLoginCard } from '@rowboat/spaces-protocol';
+// Slack channels (harbor spec §8 Slack channels, 2026-12-10): a person's own Slack identities, the org's installs of Rowboat's Slack app, and the channel a space mirrors.
+export { SLACK_CONNECTION, slackPermalink } from '@rowboat/spaces-protocol';
+export type { SlackWorkspace, SlackIdentity, SlackInstall, SlackChannel, SlackMirror, SlackStatus, SlackLinkStatus, SlackMirrorStatus, SlackSource } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
   Chart,
@@ -524,6 +527,22 @@ export type { MentionRef, MentionStamps, OrgLink } from '@rowboat/spaces-protoco
  * `[@rowboat](#rowboat)`. Here so the desktop and the phone say the same.
  */
 export const LOCAL_AGENT_HANDLE = 'rowboat-local';
+
+/**
+ * `@manager`: what people may type for a space's own agent (2026-12-24, Arjun:
+ * "create a alias called @manager for the space agent ... any channel which
+ * has a space agent will get this alias"). A composer alias, not an address:
+ * picking it inserts the agent's ordinary member token, so Harbor and the wire
+ * are unchanged and the alias follows whichever agent the space has. Here so
+ * the desktop, the web app and the phone say the same.
+ */
+export const MANAGER_HANDLE = 'manager';
+
+/** Whether an `@` query is heading for `@manager`: a prefix of it, at least one letter. */
+export function queriesManager(query: string): boolean {
+  const q = query.toLowerCase();
+  return q.length > 0 && MANAGER_HANDLE.startsWith(q);
+}
 
 /** Does the body deliberately address @rowboat — a token, never the bare word (spec §8)? */
 export function containsRowboatAddress(body: string): boolean {

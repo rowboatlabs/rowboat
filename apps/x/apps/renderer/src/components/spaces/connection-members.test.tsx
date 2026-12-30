@@ -4,7 +4,7 @@ import { Editor } from '@tiptap/core'
 import type { ReactNode } from 'react'
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
-import { loadSpaceConnections } from '@/hooks/use-space-connections'
+import { loadSpaceConnections, useConnectionAppsOf } from '@/hooks/use-space-connections'
 import { AgentMark, MemberAvatar, MemberProfilePopover } from './atoms'
 import { composerExtensions } from './composer-editor'
 import { MemberDirectory } from './member-directory'
@@ -154,5 +154,27 @@ describe('a connection member where it shows', () => {
         expect(agent.getByRole('button', { name: /Message/ })).toBeInTheDocument()
         expect(agent.getByRole('button', { name: /Mention/ })).toBeInTheDocument()
         expect(agent.getByText('Here now')).toBeInTheDocument()
+    })
+})
+
+describe('a Slack mirror’s member (harbor spec §8 Slack channels, 2026-12-10)', () => {
+    // A connection member with no space connection behind it: it posts for the channel's people who have not connected Slack.
+    const slack = { id: 'slack-1', displayName: '#customer-acme', role: 'member', kind: 'agent', agentKind: 'connection', agentConnection: 'slack', ownerId: 'me' } as spaces.Member
+
+    it('draws Slack’s mark, says it posts from Slack, and is not looked for among the space’s connections', () => {
+        render(
+            <SpaceRefsProvider refs={{ ...refs, orgId: 'org-slack' }}>
+                <SpaceProfilesProvider members={[me, slack]} here={new Set()} selfId="me">
+                    <MemberAvatar id={slack.id} name={slack.displayName} />
+                    <MemberProfilePopover id={slack.id}><button>Open Slack member</button></MemberProfilePopover>
+                </SpaceProfilesProvider>
+            </SpaceRefsProvider>,
+        )
+        expect(screen.getAllByTitle('#customer-acme')[0]!.querySelector('svg')).not.toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Open Slack member' }))
+        expect(within(screen.getByRole('dialog')).getByText('Posts messages from the Slack channel. It takes no requests.')).toBeInTheDocument()
+
+        renderHook(() => useConnectionAppsOf('org-slack', SPACE, [me, slack]))
+        expect(invoke).not.toHaveBeenCalledWith('spaces:listSpaceConnections', expect.anything())
     })
 })

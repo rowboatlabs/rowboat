@@ -4,6 +4,12 @@ import { asksSomething, quickResult } from './huddle-live-results.js'
 describe('quickResult', () => {
     it('says which question went out, or that one was stopped', () => {
         expect(quickResult({ id: '5', type: 'asked', question: 'Is CI green?' })).toMatch(/^Sent the coding agent the question "Is CI green\?"/)
+        // In a group (2026-12-23): Mimi asking the full Mimi is Mimi looking into it; asking another one is asking.
+        const nameOf = (id: string) => ({ M: 'mimi', P: 'pearl' })[id]
+        const own = quickResult({ id: '9', type: 'asked', question: 'Is CI green?', agentId: 'M' }, nameOf, 'M')
+        expect(own).toMatch(/^You are looking into "Is CI green\?" yourself/)
+        expect(own).not.toContain('mimi')
+        expect(quickResult({ id: '9', type: 'asked', question: 'Is CI green?', agentId: 'P' }, nameOf, 'M')).toMatch(/^Sent pearl the question/)
         expect(quickResult({ id: '6', type: 'cancelled', questionId: 'q1' })).toBe('Stopped that check.')
     })
 

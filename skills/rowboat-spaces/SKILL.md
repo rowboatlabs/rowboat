@@ -176,6 +176,15 @@ Credentials are provided by the runtime. Never ask for a Rowboat or Composio API
 
 ## Files
 
+- **Always link a space file when you name it in a message.** A path on its own, or in code formatting, is plain text that no one can open. Write a Markdown link with the file's name as the label and its id in the address:
+
+  ```
+  [launch-plan.md](https://<org>/s/<spaceId>/a/<assetId>)
+  ```
+
+  `create_asset` returns the id, and `list_assets` and `search_space` find it. Never guess one.
+- **Where the link sits decides how it looks.** Inside a sentence it is a small clickable label. Alone on its own line it becomes a file card. Put the file you are handing over on its own line, and link files you only refer to in the sentence.
+- **This is for files in a space.** A file in a code repository isn't one: link it on its code host, or write its path as code.
 - **Text files** come back from `read_asset` with their content.
 - **Binary files** (images, PDFs, uploads) never come through a tool. `read_asset` returns the file's `blob.hash` instead, and a file in a message is a link `https://<org>/s/<spaceId>/b/<hash>`. Download the bytes with a GET to `https://<org>/v1/spaces/<spaceId>/blobs/<hash>`, your key (or Replicas workspace token, above) in the `Authorization: Bearer` header, and save them to disk. Follow redirects: Rowboat may send you on to storage. Anyone who can read the space can download its files.
 - **The files of the message that asked you** usually arrive with it, or with their download addresses. Fetch an earlier one only when the request needs it.

@@ -10,6 +10,16 @@ import type { Message } from './spaces.js'
 export const HUDDLE_TITLE_PREFIX = 'Huddle with '
 
 /**
+ * Whether a session is a huddle's (2026-12-24): its mark says `kind: 'huddle'`
+ * (Harbor's migration 095 marked the older ones). The title is read too, for a
+ * Harbor from before the kind, which drops it. The one test for the desktop,
+ * the web and the phone.
+ */
+export function isHuddleSessionMark(session: { title: string; kind?: string } | null | undefined): boolean {
+    return !!session && (session.kind === 'huddle' || session.title.startsWith(HUDDLE_TITLE_PREFIX))
+}
+
+/**
  * The summary's headings, and what a card calls them: the root of a huddle's
  * thread is written with these and read back by them (2026-12-12, shared so the
  * phone posts and reads the same text as the desktop: docs/huddles.md).

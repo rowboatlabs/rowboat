@@ -579,6 +579,44 @@ function withEditedSummary<M extends spaces.Message>(message: M, summary: string
     return next
 }
 
+/**
+ * A message posted in a mirrored space reached Slack (harbor spec §8 Slack
+ * channels, 2026-12-10): the `slack_source` frame says where it is there. It
+ * is folded into every cached copy (the stream's window, a folded thread
+ * root, cached threads) so its Slack mark shows without a reload; every later
+ * read of the message carries it anyway. An open thread pane folds its own.
+ */
+function foldSlackSource(orgId: string, spaceId: string, messageId: string, slackSource: spaces.SlackSource): void {
+    const withSource = <M extends spaces.Message>(m: M): M => (m.id === messageId ? { ...m, slackSource } : m)
+    const k = streamKey(orgId, spaceId)
+    const state = streamState.get(k)
+    if (state) {
+        const inWindow = state.messages.some((m) => m.id === messageId)
+        const folded = state.threadRoots.get(messageId)
+        if (inWindow || folded) {
+            setStream(k, {
+                ...(inWindow ? { messages: state.messages.map(withSource) } : {}),
+                ...(folded ? { threadRoots: withThreadRoots(state.threadRoots, [{ ...folded, slackSource }]) } : {}),
+            })
+        }
+    }
+    const tk = key(orgId, spaceId)
+    const cache = threadSpaceCache(tk)
+    let changed = false
+    for (const [rootId, entry] of cache) {
+        const { snapshot } = entry
+        const isRoot = snapshot.root.id === messageId
+        const isReply = snapshot.messages.some((m) => m.id === messageId)
+        if (!isRoot && !isReply) continue
+        cache.set(rootId, {
+            ...entry,
+            snapshot: { ...snapshot, root: withSource(snapshot.root), messages: isReply ? snapshot.messages.map(withSource) : snapshot.messages },
+        })
+        changed = true
+    }
+    if (changed) persistThreads(tk)
+}
+
 let busWired = false
 function wireBus(): void {
     if (busWired) return
@@ -600,6 +638,10 @@ function wireBus(): void {
             const k = streamKey(event.orgId, frame.spaceId)
             void refreshSpaceFeed(event.orgId, frame.spaceId)
             if (streamState.get(k)?.ready) void loadStream(event.orgId, frame.spaceId)
+            return
+        }
+        if (frame.kind === 'slack_source') {
+            foldSlackSource(event.orgId, frame.spaceId, frame.messageId, frame.slackSource)
             return
         }
         if (frame.kind !== 'event') return

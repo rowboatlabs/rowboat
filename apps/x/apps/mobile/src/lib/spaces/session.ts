@@ -1,3 +1,5 @@
+import { huddleTasks } from '@x/shared';
+
 // `/session <title>` (2026-11-07): the phone had no slash commands, so the
 // command went out as a plain message and never marked a session (desktop
 // #1321). The composer's text is checked here before it is sent.
@@ -16,12 +18,11 @@ export function sessionTitleFromBody(body: string): string {
   return (label || 'Session').slice(0, 200);
 }
 
-// A huddle's thread is a session whose title starts "Huddle with <agent>"
-// (desktop lib/huddle-session.ts, 2026-11-25). The phone names it a Huddle
-// wherever it would say Session (2026-11-30).
-const HUDDLE_TITLE_PREFIX = 'Huddle with ';
+// A huddle's thread is a session of kind huddle (2026-12-24; before, one whose
+// title starts "Huddle with <agent>", desktop lib/huddle-session.ts). The phone
+// names it a Huddle wherever it would say Session (2026-11-30).
 
 /** What a session's thread is called: 'Huddle' for a huddle's, otherwise 'Session'. */
-export function sessionKind(session: { title: string }): 'Huddle' | 'Session' {
-  return session.title.startsWith(HUDDLE_TITLE_PREFIX) ? 'Huddle' : 'Session';
+export function sessionKind(session: { title: string; kind?: string }): 'Huddle' | 'Session' {
+  return huddleTasks.isHuddleSessionMark(session) ? 'Huddle' : 'Session';
 }

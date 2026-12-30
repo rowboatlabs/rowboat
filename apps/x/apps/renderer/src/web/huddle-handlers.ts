@@ -8,7 +8,7 @@ import { huddlePayload, leaveHuddle, openInTab, setHuddleExpanded, setHuddleLayo
 import { listOrgs, loadOrgs, orgKey } from './orgs'
 import { ROWBOAT_API, isPage } from './rowboat-api'
 import { LIVE_MODEL } from '@x/spaces-client/dist/huddle-live.js'
-import { DEFAULT_VOICE, gatewayVoices, isBuiltInVoice, startGatewayCall } from '@x/spaces-client/dist/huddle-live-gateway.js'
+import { DEFAULT_VOICE, gatewayVoices, isBuiltInVoice, startGatewayCall, type GatewayCall } from '@x/spaces-client/dist/huddle-live-gateway.js'
 import { routePath } from './routes'
 
 // What the huddle's screens ask of the desktop, answered in the huddle's own
@@ -46,7 +46,7 @@ async function liveGateway(): Promise<string | null> {
 export function huddleWindowHandlers(emit: (channel: string, payload: unknown) => void): Handlers {
     const turns = new Map<string, AbortController>()
     // GPT-Live calls the gateway runs, to hang up; their sockets also close with the page.
-    const liveCalls = new Map<string, () => void>()
+    const liveCalls = new Map<string, GatewayCall>()
     const streams = new Map<string, AbortController>()
     const payload = huddlePayload()
     // Discarding closes the window, as on the desktop; here that goes back to the tab.
@@ -104,11 +104,14 @@ export function huddleWindowHandlers(emit: (channel: string, payload: unknown) =
                 },
             })
             sessionId = call.sessionId
-            liveCalls.set(sessionId, call.close)
+            liveCalls.set(sessionId, call)
             return { sessionId, sdp: call.sdp, model: LIVE_MODEL, voice, via: 'rowboat' as const }
         },
+        // Whose turn it is in a group (2026-12-24). No Flash-Lite here, unlike the desktop: the gateway has had decisions
+        // since before the web had these groups. No answer leaves the floor where it is.
+        'huddle:decide': async ({ sessionId, input, questions }) => ({ scores: (await liveCalls.get(sessionId)?.decide?.({ input, questions })) ?? null, via: 'decisions' as const }),
         'huddle:liveEnd': async ({ sessionId }) => {
-            liveCalls.get(sessionId)?.()
+            liveCalls.get(sessionId)?.close()
             liveCalls.delete(sessionId)
             return {}
         },

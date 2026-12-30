@@ -4,6 +4,7 @@ import { liveHistory, liveInstructions, liveOpener, withNames } from '@x/spaces-
 import { callState } from '@x/spaces-client/dist/huddle-tools.js'
 import { HuddleStage, type HuddleStartedItem, type HuddleStatusName } from '@/components/spaces/huddle-stage'
 import { useHuddleLive, type LiveServerEvent } from '@/hooks/use-huddle-live'
+import { cardRoot, type HuddleThread } from '@/lib/huddle-thread'
 import { answerLine, useHuddleWork, type HuddleAnswer, type HuddleCheck } from '@/hooks/use-huddle-work'
 import { dueNudge, NUDGE_QUIET_MS } from '@x/spaces-client/dist/huddle-quick.js'
 import { HUDDLE_MAX_MS } from '@x/spaces-client/dist/huddle-voice.js'
@@ -56,7 +57,7 @@ const median = (xs: readonly number[]) => {
     return s.length > 0 ? `${s[Math.floor(s.length / 2)]}ms` : '–'
 }
 
-export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, voice, team, warm, onHangUp, endRef }: {
+export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, keyterms, voice, team, warm, card, onHangUp, endRef }: {
     orgId: string
     /** Where lookups look; absent, the backend has none. */
     spaceId?: string
@@ -71,6 +72,8 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
     team?: readonly HuddleTeamMember[]
     /** False for someone else's agent: it isn't woken when the call starts. */
     warm?: boolean
+    /** The huddle's card in its Space (2026-12-23): what the call posts there goes under it. */
+    card?: HuddleThread
     /** The words, and what the call started in the Space, for the wrap-up (2026-12-21). */
     onHangUp: (lines: HuddleLine[], items?: HuddleStartedItem[]) => void
     /** Set to this call's hang-up, for the window to end the call when it closes. */
@@ -78,6 +81,9 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
 }) {
     const transcriptRef = useRef(new LiveTranscript())
     const [lines, setLines] = useState<HuddleLine[]>([])
+    // The huddle's card is posted as they start talking, so a handover doesn't wait for it (2026-12-23).
+    const talked = lines.some((l) => l.who === 'you')
+    useEffect(() => { if (talked) void card?.root().catch(() => {}) }, [talked, card])
     const linesRef = useRef<HuddleLine[]>([])
     const endedRef = useRef(false)
     const [started, setStarted] = useState(false)
@@ -168,7 +174,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             hangUpRef.current()
         })()
     }, [])
-    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
+    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), ...(card ? { card } : {}), agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
     const { turnState, onEvent: onToolEvent, stopAll, checksRef } = work
 
     /** A handover: work out what was asked, do it, and send back what to say. */
@@ -192,7 +198,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             const { reply, events } = await window.ipc.invoke('spaces:huddleTurn', {
                 agentName, briefing: backendBriefing, turnId, backend: true,
                 lines: transcriptRef.current.final(),
-                ...(spaceId ? { where: { orgId, spaceId, agentId } } : {}),
+                ...(spaceId ? { where: { orgId, spaceId, agentId, ...(await cardRoot(card)) } } : {}),
                 ...turnState(Date.now()),
             })
             for (const event of events ?? []) onToolEvent(event)
@@ -217,7 +223,7 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             turnsRef.current.delete(turnId)
             setWorking((n) => n - 1)
         }
-    }, [agentName, backendBriefing, spaceId, orgId, agentId, turnState, onToolEvent, tell])
+    }, [agentName, backendBriefing, spaceId, orgId, agentId, card, turnState, onToolEvent, tell])
     const handOverRef = useRef(handOver)
     useEffect(() => { handOverRef.current = handOver }, [handOver])
 

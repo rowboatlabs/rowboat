@@ -104,6 +104,7 @@ const NO_COMMANDS: readonly PaletteCommand[] = []
 
 type RowKind =
   | 'command'
+  | 'action'
   | 'section'
   | 'space'
   | 'dm'
@@ -182,10 +183,10 @@ const SECTION_ICONS: Record<PaletteSectionKey, LucideIcon> = {
 
 /** Which navigation rows each scope ranks. */
 const NAV_KINDS: Record<PaletteScope, ReadonlySet<RowKind>> = {
-  all: new Set(['command', 'section', 'space', 'dm', 'activity', 'discussion', 'chat', 'code', 'note']),
+  all: new Set(['command', 'action', 'section', 'space', 'dm', 'activity', 'discussion', 'chat', 'code', 'note']),
   spaces: new Set(['space', 'dm', 'activity', 'discussion']),
   chats: new Set(['chat']),
-  brain: new Set(['command', 'note']),
+  brain: new Set(['command', 'action', 'note']),
   code: new Set(['code']),
 }
 
@@ -347,7 +348,7 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
         priority: -1,
         row: {
           key: `command:${c.id}`,
-          kind: 'command',
+          kind: c.group === 'brain' ? 'action' : 'command',
           icon: CommandIcon,
           title: c.label,
           aside: c.keys.length ? <Keys keys={c.keys} /> : undefined,
@@ -556,7 +557,11 @@ export function CommandPalette({ open, onOpenChange, chats, notes, defaultScope,
         case 'chats':
           return [{ heading: 'Recent chats', rows: rows(['chat'], 15) }]
         case 'brain':
-          return [{ heading: 'This note', rows: rows(['command']) }, { heading: 'Recent notes', rows: rows(['note'], 15) }]
+          return [
+            { heading: 'This note', rows: rows(['command']) },
+            { heading: 'Today’s note', rows: rows(['action']) },
+            { heading: 'Recent notes', rows: rows(['note'], 15) },
+          ]
         case 'code':
           return [{ heading: 'Recent project chats', rows: rows(['code'], 15) }]
       }

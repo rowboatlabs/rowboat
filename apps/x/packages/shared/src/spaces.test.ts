@@ -1,6 +1,6 @@
 import type { Member } from '@rowboat/spaces-protocol';
 import { describe, expect, it } from 'vitest';
-import { containsRowboatAddress, decorateMentions, followUpAgentId, mentionToken, mentionsAnyone, messageLinkThread, resolveMentions, threadLanding } from './spaces.js';
+import { containsRowboatAddress, queriesManager, decorateMentions, followUpAgentId, mentionToken, mentionsAnyone, messageLinkThread, resolveMentions, threadLanding } from './spaces.js';
 import type { Invocation } from '@rowboat/spaces-protocol';
 
 // The app's faces over the protocol's mention grammar: a token carries the id,
@@ -149,5 +149,16 @@ describe('messageLinkThread (2026-12-16)', () => {
   it('leaves a lone root in the stream', () => {
     expect(messageLinkThread({ id: 'm1', replyCount: 0 })).toBeUndefined();
     expect(messageLinkThread({ id: 'm1' })).toBeUndefined();
+  });
+});
+
+describe('queriesManager', () => {
+  it('matches a prefix of @manager, any case, at least one letter', () => {
+    expect(queriesManager('m')).toBe(true);
+    expect(queriesManager('Mana')).toBe(true);
+    expect(queriesManager('manager')).toBe(true);
+    expect(queriesManager('')).toBe(false);
+    expect(queriesManager('managers')).toBe(false);
+    expect(queriesManager('arjun')).toBe(false);
   });
 });
