@@ -180,7 +180,7 @@ describe('the Tasks tab', () => {
         fireEvent.click(screen.getByRole('option', { name: /Gagan/ }))
         fireEvent.click(screen.getByRole('button', { name: 'Create' }))
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Task created · posted in #launch'))
-        expect(invoke).toHaveBeenCalledWith('spaces:createTask', { orgId: 'org', spaceId: 'S1', title: 'Book the venue', assignee: 'gagan' })
+        expect(invoke).toHaveBeenCalledWith('spaces:createTask', { orgId: 'org', spaceId: 'S1', title: 'Book the venue', assignee: 'gagan', key: expect.any(String) })
         expect(titles(column('Open'))).toEqual(['Book the venue', 'Fix the flaky test'])
     })
 

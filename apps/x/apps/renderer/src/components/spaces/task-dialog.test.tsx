@@ -36,7 +36,7 @@ describe('the new task dialog', () => {
         expect(screen.getByText(/any member can take it/)).toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: 'Create' }))
         await waitFor(() => expect(onClose).toHaveBeenCalled())
-        expect(onCreate).toHaveBeenCalledWith({ title: 'Fix the flaky test' })
+        expect(onCreate).toHaveBeenCalledWith({ title: 'Fix the flaky test', key: expect.any(String) })
     })
 
     it('sends every field: description, assignee, reviewer, due date, the task it is part of and the ones it waits on', async () => {
@@ -52,7 +52,7 @@ describe('the new task dialog', () => {
         await waitFor(() => expect(onClose).toHaveBeenCalled())
         expect(onCreate).toHaveBeenCalledWith({
             title: 'Cut the release', description: 'Tag, build, publish.', assignee: 'bot', reviewer: 'arjun', due: '2026-12-10',
-            parent: { spaceId: 'S1', taskId: 'T3' }, waitsOn: [{ spaceId: 'S1', taskId: 'T2' }],
+            parent: { spaceId: 'S1', taskId: 'T3' }, waitsOn: [{ spaceId: 'S1', taskId: 'T2' }], key: expect.any(String),
         })
     })
 

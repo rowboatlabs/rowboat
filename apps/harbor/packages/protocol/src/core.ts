@@ -1142,6 +1142,8 @@ export const Task = z.object({
    */
   position: Ulid.optional(),
   threadRoot: MessageId.optional(),
+  /** The message it was made from (2026-12-30), in this space: its own id, where `threadRoot` is only its thread's. Never changes. */
+  source: MessageId.optional(),
   createdBy: Attribution,
   createdAt: z.iso.datetime(),
   updatedBy: Attribution.optional(),

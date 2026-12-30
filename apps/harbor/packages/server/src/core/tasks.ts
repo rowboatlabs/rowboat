@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { positionsHeldIn } from './positions.js';
 import {
   TASK_LIST_MAX,
@@ -61,6 +62,12 @@ const PARENT_DEPTH_MAX = 50;
 /** The most tasks answered as part of one. */
 const CHILDREN_MAX = 200;
 
+/** What a creation asked for, as one string: the fields that make the task, in one order, without how the member acted. */
+function hashOf({ key: _key, actingMode: _mode, agentName: _agent, ...asked }: NewTask): string {
+  const sorted = Object.fromEntries(Object.entries(asked).filter(([, value]) => value !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return createHash('sha256').update(JSON.stringify(sorted)).digest('hex');
+}
+
 export class Tasks {
   constructor(
     private readonly k: Kernel,
@@ -112,11 +119,22 @@ export class Tasks {
     const waitsOn = await this.nameableAll(ctx, input.waitsOn ?? [], []);
 
     const batch = this.feed.newBatch();
+    const requestHash = input.key ? hashOf(input) : undefined;
     const result = await this.k.lockedAs(ctx, spaceId, async () => {
+      // Inside the lock, so of two saves with one key the second finds the first's task (2026-12-30).
+      const made = input.key ? await this.k.store.getTaskCreation(spaceId, ctx.memberId, input.key) : undefined;
+      if (made) {
+        if (made.requestHash !== requestHash) throw new HarborError('invalid_request', 'this task was already created, before your last change to it: open it to change it');
+        const task = await this.k.store.getTask(spaceId, made.taskId);
+        if (!task) throw new HarborError('internal', 'a creation key points at a missing task');
+        return { task, invocations: [] };
+      }
       if (input.assignee) await this.inSpace(spaceId, input.assignee);
       if (input.reviewer) await this.inSpace(spaceId, input.reviewer);
       // The thread the task was asked for in becomes its own; a reply names its root.
-      const root = input.threadRoot ? await this.feed.resolveRoot(spaceId, input.threadRoot) : undefined;
+      const asked = input.threadRoot ? await this.feed.resolveRoot(spaceId, input.threadRoot) : undefined;
+      const root = input.source ? await this.feed.resolveRoot(spaceId, input.source) : asked;
+      if (asked && root && asked.id !== root.id) throw new HarborError('invalid_request', '`source` is a message in another thread than `threadRoot`');
       const at = this.k.now();
       let task: Task = {
         id: this.k.ulid(),
@@ -131,6 +149,7 @@ export class Tasks {
         ...(input.due ? { due: input.due } : {}),
         outputs: [],
         ...(root ? { threadRoot: root.id } : {}),
+        ...(input.source ? { source: input.source } : {}),
         ...(await this.positionOf(spaceId, input.assignee)),
         createdBy: by,
         createdAt: at,
@@ -141,6 +160,7 @@ export class Tasks {
       const posted = told.length > 0 ? await this.postCard(ctx, space, task, told, acting, batch, root?.id) : undefined;
       if (posted && !root) task = { ...task, threadRoot: posted.message.id };
       await this.k.store.putTask(task);
+      if (input.key && requestHash) await this.k.store.putTaskCreation(spaceId, ctx.memberId, input.key, { taskId: task.id, requestHash });
       await this.k.appendNext(spaceId, at, { type: 'task', task, action: 'created', by });
       return this.written(task, posted);
     });

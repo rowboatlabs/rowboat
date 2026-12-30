@@ -13,7 +13,7 @@ import { HuddleMessageCard } from '@/components/spaces/huddle-message'
 import { isHuddleQuiet } from '@/lib/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
 import { memo, useEffect, useState, type ReactNode, type RefObject } from 'react'
-import { Bot, MessageSquareText, Square, X } from 'lucide-react'
+import { Bot, ListTodo, MessageSquareText, Square, X } from 'lucide-react'
 import { ArrowBendUpRight, BookmarkSimple, BookmarkSimpleFill, CaretRight, ChatCircleText, Copy, DotsThreeVertical, LinkSimple, PencilSimple, PushPin, PushPinSlash, Quotes, Robot, Smiley, Trash } from '@/lib/phosphor'
 import type { spaces } from '@x/shared'
 import { cn } from '@/lib/utils'
@@ -29,6 +29,7 @@ import {
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { AgentMark, MemberAvatar, MemberProfilePopover } from '@/components/spaces/atoms'
 import { OrbFace } from '@/components/spaces/huddle-orb'
+import { useNewTask } from '@/components/spaces/space-nav'
 import { useSpaceProfiles } from '@/components/spaces/member-text'
 import { AgentStatus, CancelRequestItems, InvocationLines } from '@/components/spaces/invocation-lines'
 import { useThreadAtWork } from '@/hooks/use-message-invocations'
@@ -362,7 +363,10 @@ function MessageRowImpl({
     const canPin = !!onReact && !deleted && !unconfirmed
     const canSave = !!onToggleSave && !deleted && !unconfirmed
     const canQuote = !!onQuoteReply && !deleted && !unconfirmed && !!messageText
+    const onNewTask = useNewTask()
     const canForward = !!onForward && !deleted && !unconfirmed
+    // A message that is a task's own card is that task already (2026-12-30).
+    const newTask = !deleted && !unconfirmed && !message.task ? onNewTask : null
     // Its counterpart in a mirrored Slack channel (harbor spec §8 Slack channels, 2026-12-10): where "Open in Slack" goes.
     const slackLink = deleted || unconfirmed ? undefined : slackMessageLink(message.slackSource)
     // A Slack author's name already carries Slack's mark, so the time does not repeat it.
@@ -666,7 +670,7 @@ function MessageRowImpl({
                             {saved ? <BookmarkSimpleFill className="text-[var(--stream-link)]" /> : <BookmarkSimple />}
                         </IconButton>
                     )}
-                    {(onCopyLink || canDelete || canEdit || canQuote || canPin || canOpenResponseChat || !!messageText || slackLink) && (
+                    {(onCopyLink || canDelete || canEdit || canQuote || canPin || newTask || canOpenResponseChat || !!messageText || slackLink) && (
                         <DropdownMenu onOpenChange={setMenuOpen}>
                             <DropdownMenuTrigger asChild>
                                 <IconButton label="More" tooltip="More" size="md">
@@ -688,6 +692,11 @@ function MessageRowImpl({
                                     <DropdownMenuItem onClick={() => onReact!(message, PIN_EMOJI)}>
                                         {pinnedByMe ? <PushPinSlash className="size-4 mr-2" /> : <PushPin className="size-4 mr-2" />}
                                         {pinnedByMe ? 'Unpin message' : 'Pin message'}
+                                    </DropdownMenuItem>
+                                )}
+                                {newTask && (
+                                    <DropdownMenuItem onClick={() => newTask(message)}>
+                                        <ListTodo className="size-4 mr-2" /> Create task
                                     </DropdownMenuItem>
                                 )}
                                 {canEdit && (
@@ -782,6 +791,11 @@ function MessageRowImpl({
                 {onAskRowboat && (
                     <ContextMenuItem onSelect={() => onAskRowboat(message)}>
                         <Robot className="size-4 mr-2" /> Ask @rowboat-local about this
+                    </ContextMenuItem>
+                )}
+                {newTask && (
+                    <ContextMenuItem onSelect={() => newTask(message)}>
+                        <ListTodo className="size-4 mr-2" /> Create task
                     </ContextMenuItem>
                 )}
                 {canEdit && (

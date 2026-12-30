@@ -986,7 +986,9 @@ export const createTask = tool({
     '`reviewer` names the one member who may mark it done. `parent` ({spaceId, taskId}) makes it part of a ' +
     'larger task, and `waitsOn` lists tasks that must finish first; both may be in another space you can ' +
     'read. `due` is a date (YYYY-MM-DD) and a record only. When the task comes out of a thread, pass that ' +
-    'thread as `threadRoot`, so what follows about it stays there. To give work to a member of another ' +
+    'thread as `threadRoot`, so what follows about it stays there; when it comes out of one message, pass ' +
+    'that message as `source` instead. Pass a `key` of your own when you may have to retry: the same key ' +
+    'with the same task never makes a second one. To give work to a member of another ' +
     'space, open the task in that space (join it first if it is open).',
   input: NewTask.omit({ actingMode: true, agentName: true }).extend({ spaceId: SpaceId }),
   output: TaskWriteResult,

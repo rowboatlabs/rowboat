@@ -17,6 +17,7 @@ vi.mock('@/components/spaces/space-markdown', () => ({ SpaceMarkdown: ({ body }:
 
 import { resetChartStore } from '@/lib/spaces-chart'
 import { noteTasks, resetTaskStore } from '@/lib/spaces-tasks'
+import { SpaceNavContext } from './space-nav'
 import { SpaceMembersProvider } from './member-text'
 import { later, members, names, space, task } from './task-fixtures.test-util'
 import { TaskView } from './task-view'
@@ -247,12 +248,25 @@ describe('the task view', () => {
         expect(sent('spaces:getTask')).toHaveLength(reads)
     })
 
+    it('goes back to the message it was made from (2026-12-30)', () => {
+        const onOpenMessage = vi.fn()
+        stored = task({ source: 'M7', threadRoot: 'ROOT' })
+        noteTasks('org', [stored])
+        render(
+            <SpaceNavContext.Provider value={{ onOpenFile: vi.fn(), onOpenMessage }}>
+                <TaskView orgId="org" space={space} spaceLabel="#launch" members={members} selfMemberId="arjun" writable taskId={stored.id} tasks={[stored]} onBack={onBack} onOpenTask={onOpenTask} renderThread={renderThread} />
+            </SpaceNavContext.Provider>,
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'The message it was made from' }))
+        expect(onOpenMessage).toHaveBeenCalledWith('org', 'S1', 'M7')
+    })
+
     it('adds a task that is part of this one', async () => {
         mount(task())
         fireEvent.click(within(screen.getByRole('region', { name: 'Tasks that are part of this' })).getByRole('button', { name: 'Add a task' }))
         fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Title'), { target: { value: 'Write the intro' } })
         fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-        await waitFor(() => expect(sent('spaces:createTask')).toEqual([{ orgId: 'org', spaceId: 'S1', title: 'Write the intro', parent: { spaceId: 'S1', taskId: task().id } }]))
+        await waitFor(() => expect(sent('spaces:createTask')).toEqual([{ orgId: 'org', spaceId: 'S1', title: 'Write the intro', parent: { spaceId: 'S1', taskId: task().id }, key: expect.any(String) }]))
     })
 
     it('shows Harbor’s refusal as it came back', async () => {

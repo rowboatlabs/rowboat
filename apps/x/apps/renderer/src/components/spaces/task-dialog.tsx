@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import type { spaces } from '@x/shared'
 import { Button } from '@/components/kit/button'
@@ -26,7 +26,7 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; 
     )
 }
 
-export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks, refs, initial, onClose, onCreate }: {
+export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks, refs, initial, notice, needsAssignee = false, onClose, onCreate }: {
     orgId: string
     /** "#launch", or the other person's name in a DM. */
     spaceLabel: string
@@ -37,6 +37,10 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
     refs: readonly spaces.TaskRefInfo[]
     /** Fields the dialog opens with: a task added from another's "part of" names it. */
     initial?: Partial<TaskDraft>
+    /** Said above the fields: what the person should know of where this came from. */
+    notice?: ReactNode
+    /** Someone has to be chosen before it can be created: the message it came from asked more than one agent, or one who left. */
+    needsAssignee?: boolean
     onClose: () => void
     /** Creates; a throw keeps the dialog open with what was typed. */
     onCreate: (draft: TaskDraft) => Promise<void>
@@ -48,10 +52,12 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
     const [due, setDue] = useState(initial?.due ?? '')
     const [parent, setParent] = useState<spaces.TaskRef[]>(initial?.parent ? [initial.parent] : [])
     const [waitsOn, setWaitsOn] = useState<spaces.TaskRef[]>(initial?.waitsOn ?? [])
+    // This draft's own name (2026-12-30): a save that timed out is sent again under it, and Harbor answers the task it already made.
+    const [key] = useState(() => crypto.randomUUID())
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
-    const canCreate = title.trim().length > 0 && !busy
+    const canCreate = title.trim().length > 0 && !(needsAssignee && !assignee) && !busy
     const tell = assignee && assignee !== selfMemberId ? `${nameIn(members, assignee)} will get a message in ${spaceLabel} about this task.` : null
 
     const submit = async () => {
@@ -68,6 +74,8 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
                 ...(due ? { due } : {}),
                 ...(parent[0] ? { parent: parent[0] } : {}),
                 ...(waitsOn.length > 0 ? { waitsOn } : {}),
+                ...(initial?.source ? { source: initial.source } : {}),
+                key,
             })
             onClose()
         } catch (err) {
@@ -85,6 +93,7 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
                     <DialogDescription className="sr-only">{`Open a task in ${spaceLabel}.`}</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+                    {notice && <div className="flex flex-col gap-1 text-sm text-muted-foreground empty:hidden">{notice}</div>}
                     <Input autoFocus aria-label="Title" value={title} maxLength={200} placeholder="What needs doing?" size="lg" onChange={(e) => { setTitle(e.target.value); setError(null) }} />
 
                     <Field label="Description" htmlFor="new-task-description">
