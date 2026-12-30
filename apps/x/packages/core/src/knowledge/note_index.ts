@@ -76,19 +76,19 @@ export class NoteIndex {
   /** Follow one watcher event. Only knowledge/ paths cost anything. */
   apply(event: ChangeEvent): Promise<void> {
     if (!this.started) return Promise.resolve();
-    const paths: string[] = [];
+    let paths: readonly string[] = [];
     switch (event.type) {
       case 'created':
       case 'changed':
       case 'deleted':
-        paths.push(event.path);
+        paths = [event.path];
         break;
       case 'moved':
-        paths.push(event.from, event.to);
+        paths = [event.from, event.to];
         break;
       case 'bulkChanged':
         if (!event.paths) return this.enqueue(() => this.reconcile(ROOT));
-        paths.push(...event.paths);
+        paths = event.paths;
         break;
     }
     const mine = paths.filter((p) => p === ROOT || p.startsWith(`${ROOT}/`));
@@ -101,10 +101,13 @@ export class NoteIndex {
   /** Bring one path up to date with the disk: a note, a folder, or something now gone. */
   private async refresh(p: string): Promise<void> {
     const stat = await this.io.stat(p);
-    if (stat === 'dir') return this.reconcile(p);
-    if (stat === null) {
+    if (stat === 'dir') {
       this.remove(p);
-      this.removeUnder(p);
+      return this.reconcile(p);
+    }
+    if (stat === null) {
+      if (this.notes.has(p)) this.remove(p);
+      else this.removeUnder(p);
       return;
     }
     if (isIndexedNote(p)) await this.upsert(p, stat);
