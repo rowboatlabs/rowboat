@@ -8,6 +8,8 @@ import { z } from 'zod';
 // `packages/core/src/events/processor.ts` polls the directory, fans out Pass-1
 // routing across registered consumers in parallel, fires each consumer's
 // candidates sequentially, then enriches the event and moves it to `done/`.
+// An event with work left (routing failed, target busy) stays in `pending/`
+// with its progress in the file, and is tried again a few times.
 //
 // Schema is additive-on-optional so old events written by previous versions
 // parse cleanly. The legacy `KnowledgeEventSchema` is re-exported as an alias
@@ -18,6 +20,13 @@ export const ConsumerResultSchema = z.object({
     candidateIds: z.array(z.string()),
     runIds: z.array(z.string()),
     errors: z.array(z.string()).optional(),
+
+    // Progress, only present while the event is still in pending/.
+
+    /** Pass-1 has not finished for this consumer yet. */
+    needsRouting: z.boolean().optional(),
+    /** Subset of `candidateIds` that has not run yet. */
+    pendingIds: z.array(z.string()).optional(),
 });
 
 export type ConsumerResult = z.infer<typeof ConsumerResultSchema>;
@@ -43,6 +52,13 @@ export const RowboatEventSchema = z.object({
      *  written by the pre-rename code. Equivalent to
      *  `target: { consumer: 'live-note', id: <value> }`. */
     targetFilePath: z.string().optional(),
+
+    // ----------------- Retry state, only while in pending/ ---------------
+
+    /** Finished tries that left work over. */
+    attempts: z.number().optional(),
+    /** ISO timestamp before which the processor leaves the event alone. */
+    nextAttemptAt: z.string().optional(),
 
     // ----------------- Enriched on move from pending/ to done/ -----------
 

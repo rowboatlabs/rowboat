@@ -155,13 +155,15 @@ Backend (main process)
 1. Parse via `KnowledgeEventSchema`; malformed files go to `done/` with `error` set (the loop stays alive).
 2. `listEventEligibleLiveNotes()` scans every `.md` under `knowledge/`. Only notes where `live.active !== false` and `live.triggers?.eventMatchCriteria` is set are event-eligible.
 3. `findCandidates(event, eligible)` runs Pass 1 LLM routing (below).
-4. For each candidate, `runLiveNoteAgent(filePath, 'event', event.payload)` **sequentially** — preserves total ordering within the event.
+4. For each candidate, `runLiveNoteAgent(filePath, 'event', event.payload)` **sequentially** — preserves total ordering within the event. Progress is saved in the pending file after each one.
 5. Enrich the event JSON with `processedAt`, `candidateFilePaths`, `runIds`, `error?`, then move to `events/done/<id>.json`.
+6. If routing failed or a candidate was already running, the event stays in `pending/` instead and only the unfinished part is tried again after 1, 5 and 30 minutes (`RETRY_DELAYS_MS` in `processor.ts`). After the 4th try it moves to `done/` with the error. Later events are not held up meanwhile.
 
 **Pass 1 routing** (`routing.ts`):
 - **Short-circuit** — if `event.targetFilePath` is set (manual re-run events), skip the LLM and return that note directly.
 - Batches of `BATCH_SIZE = 20`.
 - Per batch, `generateObject()` with `ROUTING_SYSTEM_PROMPT` + `buildRoutingPrompt()` and `Pass1OutputSchema` → `{ filePaths: string[] }`. Direct path-based dedup (no composite key needed since live-note is one-per-file).
+- A failed batch does not count as "no match": the other batches still run, then `RoutingError` carries their matches to the processor, which routes the rest again later.
 
 **Pass 2 decision** happens inside the live-note agent (see Run flow) — Pass 1 is liberal, the agent vetoes false positives before touching the body.
 
@@ -216,10 +218,10 @@ Request/response schemas live in `packages/shared/src/ipc.ts`; handlers in `apps
 
 ### Concurrency & FIFO guarantees
 
-- **Per-note serialization** — the `runningLiveNotes` guard in `runner.ts`. A note is at most running once at a time; overlapping triggers (manual + scheduled + event) return `error: 'Already running'`.
+- **Per-note serialization** — the `runningLiveNotes` guard in `runner.ts`. A note is at most running once at a time; overlapping triggers (manual + scheduled + event) return `error: 'Already running'` with `busy: true`, which makes the event processor try that note again later.
 - **Backend is single writer for `live:`** — all editing goes through fileops; the renderer's FrontmatterProperties UI explicitly preserves `live:` byte-for-byte across saves.
 - **File lock** — every fileops mutation runs under `withFileLock(absPath)` so the runner, scheduler, and IPC handlers serialize on the file.
-- **Event FIFO** — monotonic `IdGen` IDs → lexicographic filenames → `sort()` in `processPendingEvents()`. Candidates within one event are processed sequentially.
+- **Event FIFO** — monotonic `IdGen` IDs → lexicographic filenames → `sort()` in `processPendingEvents()`. Candidates within one event are processed sequentially. An event waiting for another try does not hold up later ones, so a note can get it after a newer event.
 - **No retry storms** — `lastRunAt` is set at the *start* of a run, not the end. A crash mid-run leaves the note marked as ran; the scheduler's next tick computes the next occurrence from that point.
 
 ---

@@ -14,6 +14,21 @@ export interface EventConsumerTarget {
 export interface EventConsumerFireResult {
     runId: string | null;
     error?: string;
+    /** The target was already running, so this event did not reach it. The
+     *  processor keeps the event and fires this target again later. */
+    busy?: boolean;
+}
+
+/**
+ * Pass-1 could not be completed. Thrown rather than returned as "no match", so
+ * the processor can tell the two apart and route again later. `candidateIds`
+ * holds what the batches that did succeed matched; those still fire now.
+ */
+export class RoutingError extends Error {
+    constructor(message: string, readonly candidateIds: string[]) {
+        super(message);
+        this.name = 'RoutingError';
+    }
 }
 
 /**
