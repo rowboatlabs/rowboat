@@ -406,16 +406,14 @@ function extractPreview(line: string, lowerQuery: string): string {
 /**
  * Recursively list all searchable knowledge files (.md + spreadsheets) in a directory.
  */
-async function listKnowledgeFiles(dir: string): Promise<string[]> {
-  const results: string[] = [];
+async function listKnowledgeFiles(dir: string, results: string[] = []): Promise<string[]> {
   try {
     const entries = await fsp.readdir(dir, { withFileTypes: true });
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (entry.name === '.git') continue;
-        const nested = await listKnowledgeFiles(fullPath);
-        results.push(...nested);
+        await listKnowledgeFiles(fullPath, results);
       } else if (entry.isFile()) {
         const lower = entry.name.toLowerCase();
         if (lower.endsWith('.md') || SPREADSHEET_EXTS.some((ext) => lower.endsWith(ext))) {
