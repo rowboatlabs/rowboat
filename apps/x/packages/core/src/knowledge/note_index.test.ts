@@ -170,3 +170,30 @@ describe('NoteIndex', () => {
     expect([...index.entries()]).toEqual([]);
   });
 });
+
+it('applies knowledge changes at the end of a large workspace event', async () => {
+  const disk = memoryDisk({ 'knowledge/A.md': 'a', 'knowledge/B.md': 'b' });
+  const index = new NoteIndex(disk.io);
+  const first = await index.read();
+  disk.files.delete('knowledge/A.md');
+  const paths = Array.from({ length: 150_000 }, (_, i) => `gmail_sync/${i}.md`);
+  paths.push('knowledge/A.md');
+  await index.apply({ type: 'bulkChanged', paths });
+  expect((await index.read(first)).removed).toEqual(['knowledge/A.md']);
+  expect(disk.calls.stat).toBe(1);
+});
+
+it('replaces an indexed file with a folder and later removes its descendants', async () => {
+  const disk = memoryDisk({ 'knowledge/A.md': 'a' });
+  const index = new NoteIndex(disk.io);
+  const first = await index.read();
+  disk.files.delete('knowledge/A.md');
+  disk.put('knowledge/A.md/B.md', 'b');
+  await index.apply({ type: 'changed', path: 'knowledge/A.md' });
+  const changed = await index.read(first);
+  expect(changed.removed).toEqual(['knowledge/A.md']);
+  expect(byPath(changed.notes)).toEqual(['knowledge/A.md/B.md']);
+  disk.files.clear();
+  await index.apply({ type: 'deleted', path: 'knowledge/A.md', kind: 'dir' });
+  expect((await index.read(changed)).removed).toEqual(['knowledge/A.md/B.md']);
+});
