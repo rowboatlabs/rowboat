@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
@@ -177,6 +177,49 @@ describe('a mirrored message’s Slack counterpart (harbor spec §8 Slack channe
 
 // The floating day (2026-12-11, "calm session view" in rowboat): the chip of
 // the last divider scrolled above the stream's top, and nothing before any has.
+// 2026-12-25, plans/quote-reply.md.
+describe('quoting', () => {
+    const openMore = () => {
+        const more = screen.getByRole('button', { name: 'More' })
+        more.focus()
+        fireEvent.keyDown(more, { key: 'Enter' })
+    }
+
+    it('offers "Quote selection" for text selected in the message, and quotes just that once the menu closes', async () => {
+        const onQuoteReply = vi.fn()
+        render(<MessageRow message={message} memberNames={memberNames} continuation={false} selfMemberId="sam" onQuoteReply={onQuoteReply} onReact={vi.fn()} />)
+        const text = screen.getByText('The proposal is ready for review.').firstChild!
+        const r = document.createRange()
+        r.setStart(text, 4)
+        r.setEnd(text, 12)
+        window.getSelection()!.removeAllRanges()
+        window.getSelection()!.addRange(r)
+        // A pointer opens the menu without moving the selection (focus() in jsdom collapses it).
+        fireEvent.pointerDown(screen.getByRole('button', { name: 'More' }), { button: 0, pointerType: 'mouse' })
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Quote selection' }))
+        await waitFor(() => expect(onQuoteReply).toHaveBeenCalledWith(message, 'proposal'))
+        window.getSelection()!.removeAllRanges()
+    })
+
+    it('reads "Quote reply" and quotes the whole message with nothing selected', async () => {
+        const onQuoteReply = vi.fn()
+        render(<MessageRow message={message} memberNames={memberNames} continuation={false} selfMemberId="sam" onQuoteReply={onQuoteReply} onReact={vi.fn()} />)
+        openMore()
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Quote reply' }))
+        await waitFor(() => expect(onQuoteReply).toHaveBeenCalledWith(message, ''))
+    })
+
+    it('quotes nothing when the menu is dismissed', async () => {
+        const onQuoteReply = vi.fn()
+        render(<MessageRow message={message} memberNames={memberNames} continuation={false} selfMemberId="sam" onQuoteReply={onQuoteReply} onReact={vi.fn()} />)
+        openMore()
+        await screen.findByRole('menuitem', { name: 'Quote reply' })
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+        await new Promise((r) => setTimeout(r, 50))
+        expect(onQuoteReply).not.toHaveBeenCalled()
+    })
+})
+
 describe('the floating day', () => {
     afterEach(cleanup)
 

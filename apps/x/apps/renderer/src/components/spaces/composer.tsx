@@ -155,7 +155,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     /** Called on every keystroke — drives the typing presence lease. */
     onType?: () => void
     /** Prefill (e.g. "Ask @rowboat-local about this"); a new nonce re-applies it. `append` adds to the draft instead of replacing it. */
-    seed?: { text: string; nonce: number; append?: boolean } | null
+    /** `block`: join a draft in progress as its own paragraphs (a quote, 2026-12-25) rather than replace it. */
+    seed?: { text: string; nonce: number; append?: boolean; block?: boolean } | null
     /**
      * Persist the unsent text under this key (per install, like read marks) —
      * switching spaces or restarting the app hands the draft back. Sending
@@ -391,7 +392,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
         if (!editor || !seed || seed.nonce === appliedSeed) return
         setAppliedSeed(seed.nonce)
         const current = composerMarkdown(editor)
-        const next = seed.append && current ? `${current}${/\s$/.test(current) ? '' : ' '}${seed.text}` : seed.text
+        // A quote used to replace a reply already half-written (2026-12-25): a
+        // block seed now goes after it, a blank line between.
+        const next = seed.block && current.trim() ? `${current.replace(/\s+$/, '')}\n\n${seed.text}`
+            : seed.append && current ? `${current}${/\s$/.test(current) ? '' : ' '}${seed.text}` : seed.text
         editor.commands.setContent(next)
         setDraft(composerMarkdown(editor))
         editor.commands.focus('end')

@@ -12,7 +12,7 @@ import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { HuddleMessageCard } from '@/components/spaces/huddle-message'
 import { isHuddleQuiet } from '@/lib/huddle-message'
 import { useHuddleCard } from '@/hooks/use-huddle-card'
-import { memo, useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Bot, MessageSquareText, Square, X } from 'lucide-react'
 import { ArrowBendUpRight, BookmarkSimple, BookmarkSimpleFill, CaretRight, ChatCircleText, Copy, DotsThreeVertical, LinkSimple, PencilSimple, PushPin, PushPinSlash, Quotes, Robot, Smiley, Trash } from '@/lib/phosphor'
 import type { spaces } from '@x/shared'
@@ -47,6 +47,7 @@ import { SpaceMarkdown, useSpaceRefs } from '@/components/spaces/space-markdown'
 import { isLongBody } from '@/lib/spaces-conventions'
 import { frequentEmoji, noteEmojiUsed } from '@/lib/emoji-data'
 import { PIN_EMOJI } from '@/lib/spaces-corpus'
+import { selectionInMessage } from '@/lib/spaces-quote-selection'
 import {
     blobAppUrl, formatClock, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
     parseBlobAppUrl, resolveMentions, rewriteBlobLinks, splitImageEmbeds, type ImageEmbed,
@@ -218,7 +219,8 @@ function MessageRowImpl({
     /** Rewrites the body — only offered on the viewer's own text messages. */
     onEdit?: (message: spaces.Message, body: string) => void
     /** Seeds the composer with a quoted copy of this message. */
-    onQuoteReply?: (message: spaces.Message) => void
+    /** `snippet`: text selected inside this message when the menu opened (2026-12-25). */
+    onQuoteReply?: (message: spaces.Message, snippet?: string) => void
     /** Opens the forward-to-destination dialog. */
     onForward?: (message: spaces.Message) => void
     /** Toggles the personal saved-for-later bookmark. */
@@ -349,6 +351,20 @@ function MessageRowImpl({
     const messageText = deleted || unconfirmed ? '' : resolveMentions(message.body, memberNames, spaceNames).replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()
     // The selection as it stood when the context menu opened (opening keeps it).
     const [selectionText, setSelectionText] = useState('')
+    // The part of this message selected when a menu opened: Quote quotes just
+    // that (2026-12-25, plans/quote-reply.md). Opening a menu keeps the selection.
+    const [quoteSnippet, setQuoteSnippet] = useState('')
+    // Quote puts the caret in the composer, after the quote (2026-12-25). An
+    // open menu traps the focus and hands it to its trigger as it closes, so
+    // the quote is seeded once the menu is gone and keeps the focus.
+    const quotePicked = useRef(false)
+    const quote = () => { quotePicked.current = true }
+    const keepQuoteFocus = (e: Event) => {
+        if (!quotePicked.current) return
+        quotePicked.current = false
+        e.preventDefault()
+        onQuoteReply!(message, quoteSnippet)
+    }
     const copyToClipboard = (text: string) => {
         void navigator.clipboard.writeText(text).then(
             () => toast.success('Copied'),
@@ -667,21 +683,21 @@ function MessageRowImpl({
                         </IconButton>
                     )}
                     {(onCopyLink || canDelete || canEdit || canQuote || canPin || canOpenResponseChat || !!messageText || slackLink) && (
-                        <DropdownMenu onOpenChange={setMenuOpen}>
+                        <DropdownMenu onOpenChange={(open) => { if (open) setQuoteSnippet(selectionInMessage(message.id)); setMenuOpen(open) }}>
                             <DropdownMenuTrigger asChild>
                                 <IconButton label="More" tooltip="More" size="md">
                                     <DotsThreeVertical />
                                 </IconButton>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className={MENU_HIGHLIGHT}>
+                            <DropdownMenuContent align="end" className={MENU_HIGHLIGHT} onCloseAutoFocus={keepQuoteFocus}>
                                 {canOpenResponseChat && (
                                     <DropdownMenuItem onClick={() => onOpenResponseChat!(message)}>
                                         <Robot className="size-4 mr-2" /> Open agent chat
                                     </DropdownMenuItem>
                                 )}
                                 {canQuote && (
-                                    <DropdownMenuItem onClick={() => onQuoteReply!(message)}>
-                                        <Quotes className="size-4 mr-2" /> Quote reply
+                                    <DropdownMenuItem onClick={quote}>
+                                        <Quotes className="size-4 mr-2" /> {quoteSnippet ? 'Quote selection' : 'Quote reply'}
                                     </DropdownMenuItem>
                                 )}
                                 {canPin && (
@@ -731,9 +747,9 @@ function MessageRowImpl({
     if (!showActions) return row
     const hasTopItems = !!(onReact || onReplyInThread || onAskRowboat || onCopyLink || messageText)
     return (
-        <ContextMenu onOpenChange={(open) => { if (open) setSelectionText(window.getSelection()?.toString().trim() ?? '') }}>
+        <ContextMenu onOpenChange={(open) => { if (open) { setSelectionText(window.getSelection()?.toString().trim() ?? ''); setQuoteSnippet(selectionInMessage(message.id)) } }}>
             <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
-            <ContextMenuContent className={cn('w-56', MENU_HIGHLIGHT)}>
+            <ContextMenuContent className={cn('w-56', MENU_HIGHLIGHT)} onCloseAutoFocus={keepQuoteFocus}>
                 {selectionText && (
                     <ContextMenuItem onSelect={() => copyToClipboard(selectionText)}>
                         <Copy className="size-4 mr-2" /> Copy
@@ -770,8 +786,8 @@ function MessageRowImpl({
                     </ContextMenuItem>
                 )}
                 {canQuote && (
-                    <ContextMenuItem onSelect={() => onQuoteReply!(message)}>
-                        <Quotes className="size-4 mr-2" /> Quote reply
+                    <ContextMenuItem onSelect={quote}>
+                        <Quotes className="size-4 mr-2" /> {quoteSnippet ? 'Quote selection' : 'Quote reply'}
                     </ContextMenuItem>
                 )}
                 {canForward && (

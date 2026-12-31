@@ -189,7 +189,7 @@ export function ThreadPane({
         return () => cancelAnimationFrame(raf)
     }, [allReplies, hasReplies])
     /** Composer prefill (quote-reply, mention-from-profile); a new nonce re-applies it. */
-    const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean } | null>(null)
+    const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean; block?: boolean } | null>(null)
     const { onType } = usePresenceSender(org.id, space.id, rootMessageId, visible && member)
     // The plain-text faces (quotes, titles, copies) name a space token by its current name.
     const spaceNames = useSpaceNames(org.id)
@@ -939,7 +939,7 @@ export function ThreadPane({
             if (message.id === root?.id) setRoot(message)
             else setMessages((prev) => prev.map((m) => (m.id === message.id ? message : m)))
         },
-        seed: (text) => setSeed({ text, nonce: Date.now() }),
+        seed: (text, block) => setSeed({ text, nonce: Date.now(), block }),
     })
 
     /** Opens the poll dialog (state lives in PollDialogHost — see its doc). */
