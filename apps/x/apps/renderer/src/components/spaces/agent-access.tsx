@@ -3,6 +3,7 @@ import type { spaces } from '@x/shared'
 import { Pressable } from '@/components/kit/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { cn } from '@/lib/utils'
+import { t, useI18n } from '@/i18n'
 
 // Who can use an agent (Harbor spec §4 Agent members): a channel agent is
 // anyone's in its spaces, a personal one its owner's alone (2026-10-26). Chosen
@@ -12,7 +13,7 @@ import { cn } from '@/lib/utils'
 /** "Channel" or "Personal"; nothing for a built-in agent, which has no owner and is always a channel agent. */
 export function accessLabel(agent: Pick<spaces.Member, 'ownerId' | 'personal'>): string | null {
     if (!agent.ownerId) return null
-    return agent.personal ? 'Personal' : 'Channel'
+    return agent.personal ? t('agentAccess.personal') : t('agentAccess.channel')
 }
 
 /**
@@ -27,12 +28,13 @@ export function AccessBadge({ agent, ownerName, className }: {
     ownerName?: string
     className?: string
 }) {
+    const { t: tr } = useI18n()
     const label = accessLabel(agent)
     if (!label) return null
     const personal = agent.personal === true
     const explain = personal
-        ? `Only ${ownerName ?? 'you'} can use it. Everyone sees it and its replies.`
-        : 'Anyone who shares a space with it can mention it or DM it.'
+        ? tr('agentAccess.personalExplain', { owner: ownerName ?? tr('approval.youLower') })
+        : tr('agentAccess.channelExplain')
     return (
         <Tooltip>
             <TooltipTrigger asChild>
@@ -56,10 +58,12 @@ export function AccessBadge({ agent, ownerName, className }: {
     )
 }
 
-const OPTIONS = [
-    { value: false, label: 'Channel', description: 'Anyone in its spaces can mention it.' },
-    { value: true, label: 'Personal', description: 'Only you can use it. Others see it and its replies.' },
-] as const
+function getAccessOptions() {
+    return [
+        { value: false, label: t('agentAccess.channel'), description: t('agentAccess.channelChoiceDesc') },
+        { value: true, label: t('agentAccess.personal'), description: t('agentAccess.personalChoiceDesc') },
+    ] as const
+}
 
 /** Channel or personal, as two cards. `note` sits under them. */
 export function AccessChoice({ personal, onChange, disabled, note, className }: {
@@ -71,9 +75,9 @@ export function AccessChoice({ personal, onChange, disabled, note, className }: 
 }) {
     return (
         <div className={cn('flex flex-col gap-1.5', className)}>
-            <span className="text-sm font-medium text-foreground">Who can use it</span>
-            <div role="radiogroup" aria-label="Who can use it" className="grid grid-cols-2 gap-2">
-                {OPTIONS.map((o) => (
+            <span className="text-sm font-medium text-foreground">{t('agentAccess.whoCanUse')}</span>
+            <div role="radiogroup" aria-label={t('agentAccess.whoCanUse')} className="grid grid-cols-2 gap-2">
+                {getAccessOptions().map((o) => (
                     // Exception (kit/button): a bordered radio card in a two-card grid; the border marks the choice.
                     <Pressable
                         key={o.label}

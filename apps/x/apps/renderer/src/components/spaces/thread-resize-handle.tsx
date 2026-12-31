@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 export const THREAD_MIN_WIDTH = 360
 export const THREAD_DEFAULT_WIDTH = 400
@@ -13,6 +14,7 @@ export function ThreadResizeHandle({ width, maxWidth, onResize, onCommit }: {
     onCommit: (width: number) => void
 }) {
     const drag = useRef<{ x: number; width: number; current: number } | null>(null)
+    const { t } = useI18n()
     const [dragging, setDragging] = useState(false)
     const clamp = (value: number) => Math.round(Math.max(THREAD_MIN_WIDTH, Math.min(maxWidth, value)))
     const finish = () => {
@@ -25,14 +27,14 @@ export function ThreadResizeHandle({ width, maxWidth, onResize, onCommit }: {
     return (
         <div
             role="separator"
-            aria-label="Resize thread pane"
+            aria-label={t('resize.threadAria')}
             aria-orientation="vertical"
             aria-valuemin={THREAD_MIN_WIDTH}
             aria-valuemax={maxWidth}
             aria-valuenow={width}
-            aria-valuetext={`${width} pixels`}
+            aria-valuetext={t('resize.pixels', { width })}
             tabIndex={0}
-            title="Drag to resize thread · Arrow keys to adjust · Double-click to reset"
+            title={t('resize.threadTitle')}
             className={cn(
                 'relative z-10 w-1.5 shrink-0 cursor-col-resize touch-none select-none border-l border-border hover:bg-primary/20 focus-visible:bg-primary/20 focus-visible:outline-2 focus-visible:outline-primary',
                 dragging && 'bg-primary/30',

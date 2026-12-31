@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils'
 import { EmptyState, ErrorState, Page, SectionTitle } from '@/components/kit/page'
 import { ActivitySkeleton } from '@/components/spaces/spaces-skeleton'
 import { List } from '@/components/kit/list'
+import { useI18n, type MessageKey } from '@/i18n'
 
 // Activity (layer 3, 2026-09-10): everything that involves you in this org,
 // newest first — the org's query (spaces:getActivity), not a client-side
@@ -56,11 +57,11 @@ import { List } from '@/components/kit/list'
 // menu and Mark all read are this tab's alone.
 
 type Tab = ActivityTab
-const EMPTY_TAB: Record<Exclude<Tab, 'all'>, { title: string; body: string }> = {
-    unread: { title: 'You’re all caught up', body: 'Nothing unread for you.' },
-    needs_you: { title: 'Nothing needs you', body: 'No one who mentioned or messaged you here is waiting on an answer.' },
-    agents: { title: 'No agent updates', body: 'Nothing here is from an agent, and none is at work in these conversations.' },
-    archived: { title: 'Nothing archived', body: 'Threads you archive and sessions you end stay readable here. A new reply brings one back.' },
+const EMPTY_TAB_KEYS: Record<Exclude<Tab, 'all'>, { title: MessageKey; body: MessageKey }> = {
+    unread: { title: 'activity.caughtUpTitle', body: 'activity.caughtUpBody' },
+    needs_you: { title: 'activity.needsYouTitle', body: 'activity.needsYouBody' },
+    agents: { title: 'activity.agentsTitle', body: 'activity.agentsBody' },
+    archived: { title: 'activity.archivedTitle', body: 'activity.archivedBody' },
 }
 // The org's largest page: a row is a conversation, so a page of events is far fewer rows than it was at 40.
 const PAGE = 100
@@ -70,12 +71,12 @@ type Page = spaces.SpacesActivityPage
 
 /** The Threads page's kinds (2026-11-05), now a choice in the Filter menu. */
 type Kind = 'all' | 'named' | 'sessions' | 'huddles' | 'mine'
-const KINDS: Array<{ value: Kind; label: string }> = [
-    { value: 'all', label: 'Any kind' },
-    { value: 'named', label: 'Discussions' },
-    { value: 'sessions', label: 'Sessions' },
-    { value: 'huddles', label: 'Huddles' },
-    { value: 'mine', label: 'Started by me' },
+const KIND_KEYS: Array<{ value: Kind; labelKey: MessageKey }> = [
+    { value: 'all', labelKey: 'activity.kindAll' },
+    { value: 'named', labelKey: 'activity.kindDiscussions' },
+    { value: 'sessions', labelKey: 'sidebar.sessions' },
+    { value: 'huddles', labelKey: 'activity.kindHuddles' },
+    { value: 'mine', labelKey: 'activity.kindMine' },
 ]
 
 /** A kind is a thread's: a DM's stream and a lone message have none. */
@@ -178,6 +179,7 @@ export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMess
     onOpenMessage: (target: ActivityTarget) => void
 }) {
     const cache = activityFor(org.id)
+    const { t: tr } = useI18n()
     const [tab, setTabState] = useState<Tab>(cache.tab)
     const setTab = (next: Tab) => { cache.tab = next; setTabState(next) }
     // The Threads page's filters, under the keys it kept them in, so what you had chosen there still holds.
@@ -221,7 +223,7 @@ export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMess
             await loadUnread(org.id, org.memberId)
             await Promise.all([current.load(), refreshMyThreads(org.id)])
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not mark everything read')
+            toast.error(err instanceof Error ? err.message : tr('activity.markAllReadFailed'))
         } finally {
             setClearing(false)
         }
@@ -279,11 +281,11 @@ export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMess
         archived: narrowed(lists.archived),
     }
     const tabs = [
-        { value: 'all' as const, label: 'All' },
-        { value: 'unread' as const, label: 'Unread', count: byTab.unread.length },
-        { value: 'needs_you' as const, label: 'Needs you', count: byTab.needs_you.length },
-        { value: 'agents' as const, label: 'Agent updates', count: byTab.agents.length },
-        { value: 'archived' as const, label: 'Archived', count: byTab.archived.length },
+        { value: 'all' as const, label: tr('common.all') },
+        { value: 'unread' as const, label: tr('activity.tabUnread'), count: byTab.unread.length },
+        { value: 'needs_you' as const, label: tr('activity.tabNeedsYou'), count: byTab.needs_you.length },
+        { value: 'agents' as const, label: tr('activity.tabAgents'), count: byTab.agents.length },
+        { value: 'archived' as const, label: tr('activity.tabArchived'), count: byTab.archived.length },
     ]
     const shown = byTab[tab]
     const groups = groupByDay(shown)
@@ -295,7 +297,7 @@ export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMess
     const whereOf = (c: Conversation) => c.spaceKind === 'direct' ? spaceNames.get(c.spaceId) ?? c.spaceName : `#${c.spaceName}`
     const spaceLabel = new Map(offered.map((c) => [c.spaceId, whereOf(c)]))
     const spaceOptions = [...new Set([...spaceLabel.keys(), ...chosenSpaces])].sort((a, b) => (spaceLabel.get(a) ?? '').localeCompare(spaceLabel.get(b) ?? ''))
-    const nameOf = (memberId: string) => names.get(memberId) ?? 'Unknown member'
+    const nameOf = (memberId: string) => names.get(memberId) ?? tr('activity.unknownMember')
     const peopleOptions = [...new Set([...offered.flatMap(conversationPeople), ...people])].filter((id) => id !== org.memberId).sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
     const toggle = (chosen: string[], id: string, save: (raw: string | null) => void) => {
         const next = chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id]
@@ -327,14 +329,14 @@ export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMess
         const t = c.listing
         if (!t) return {}
         const manage = (action: spaces.SpacesManageTopicAction) =>
-            act(c.key, () => invokeSpace('spaces:manageTopic', { orgId: org.id, spaceId: t.spaceId, topicId: t.topic!.id, action }), 'Could not update the discussion')
+            act(c.key, () => invokeSpace('spaces:manageTopic', { orgId: org.id, spaceId: t.spaceId, topicId: t.topic!.id, action }), tr('activity.updateDiscussionFailed'))
         const item: ThreadItem = { spaceId: t.spaceId, rootMessageId: t.root.id, root: t.root, ...(t.topic ? { topic: t.topic } : {}), title, activityAt: t.lastActivityAt, people: [], badge: { unread: 0, forYou: 0 } }
         const rename = async () => {
             const next = renaming?.title.trim()
             if (!next) return
             await (t.topic
                 ? manage({ action: 'retitle', title: next })
-                : act(c.key, () => invokeSpace('spaces:setSession', { orgId: org.id, spaceId: t.spaceId, rootMessageId: t.root.id, session: { title: next } }), 'Could not rename the session'))
+                : act(c.key, () => invokeSpace('spaces:setSession', { orgId: org.id, spaceId: t.spaceId, rootMessageId: t.root.id, session: { title: next } }), tr('activity.renameSessionFailed')))
             setRenaming(null)
         }
         return {
@@ -343,11 +345,11 @@ export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMess
                     onCopyLink: () => void copySpacesLink(messageUrl(org.address, t.spaceId, t.root.id)),
                     onArchive: (_, archive) => t.topic
                         ? void manage({ action: archive ? 'archive' : 'unarchive' })
-                        : void act(c.key, () => invokeSpace('spaces:archiveThread', { orgId: org.id, spaceId: t.spaceId, rootMessageId: t.root.id, archived: archive }), 'Could not archive the thread'),
+                        : void act(c.key, () => invokeSpace('spaces:archiveThread', { orgId: org.id, spaceId: t.spaceId, rootMessageId: t.root.id, archived: archive }), tr('activity.archiveThreadFailed')),
                     onRemoveTopic: () => void manage({ action: 'remove' }),
                 }} />,
             ...(renaming?.key === c.key ? { rename: {
-                title: renaming.title, label: t.topic ? 'Discussion title' : 'Session title', pending: pending === c.key,
+                title: renaming.title, label: t.topic ? tr('activity.discussionTitle') : tr('activity.sessionTitle'), pending: pending === c.key,
                 onChange: (next: string) => setRenaming({ key: c.key, title: next }), onCommit: () => void rename(), onCancel: () => setRenaming(null),
             } } : {}),
         }
@@ -355,36 +357,36 @@ export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMess
 
     return (
         <Page
-            label="Activity"
-            title="Activity"
+            label={tr('tabs.activity')}
+            title={tr('tabs.activity')}
             tabs={sectionTabs}
-            description="Every conversation you’re in, newest first."
+            description={tr('activity.pageDesc')}
             actions={<>
-                <IconButton variant="ghost" size="lg" onClick={() => void Promise.all([current.load(), refreshMyThreads(org.id), loadArchived()])} tooltip="Refresh" label="Refresh">
+                <IconButton variant="ghost" size="lg" onClick={() => void Promise.all([current.load(), refreshMyThreads(org.id), loadArchived()])} tooltip={tr('activity.refresh')} label={tr('activity.refresh')}>
                     <RefreshCw className={cn('size-4', current.loading && 'animate-spin')} />
                 </IconButton>
-                <Button variant="outline" size="sm" onClick={() => void markAllRead()} disabled={clearing} tooltip="Mark everything read — every space, thread and reaction">
-                    <CheckCheck className="size-4" /> Mark all read
+                <Button variant="outline" size="sm" onClick={() => void markAllRead()} disabled={clearing} tooltip={tr('activity.markAllReadTooltip')}>
+                    <CheckCheck className="size-4" /> {tr('activity.markAllRead')}
                 </Button>
             </>}
             toolbar={<>
-                <Segmented label="Show" value={tab} options={tabs} onChange={setTab} />
+                <Segmented label={tr('activity.show')} value={tab} options={tabs} onChange={setTab} />
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button type="button" size="sm" variant="ghost" aria-pressed={filters > 0} aria-label={filters ? `Filter, ${filters} on` : 'Filter'}>
-                            <ListFilter className="size-3.5" />Filter{filters > 0 && <span className="tabular-nums text-muted-foreground">{filters}</span>}
+                        <Button type="button" size="sm" variant="ghost" aria-pressed={filters > 0} aria-label={filters ? tr('activity.filterCountAria', { count: filters }) : tr('activity.filter')}>
+                            <ListFilter className="size-3.5" />{tr('activity.filter')}{filters > 0 && <span className="tabular-nums text-muted-foreground">{filters}</span>}
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="min-w-48">
-                        <DropdownMenuLabel>Kind</DropdownMenuLabel>
+                        <DropdownMenuLabel>{tr('activity.kind')}</DropdownMenuLabel>
                         <DropdownMenuRadioGroup value={kind} onValueChange={(next) => setKind(next as Kind)}>
-                            {KINDS.map((k) => <DropdownMenuRadioItem key={k.value} value={k.value}>{k.label}</DropdownMenuRadioItem>)}
+                            {KIND_KEYS.map((k) => <DropdownMenuRadioItem key={k.value} value={k.value}>{tr(k.labelKey)}</DropdownMenuRadioItem>)}
                         </DropdownMenuRadioGroup>
                         <DropdownMenuSeparator />
                         <DropdownMenuSub>
-                            <DropdownMenuSubTrigger>{chosenSpaces.length ? `Spaces · ${chosenSpaces.length}` : 'Space'}</DropdownMenuSubTrigger>
+                            <DropdownMenuSubTrigger>{chosenSpaces.length ? tr('activity.spacesCount', { count: chosenSpaces.length }) : tr('activity.space')}</DropdownMenuSubTrigger>
                             <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
-                                {spaceOptions.length === 0 && <DropdownMenuItem disabled>No spaces yet</DropdownMenuItem>}
+                                {spaceOptions.length === 0 && <DropdownMenuItem disabled>{tr('activity.noSpacesYet')}</DropdownMenuItem>}
                                 {/* The menu stays open so several can be picked in one go. */}
                                 {spaceOptions.map((id) => <DropdownMenuCheckboxItem key={id} checked={chosenSpaces.includes(id)}
                                     onCheckedChange={() => toggle(chosenSpaces, id, setSavedSpaces)} onSelect={(event) => event.preventDefault()}>
@@ -393,9 +395,9 @@ export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMess
                             </DropdownMenuSubContent>
                         </DropdownMenuSub>
                         <DropdownMenuSub>
-                            <DropdownMenuSubTrigger>{people.length ? `People · ${people.length}` : 'People'}</DropdownMenuSubTrigger>
+                            <DropdownMenuSubTrigger>{people.length ? tr('activity.peopleCount', { count: people.length }) : tr('sidebar.people')}</DropdownMenuSubTrigger>
                             <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
-                                {peopleOptions.length === 0 && <DropdownMenuItem disabled>No one yet</DropdownMenuItem>}
+                                {peopleOptions.length === 0 && <DropdownMenuItem disabled>{tr('activity.noOneYet')}</DropdownMenuItem>}
                                 {peopleOptions.map((id) => <DropdownMenuCheckboxItem key={id} checked={people.includes(id)}
                                     onCheckedChange={() => toggle(people, id, setSavedPeople)} onSelect={(event) => event.preventDefault()}>
                                     {nameOf(id)}
@@ -404,21 +406,21 @@ export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMess
                         </DropdownMenuSub>
                         {filters > 0 && <>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={clearFilters}>Clear filters</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={clearFilters}>{tr('activity.clearFilters')}</DropdownMenuItem>
                         </>}
                     </DropdownMenuContent>
                 </DropdownMenu>
             </>}
         >
             {/* The kit's states (2026-12-10, "pages look the same"): an error says what failed and offers to try again. */}
-            {error && <ErrorState title="Could not load activity" onRetry={() => void current.load()}>{error}</ErrorState>}
+            {error && <ErrorState title={tr('activity.loadFailed')} onRetry={() => void current.load()}>{error}</ErrorState>}
             {!error && loaded && shown.length === 0 && (filters > 0
-                ? <EmptyState icon={<ListFilter />} title="Nothing matches">
-                    Try fewer filters. <TextButton type="button" variant="link" onClick={clearFilters}>Clear filters</TextButton>
+                ? <EmptyState icon={<ListFilter />} title={tr('activity.nothingMatches')}>
+                    {tr('activity.tryFewerFilters')} <TextButton type="button" variant="link" onClick={clearFilters}>{tr('activity.clearFilters')}</TextButton>
                 </EmptyState>
                 : tab === 'all'
-                    ? <EmptyState icon={<Bell />} title="Nothing here yet">Threads you start or follow, mentions, DMs and reactions on your messages land here.</EmptyState>
-                    : <EmptyState icon={tab === 'archived' ? <Archive /> : <Bell />} title={EMPTY_TAB[tab].title}>{EMPTY_TAB[tab].body}</EmptyState>)}
+                    ? <EmptyState icon={<Bell />} title={tr('activity.nothingHereYet')}>{tr('activity.emptyAllBody')}</EmptyState>
+                    : <EmptyState icon={tab === 'archived' ? <Archive /> : <Bell />} title={tr(EMPTY_TAB_KEYS[tab].title)}>{tr(EMPTY_TAB_KEYS[tab].body)}</EmptyState>)}
             {/* A list not loaded yet paints its shape, not a spinner (2026-12-11, "skeleton in activity" in rowboat). */}
             {!error && !loaded && <ActivitySkeleton />}
             {loaded && groups.map((group) => (
@@ -439,7 +441,7 @@ export function ActivityView({ org, active = true, tabs: sectionTabs, onOpenMess
             {tab !== 'archived' && current.page?.nextCursor && (
                 <div className="flex justify-center py-3">
                     <Button variant="outline" size="sm" onClick={() => void current.loadMore()} disabled={current.more}>
-                        {current.more ? 'Loading…' : 'Show older'}
+                        {current.more ? tr('common.loading') : tr('activity.showOlder')}
                     </Button>
                 </div>
             )}

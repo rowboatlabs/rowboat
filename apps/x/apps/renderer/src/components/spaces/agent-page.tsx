@@ -24,6 +24,7 @@ import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { BUILT_IN_CONNECTION, LLM_PROVIDER_INFO, LLM_PROVIDERS_FOR_KIND, LOCAL_CONNECTION, PLATFORMS, setupFor } from '@/lib/agent-kinds'
 import { toast } from '@/components/kit/toast'
 import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
+import { getIntlLocale, t, useI18n } from '@/i18n'
 
 // One agent's page in the Agents dialog (2026-10-01; tabs 2026-10-27): a rail
 // of tabs down the left, one per job. Overview has its keys and the defaults
@@ -56,7 +57,7 @@ import { EmptyState, SectionTitle, Spinner } from '@/components/kit/page'
 export const KEY_PLACEHOLDER = 'YOUR_AGENT_KEY'
 
 function when(iso: string | undefined): string {
-    return iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'never'
+    return iso ? new Date(iso).toLocaleDateString(getIntlLocale(), { month: 'short', day: 'numeric', year: 'numeric' }) : t('agentPage.never')
 }
 
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
@@ -79,6 +80,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
     const setup = setupFor(agent)
     const mine = agent.ownerId === org.memberId
     const canManage = mine || isAdmin
+    useI18n()
     const live = keys.filter((k) => !k.revokedAt)
     const ready = hosting?.status === 'ready'
     const gone = hosting?.status === 'deleting' || hosting?.status === 'deleted'
@@ -91,7 +93,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
     const hostingState = useHostingState(org.id, agent.id, Boolean(hosting) && ready && canManage)
     const isLocal = agent.agentConnection === LOCAL_CONNECTION
     const roster = useOrgRoster(org.id, [])
-    const ownerName = roster.find((m) => m.id === agent.ownerId)?.displayName ?? 'its owner'
+    const ownerName = roster.find((m) => m.id === agent.ownerId)?.displayName ?? t('agentPage.itsOwner')
     // Woken by a webhook its owner adds (Grok Bot, 2026-12-15); its key's last use is the last time it answered.
     const wakes = agent.agentConnection === WEBHOOK_CONNECTION
     const lastUsed = live.map((k) => k.lastUsedAt).filter((t): t is string => Boolean(t)).sort().at(-1)
@@ -107,7 +109,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
             // The key is shown once, in the setup steps.
             if (!hosting) setTab('setup')
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not create a key')
+            toast.error(err instanceof Error ? err.message : t('agentPage.createKeyFailed'))
         } finally {
             setBusy(false)
         }
@@ -118,10 +120,10 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
         setBusy(true)
         try {
             await window.ipc.invoke('spaces:revokeAgentKey', { orgId: org.id, agentId: agent.id, keyId })
-            toast.success('Key revoked')
+            toast.success(t('agentPage.keyRevoked'))
             await onChanged()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not revoke the key')
+            toast.error(err instanceof Error ? err.message : t('agentPage.revokeKeyFailed'))
         } finally {
             setBusy(false)
         }
@@ -135,8 +137,8 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
     if (agent.agentConnection === BUILT_IN_CONNECTION) {
         return (
             <Section
-                title="Built in"
-                note={`${agent.displayName} comes with Rowboat and runs on Rowboat's own key. Add it to a space and it reads every message there, tagging the people and agents a message needs.`}
+                title={t('agents.builtIn')}
+                note={t('agentPage.builtInNote', { name: agent.displayName })}
             >
                 {null}
             </Section>
@@ -147,7 +149,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
     const tabs: AgentTab[] = [
         {
             id: 'overview',
-            label: 'Overview',
+            label: t('agentPage.tabOverview'),
             icon: <LayoutDashboard />,
             // One section style, divided by hairlines (2026-11-13): every heading the same size, every gap the same.
             content: (
@@ -155,8 +157,8 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                     {/* Not ready is said where it can't be missed (2026-12-15, Harshvardhan's review). */}
                     {wakes && !credential && (
                         <Card role="status" tone="warning" size="sm" className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                            <span>Setup isn’t finished. Mentions fail until {mine ? 'you add' : `${ownerName} adds`} the Grok webhook.</span>
-                            {mine && <Button size="sm" variant="outline" onClick={() => document.getElementById(`wake-${agent.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Finish setup</Button>}
+                            <span>{mine ? t('agentPage.setupUnfinishedMine') : t('agentPage.setupUnfinishedOther', { owner: ownerName })}</span>
+                            {mine && <Button size="sm" variant="outline" onClick={() => document.getElementById(`wake-${agent.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{t('agentPage.finishSetup')}</Button>}
                         </Card>
                     )}
                     {hosting && <HostingOverview orgId={org.id} agent={agent} hosting={hosting} canManage={canManage} state={hostingState} onChanged={onChanged} />}
@@ -166,45 +168,45 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                     {agent.ownerId && !isLocal && <AccessSection orgId={org.id} agent={agent} canSwitch={mine || isAdmin} onChanged={onChanged} />}
                     {agent.ownerId && <SuperAgentSection orgId={org.id} agent={agent} isAdmin={isAdmin} ownerName={ownerName} onChanged={onChanged} />}
                     {isLocal && (
-                        <ScreenHeader title="Who can use it" note={`Personal: it runs on ${mine ? 'your' : `${ownerName}’s`} computer, so only ${mine ? 'you' : ownerName} can mention it or DM it. Everyone sees it and its replies.`} />
+                        <ScreenHeader title={t('agentAccess.whoCanUse')} note={mine ? t('agentPage.localPersonalMine') : t('agentPage.localPersonalOther', { owner: ownerName })} />
                     )}
                     {/* A Muse's connection (2026-12-17): can it talk to Rowboat, can Rowboat reach it. */}
                     {agent.agentConnection === WATCH_CONNECTION && <MuseConnection orgId={org.id} agentId={agent.id} lastSignedIn={lastUsed} mine={mine} />}
                     {/* A Grok Bot's webhook (2026-12-15): its own section, the one to finish setup in. */}
                     {wakes && (
                         <div id={`wake-${agent.id}`} className="flex flex-col gap-2">
-                            <ScreenHeader title="Grok webhook" note="Rowboat calls your Grok routine here whenever someone mentions this agent." />
+                            <ScreenHeader title={t('agentPage.grokWebhook')} note={t('agentPage.grokWebhookNote')} />
                             <WakeUrlForm orgId={org.id} agentId={agent.id} credential={credential} canEdit={mine} lastAnswered={lastAnswered} onSaved={onChanged} />
                         </div>
                     )}
                     <div className="flex flex-col gap-2">
                         <ScreenHeader
-                            title="Keys"
+                            title={t('agentPage.keys')}
                             note={
                                 hosting
-                                    ? 'Each key lets whatever runs the agent act as it. Rowboat made the first one when it created the agent; it lives on the VM.'
+                                    ? t('agentPage.keysNoteHosted')
                                     : isLocal
-                                      ? 'The computer that runs it holds its key. Running it on another computer makes a new key there and revokes this one.'
-                                      : 'Each key lets whatever runs the agent act as it. Revoking one cuts that off at once.'
+                                      ? t('agentPage.keysNoteLocal')
+                                      : t('agentPage.keysNoteRemote')
                             }
                             action={
                                 mine && !isLocal && (
                                     <Button size="sm" variant="outline" disabled={busy} onClick={() => void newKey()}>
-                                        {busy ? <Spinner size="sm" /> : <KeyRound className="size-3.5" />} New key
+                                        {busy ? <Spinner size="sm" /> : <KeyRound className="size-3.5" />} {t('agentPage.newKey')}
                                     </Button>
                                 )
                             }
                         />
                         {live.length === 0 ? (
-                            <EmptyState size="sm" title="No active keys" />
+                            <EmptyState size="sm" title={t('agentPage.noActiveKeys')} />
                         ) : (
-                            <Rows label="Keys">
+                            <Rows label={t('agentPage.keys')}>
                                 {live.map((k) => (
                                     <Row key={k.id}>
                                         <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                                            Key made {when(k.createdAt)} · last used {when(k.lastUsedAt)}
+                                            {t('agentPage.keyRowMeta', { created: when(k.createdAt), lastUsed: when(k.lastUsedAt) })}
                                         </span>
-                                        {canManage && <ConfirmButton look="text" label="Revoke" question="Revoke this key?" description="Anything using it stops working at once." busy={busy} onConfirm={() => void revoke(k.id)} />}
+                                        {canManage && <ConfirmButton look="text" label={t('agentPage.revoke')} question={t('agentPage.revokeKeyQuestion')} description={t('agentPage.revokeKeyDesc')} busy={busy} onConfirm={() => void revoke(k.id)} />}
                                     </Row>
                                 ))}
                             </Rows>
@@ -212,7 +214,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                         {credential && !hosting && !wakes && <CredentialRow orgId={org.id} agent={agent} credential={credential} canReplace={mine} onReplaced={onChanged} />}
                         {agent.agentInstance && !hosting && (
                             <p className="text-xs text-muted-foreground">
-                                {PLATFORMS[agent.agentConnection ?? '']?.label ?? 'Platform'} instance {agent.agentInstance}: this agent is that instance, and stays on it.
+                                {t('agentPage.instanceNote', { platform: PLATFORMS[agent.agentConnection ?? '']?.label ?? t('agentPage.platformFallback'), instance: agent.agentInstance ?? '' })}
                             </p>
                         )}
                     </div>
@@ -225,22 +227,24 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
     if (!hosting && !isLocal) {
         tabs.push({
             id: 'setup',
-            label: 'Setup',
+            label: t('agentPage.tabSetup'),
             icon: <ListChecks />,
             content: (
                 <>
                     <ScreenHeader
-                        title="Setup"
+                        title={t('agentPage.tabSetup')}
                         note={
                             secret
-                                ? 'This is the only time this key is shown. The steps below use it.'
-                                : `A key is shown only once, when it is made. Where the steps say ${KEY_PLACEHOLDER}, use that key${mine ? ', or make a new one to fill them in' : ''}.`
+                                ? t('agentPage.setupSecretOnce')
+                                : mine
+                                  ? t('agentPage.setupSecretHintMine', { placeholder: KEY_PLACEHOLDER })
+                                  : t('agentPage.setupSecretHintOther', { placeholder: KEY_PLACEHOLDER })
                         }
                         action={
                             mine &&
                             !secret && (
                                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void newKey()}>
-                                    {busy ? <Spinner size="sm" /> : <KeyRound className="size-3.5" />} New key
+                                    {busy ? <Spinner size="sm" /> : <KeyRound className="size-3.5" />} {t('agentPage.newKey')}
                                 </Button>
                             )
                         }
@@ -259,7 +263,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
                   const found = await window.ipc.invoke('spaces:checkHostingSignIn', { orgId: org.id, agentId: agent.id })
                   if (found.signedIn) {
                       hostingState.setSpend(undefined)
-                      toast.success(onPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`)
+                      toast.success(onPlan ? t('agentPage.chatgptReapplied', { name: agent.displayName }) : t('agentPage.chatgptConnected', { name: agent.displayName }))
                       await onChanged()
                   }
                   return found.signedIn
@@ -270,7 +274,7 @@ export function AgentPage({ org, listing, isAdmin, onChanged }: {
     if (setup.alerts) {
         tabs.push({
             id: 'alerts',
-            label: 'Alerts',
+            label: t('agentPage.tabAlerts'),
             icon: <Bell />,
             content: <AlertsScreen org={org} agent={agent} hook={hook} note={setup.alerts.note} canSet={mine} url={hookUrl} onUrl={setHookUrl} onChanged={onChanged} />,
         })
@@ -291,9 +295,9 @@ function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; 
             // Pickers read the roster: someone else's personal agent leaves them, a channel one comes back.
             refreshOrgRoster(orgId)
             await onChanged()
-            toast.success(next ? `${agent.displayName} is now personal` : `${agent.displayName} is now a channel agent`)
+            toast.success(next ? t('agentPage.nowPersonal', { name: agent.displayName }) : t('agentPage.nowChannel', { name: agent.displayName }))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not change who can use it')
+            toast.error(err instanceof Error ? err.message : t('agentPage.accessChangeFailed'))
         } finally {
             setBusy(false)
         }
@@ -304,15 +308,15 @@ function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; 
                 personal={personal}
                 onChange={(next) => void choose(next)}
                 disabled={busy}
-                note={personal ? 'It stays in its spaces; others see it and its replies but can’t ask it anything.' : 'Anyone who shares a space with it can mention it or DM it.'}
+                note={personal ? t('agentPage.accessPersonalNote') : t('agentAccess.channelExplain')}
             />
         )
     }
     return (
         <div className="flex flex-col gap-0.5">
-            <SectionTitle as="h3" size="sm">Who can use it</SectionTitle>
+            <SectionTitle as="h3" size="sm">{t('agentAccess.whoCanUse')}</SectionTitle>
             <p className="text-sm leading-snug text-muted-foreground">
-                {personal ? 'Personal: only its owner can mention it or DM it. You see it and its replies.' : 'Channel: anyone who shares a space with it can mention it or DM it.'}
+                {personal ? t('agentPage.accessPersonalReadonly') : t('agentPage.accessChannelReadonly')}
             </p>
         </div>
     )
@@ -322,16 +326,16 @@ function AccessSection({ orgId, agent, canSwitch, onChanged }: { orgId: string; 
 function vmTabs({ orgId, agent, hermes, state, signIn }: { orgId: string; agent: spaces.Member; hermes: boolean; state: HostingState; signIn?: () => Promise<boolean> }): AgentTab[] {
     const agentId = agent.id
     const tabs: AgentTab[] = [
-        { id: 'environment', label: 'Environment', icon: <SlidersHorizontal />, count: state.env?.length, content: <EnvScreen orgId={orgId} agentId={agentId} state={state} /> },
-        { id: 'commands', label: 'Commands', icon: <Terminal />, content: <CommandsScreen orgId={orgId} agentId={agentId} /> },
-        { id: 'terminal', label: 'Terminal', icon: <SquareTerminal />, content: <TerminalScreen orgId={orgId} agentId={agentId} agentName={agent.displayName} {...(signIn ? { signIn } : {})} /> },
-        { id: 'logs', label: 'Logs', icon: <ScrollText />, content: <LogsScreen orgId={orgId} agentId={agentId} /> },
-        { id: 'files', label: 'Files', icon: <Folder />, content: <FilesScreen key={state.filesEpoch} orgId={orgId} agentId={agentId} home={HOME[agent.agentKind ?? ''] ?? '/'} /> },
+        { id: 'environment', label: t('agentPage.tabEnvironment'), icon: <SlidersHorizontal />, count: state.env?.length, content: <EnvScreen orgId={orgId} agentId={agentId} state={state} /> },
+        { id: 'commands', label: t('agentPage.tabCommands'), icon: <Terminal />, content: <CommandsScreen orgId={orgId} agentId={agentId} /> },
+        { id: 'terminal', label: t('agentPage.tabTerminal'), icon: <SquareTerminal />, content: <TerminalScreen orgId={orgId} agentId={agentId} agentName={agent.displayName} {...(signIn ? { signIn } : {})} /> },
+        { id: 'logs', label: t('agentPage.tabLogs'), icon: <ScrollText />, content: <LogsScreen orgId={orgId} agentId={agentId} /> },
+        { id: 'files', label: t('spaceHeader.tabFiles'), icon: <Folder />, content: <FilesScreen key={state.filesEpoch} orgId={orgId} agentId={agentId} home={HOME[agent.agentKind ?? ''] ?? '/'} /> },
     ]
     if (hermes) {
         tabs.push(
-            { id: 'skills', label: 'Skills', icon: <Sparkles />, count: state.skills?.length, content: <SkillsScreen orgId={orgId} agentId={agentId} state={state} /> },
-            { id: 'automations', label: 'Automations', icon: <Clock />, count: state.triggers?.length, content: <TriggersScreen orgId={orgId} agentId={agentId} state={state} /> },
+            { id: 'skills', label: t('agentPage.tabSkills'), icon: <Sparkles />, count: state.skills?.length, content: <SkillsScreen orgId={orgId} agentId={agentId} state={state} /> },
+            { id: 'automations', label: t('agentPage.tabAutomations'), icon: <Clock />, count: state.triggers?.length, content: <TriggersScreen orgId={orgId} agentId={agentId} state={state} /> },
         )
     }
     return tabs
@@ -344,19 +348,19 @@ const HOSTING_POLL_MS = 4_000
 function hostingLine(hosting: spaces.AgentHosting): string {
     switch (hosting.status) {
         case 'creating':
-            return 'Being created on Maritime…'
+            return t('agentPage.hostingCreating')
         case 'deploying':
-            return 'Deploying on Maritime… a new agent takes a minute or three.'
+            return t('agentPage.hostingDeploying')
         case 'checking':
-            return 'Deployed. Waiting for it to take its first command…'
+            return t('agentPage.hostingChecking')
         case 'ready':
-            return `Running on Rowboat's Maritime account since ${when(hosting.updatedAt)}. It sleeps between turns and wakes when mentioned.`
+            return t('agentPage.hostingReady', { when: when(hosting.updatedAt) })
         case 'failed':
-            return `Could not be set up: ${hosting.error ?? 'Maritime gave no reason'}. Delete it from its ⋯ menu on the Agents page and create it again.`
+            return t('agentPage.hostingFailed', { reason: hosting.error ?? t('agentPage.hostingNoReason') })
         case 'deleting':
-            return 'Removing from Maritime… its keys are revoked, it has left every space, and its DMs are read-only.'
+            return t('agentPage.hostingDeleting')
         case 'deleted':
-            return `Removed from Maritime on ${when(hosting.updatedAt)}. Its messages and DM history are preserved.`
+            return t('agentPage.hostingDeleted', { when: when(hosting.updatedAt) })
     }
 }
 
@@ -384,7 +388,7 @@ function HostingOverview({ orgId, agent, hosting, canManage, state, onChanged }:
         <>
             {!gone && hosting.externalId && <FundingBlock orgId={orgId} agent={agent} hosting={hosting} state={state} canManage={canManage} onChanged={onChanged} />}
             <div className="flex flex-col gap-2">
-                <ScreenHeader title="Machine" note="Rowboat created this agent on its own Maritime account and runs each turn inside its VM, with the Spaces tools. Nothing to set up." />
+                <ScreenHeader title={t('agentPage.machine')} note={t('agentPage.machineNote')} />
                 {hosting.status === 'ready' && canManage && <MachineBlock orgId={orgId} agentId={agent.id} state={state} />}
                 {hosting.status === 'ready' && canManage && hosting.billed && <SizeBlock orgId={orgId} agentId={agent.id} />}
                 <p role="status" className={`text-xs ${hosting.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
@@ -417,7 +421,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     // A ChatGPT sign-in (2026-10-30; one click on this block since 2026-12-05): Codex, and Hermes since 2026-12-22.
     const signInKind = kind === 'codex' || kind === 'hermes'
     // What else the agent takes: Codex an OpenAI key, Hermes any of its providers' keys.
-    const otherKey = kind === 'codex' ? 'an OpenAI key' : 'your own API key'
+    const otherKey = kind === 'codex' ? t('agentPage.otherKeyOpenAI') : t('agentPage.otherKeyOwn')
     const llm = hosting.llm
     const plan = llm?.provider === 'chatgpt'
     const [editing, setEditing] = useState(false)
@@ -431,8 +435,8 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     const usage = state.usage
     const info = LLM_PROVIDER_INFO[provider]
     // Billed to the owner's Rowboat plan (2026-11-04): the machine at the platform's own cost, read back every hour.
-    const machinePays = hosting.billed ? 'your Rowboat plan pays for the machine at cost' : 'Rowboat pays for the machine'
-    const thisMonth = usage ? ` ${money(usage.machineCents + usage.llmCents)} of machine this month.` : ''
+    const machinePays = hosting.billed ? t('agentPage.machinePaysBilled') : t('agentPage.machinePaysRowboat')
+    const thisMonth = usage ? t('agentPage.thisMonthCost', { amount: money(usage.machineCents + usage.llmCents) }) : ''
 
     const save = async () => {
         if (busy || apiKey.trim().length < 8) return
@@ -442,10 +446,10 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             setApiKey('')
             setEditing(false)
             state.setSpend(undefined)
-            toast.success(`${agent.displayName} now runs on your ${info.label} key`)
+            toast.success(t('agentPage.nowRunsOnKey', { name: agent.displayName, provider: info.label }))
             await onChanged()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not save the key')
+            toast.error(err instanceof Error ? err.message : t('agentPage.saveKeyFailed'))
         } finally {
             setBusy(false)
         }
@@ -461,7 +465,7 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
             onSignedIn={async (wasOnPlan) => {
                 state.setSpend(undefined)
                 // Already on the plan: Harbor set the VM up again all the same, so a newer setup reaches it.
-                toast.success(wasOnPlan ? `${agent.displayName}'s ChatGPT sign-in is confirmed and its setup applied again` : `${agent.displayName} now runs on your ChatGPT plan`)
+                toast.success(wasOnPlan ? t('agentPage.chatgptReapplied', { name: agent.displayName }) : t('agentPage.chatgptConnected', { name: agent.displayName }))
                 await onChanged()
             }}
         />
@@ -469,10 +473,10 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     const keyVariant = signInKind ? 'outline' : 'default'
 
     const form = editing && (
-        <FormCard title={llm && !plan ? 'Replace the key' : 'Your API key'} onSubmit={() => void save()}>
+        <FormCard title={llm && !plan ? t('agentPage.replaceKeyTitle') : t('agentPage.yourApiKey')} onSubmit={() => void save()}>
             <div className="flex flex-wrap items-center gap-1.5">
                 {providers.length > 1 ? (
-                    <NativeSelect aria-label="Provider" value={provider} disabled={busy} onChange={(e) => setProvider(e.target.value as spaces.LlmProvider)} size="md">
+                    <NativeSelect aria-label={t('agentPage.providerAria')} value={provider} disabled={busy} onChange={(e) => setProvider(e.target.value as spaces.LlmProvider)} size="md">
                         {providers.map((p) => (
                             <option key={p} value={p}>{LLM_PROVIDER_INFO[p].label}</option>
                         ))}
@@ -480,49 +484,49 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                 ) : (
                     <span className="text-sm text-foreground">{info.label}</span>
                 )}
-                <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={info.keyPlaceholder} aria-label="API key" size="md" className="min-w-0 flex-1 basis-48 font-mono" autoComplete="off" autoFocus />
-                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={`Model, e.g. ${info.modelPlaceholder}`} aria-label="Model" size="md" className="w-52 font-mono" />
+                <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={info.keyPlaceholder} aria-label={t('agentPage.apiKeyAria')} size="md" className="min-w-0 flex-1 basis-48 font-mono" autoComplete="off" autoFocus />
+                <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={t('agentPage.modelPlaceholder', { example: info.modelPlaceholder })} aria-label={t('agentPage.modelAria')} size="md" className="w-52 font-mono" />
                 <Button type="submit" size="sm" disabled={apiKey.trim().length < 8 || busy}>
                     {busy && <Spinner size="sm" />}
-                    Use this key
+                    {t('agentPage.useThisKey')}
                 </Button>
                 <Button type="button" size="sm" variant="outline" onClick={() => (setEditing(false), setApiKey(''))}>
-                    Cancel
+                    {t('common.cancel')}
                 </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-                The key goes to {agent.displayName}'s environment on Maritime and nowhere else; Rowboat keeps its last characters.{' '}
-                {hosting.funding === 'trial' ? 'The trial ends the moment it is saved.' : hosting.funding === 'credits' ? 'From then on the model is on your provider, not your Rowboat credits.' : plan ? `${agent.displayName} is signed out of ChatGPT first; the key is what it runs on from then on.` : ''}
+                {t('agentPage.keyStorageNote', { name: agent.displayName })}{' '}
+                {hosting.funding === 'trial' ? t('agentPage.trialEndsOnSave') : hosting.funding === 'credits' ? t('agentPage.creditsSwitchNote') : plan ? t('agentPage.chatgptSignOutFirst', { name: agent.displayName }) : ''}
             </p>
         </FormCard>
     )
 
     if (hosting.funding === 'own') {
         return (
-            <div role="group" aria-label="Model access" className="flex flex-col gap-2">
+            <div role="group" aria-label={t('agentPage.modelAccessAria')} className="flex flex-col gap-2">
                 <Card size="sm" tone={llm ? 'none' : 'danger'} className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <div className="min-w-0 flex-1 basis-56">
                         <p className="text-base font-semibold text-foreground">
-                            {plan ? 'Runs on your ChatGPT plan' : llm ? `Runs on your ${LLM_PROVIDER_INFO[llm.provider].label} key${llm.keyHint ? ` ${llm.keyHint}` : ''}` : 'No model access'}
+                            {plan ? t('agentPage.runsOnChatgpt') : llm ? t('agentPage.runsOnProviderKey', { provider: LLM_PROVIDER_INFO[llm.provider].label, hint: llm.keyHint ? ` ${llm.keyHint}` : '' }) : t('agentPage.noModelAccess')}
                         </p>
                         <p className="text-xs text-muted-foreground">
                             {plan
-                                ? `Signed in with ChatGPT. Your plan covers the model; ${machinePays}.${thisMonth}`
+                                ? t('agentPage.chatgptPlanDesc', { machinePays, thisMonth })
                                 : llm
-                                  ? `${llm.model ? `Model ${llm.model}. ` : ''}You pay the provider; ${machinePays}.${thisMonth}`
+                                  ? t('agentPage.providerKeyDesc', { modelPrefix: llm.model ? t('agentPage.modelPrefix', { model: llm.model }) : '', machinePays, thisMonth })
                                   : signInKind
-                                    ? `${agent.displayName} answers nothing until you sign in with ChatGPT or add ${otherKey}.`
-                                    : `${agent.displayName} answers nothing until you add your own API key.`}
+                                    ? t('agentPage.needsChatgptOrKey', { name: agent.displayName, otherKey })
+                                    : t('agentPage.needsOwnKey', { name: agent.displayName })}
                         </p>
                     </div>
                     {signInButton}
                     {canManage && !editing && (
                         <Button size="sm" variant={llm ? 'outline' : keyVariant} disabled={!ready} onClick={() => setEditing(true)}>
-                            {plan ? 'Use a key instead' : llm ? 'Replace key' : signInKind ? 'Use an API key' : 'Add your API key'}
+                            {plan ? t('agentPage.useKeyInstead') : llm ? t('agentPage.replaceKeyBtn') : signInKind ? t('agentPage.useApiKey') : t('agentPage.addYourApiKey')}
                         </Button>
                     )}
                     {canManage && !editing && plan && ready && <SignOutButton orgId={orgId} agent={agent} toCredits={kind === 'hermes' && !!hosting.billed} onChanged={onChanged} />}
-                    {!canManage && !llm && <Tag tone="warn">owner needed</Tag>}
+                    {!canManage && !llm && <Tag tone="warn">{t('agentPage.ownerNeeded')}</Tag>}
                 </Card>
                 {form}
             </div>
@@ -531,18 +535,18 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
 
     if (hosting.funding === 'credits') {
         return (
-            <div role="group" aria-label="Model access" className="flex flex-col gap-2">
+            <div role="group" aria-label={t('agentPage.modelAccessAria')} className="flex flex-col gap-2">
                 <Card size="sm" className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <div className="min-w-0 flex-1 basis-56">
-                        <p className="text-base font-semibold text-foreground">Runs on your Rowboat credits</p>
+                        <p className="text-base font-semibold text-foreground">{t('agentPage.runsOnCredits')}</p>
                         <p className="text-xs text-muted-foreground">
-                            Model calls and the machine draw from your Rowboat plan, the same credits as the desktop app.{thisMonth} {signInKind ? 'Sign in with ChatGPT or add your own key and the model is on your plan or provider instead.' : 'Add your own key and the model is on your provider instead.'}
+                            {signInKind ? t('agentPage.creditsDescSignIn', { thisMonth }) : t('agentPage.creditsDescKeyOnly', { thisMonth })}
                         </p>
                     </div>
                     {signInButton}
                     {canManage && !editing && (
                         <Button size="sm" variant="outline" disabled={!ready} onClick={() => setEditing(true)}>
-                            <KeyRound className="size-3.5" /> Use your own key
+                            <KeyRound className="size-3.5" /> {t('agentPage.useYourOwnKey')}
                         </Button>
                     )}
                 </Card>
@@ -554,17 +558,21 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
     const limit = spend?.limitCents
     const pct = spend && limit ? Math.min(100, Math.round((spend.spentCents / limit) * 100)) : undefined
     return (
-        <div role="group" aria-label="Model access" className="flex flex-col gap-2">
+        <div role="group" aria-label={t('agentPage.modelAccessAria')} className="flex flex-col gap-2">
             <Card size="sm" tone={closed ? 'danger' : 'none'} className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <div className="min-w-0 flex-1 basis-56">
-                    <p className="text-base font-semibold text-foreground">{closed === 'exhausted' ? 'Trial credit used up' : closed === 'expired' ? 'Trial ended' : "On Rowboat's trial credit"}</p>
+                    <p className="text-base font-semibold text-foreground">{closed === 'exhausted' ? t('agentPage.trialUsedUp') : closed === 'expired' ? t('agentPage.trialEnded') : t('agentPage.onTrialCredit')}</p>
                     <p className="text-xs text-muted-foreground">
                         {closed
-                            ? `${agent.displayName} answers nothing until you ${signInKind ? `sign in with ChatGPT or add ${otherKey}` : 'add your own API key'}.`
-                            : `${spend ? `${money(spend.spentCents)}${limit ? ` of ${money(limit)}` : ''} used this month. ` : ''}Ends ${when(hosting.trial?.endsAt)}, or the moment you ${signInKind ? 'sign in with ChatGPT or add your own key' : 'add your own key'}. There to try ${agent.displayName}; it runs on your ${signInKind ? 'key or plan' : 'key'} from then on.`}
+                            ? signInKind
+                              ? t('agentPage.needsChatgptOrKey', { name: agent.displayName, otherKey })
+                              : t('agentPage.needsOwnKey', { name: agent.displayName })
+                            : signInKind
+                              ? t('agentPage.trialActiveSignIn', { spendPrefix: spend ? t('agentPage.trialSpendUsed', { spent: money(spend.spentCents), ofLimit: limit ? t('agentPage.trialOfLimit', { limit: money(limit) }) : '' }) : '', ends: when(hosting.trial?.endsAt), name: agent.displayName })
+                              : t('agentPage.trialActiveKeyOnly', { spendPrefix: spend ? t('agentPage.trialSpendUsed', { spent: money(spend.spentCents), ofLimit: limit ? t('agentPage.trialOfLimit', { limit: money(limit) }) : '' }) : '', ends: when(hosting.trial?.endsAt), name: agent.displayName })}
                     </p>
                     {pct !== undefined && !closed && (
-                        <div role="progressbar" aria-label="Trial credit used" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1.5 w-full max-w-64 overflow-hidden rounded-xs bg-muted">
+                        <div role="progressbar" aria-label={t('agentPage.trialCreditUsedAria')} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1.5 w-full max-w-64 overflow-hidden rounded-xs bg-muted">
                             <div className="h-full rounded-xs bg-foreground" style={{ width: `${pct}%` }} />
                         </div>
                     )}
@@ -572,10 +580,10 @@ function FundingBlock({ orgId, agent, hosting, state, canManage, onChanged }: {
                 {signInButton}
                 {canManage && !editing && (
                     <Button size="sm" variant={keyVariant} disabled={!ready} onClick={() => setEditing(true)}>
-                        <KeyRound className="size-3.5" /> {signInKind ? 'Use an API key' : 'Add your API key'}
+                        <KeyRound className="size-3.5" /> {signInKind ? t('agentPage.useApiKey') : t('agentPage.addYourApiKey')}
                     </Button>
                 )}
-                {!canManage && closed && <Tag tone="warn">owner needed</Tag>}
+                {!canManage && closed && <Tag tone="warn">{t('agentPage.ownerNeeded')}</Tag>}
             </Card>
             {form}
         </div>
@@ -590,15 +598,15 @@ function SignOutButton({ orgId, agent, toCredits = false, onChanged }: { orgId: 
         setBusy(true)
         try {
             await window.ipc.invoke('spaces:revokeHostingSignIn', { orgId, agentId: agent.id })
-            toast.success(toCredits ? `${agent.displayName} is signed out of ChatGPT and back on your Rowboat credits` : `${agent.displayName} is signed out of ChatGPT`)
+            toast.success(toCredits ? t('agentPage.signedOutBackToCredits', { name: agent.displayName }) : t('agentPage.signedOutChatgpt', { name: agent.displayName }))
             await onChanged()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not sign out')
+            toast.error(err instanceof Error ? err.message : t('agentPage.signOutFailed'))
         } finally {
             setBusy(false)
         }
     }
-    return <ConfirmButton label="Sign out" question={`Sign ${agent.displayName} out of ChatGPT?`} description={toCredits ? 'It goes back to your Rowboat credits.' : 'It answers nothing until it has an API key or is signed in again.'} busy={busy} onConfirm={() => void signOut()} />
+    return <ConfirmButton label={t('account.signOut')} question={t('agentPage.signOutChatgptQ', { name: agent.displayName })} description={toCredits ? t('agentPage.signOutBackToCreditsDesc') : t('agentPage.signOutNoAnswerDesc')} busy={busy} onConfirm={() => void signOut()} />
 }
 
 /**
@@ -632,9 +640,9 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
             const { defaults } = await window.ipc.invoke('spaces:setAgentOptionDefaults', { orgId, agentId: agent.id, defaults: next })
             setState({ ...state, defaults })
             void refreshAgentCapabilities(orgId, agent.id)
-            toast.success('Default saved')
+            toast.success(t('agentPage.defaultSaved'))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not save the default')
+            toast.error(err instanceof Error ? err.message : t('agentPage.defaultSaveFailed'))
         } finally {
             setSaving(false)
         }
@@ -643,8 +651,8 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
     return (
         <div className="flex flex-col gap-2">
             <ScreenHeader
-                title="Defaults"
-                note={`Used whenever whoever mentions ${agent.displayName} doesn't pick: a mention, a DM, or another agent handing work to it.${canEdit ? '' : ' Only its owner can change these.'}`}
+                title={t('agentPage.defaults')}
+                note={`${t('agentPage.defaultsNote', { name: agent.displayName })}${canEdit ? '' : t('agentPage.defaultsOnlyOwner')}`}
             />
             <div className="flex flex-col gap-2">
                 {state.options.map((option) =>
@@ -652,14 +660,14 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
                         <label key={option.key} className="flex items-center justify-between gap-3 text-sm">
                             <span className="text-foreground">{option.label}</span>
                             <NativeSelect
-                                aria-label={`Default ${option.label}`}
+                                aria-label={t('agentPage.defaultOptionAria', { label: option.label })}
                                 value={String(state.defaults[option.key] ?? '')}
                                 disabled={!canEdit || saving}
                                 onChange={(e) => void save(option.key, e.target.value)}
                                 size="md"
                                 className="max-w-[16rem]"
                             >
-                                <option value="">No default (ask)</option>
+                                <option value="">{t('agentPage.noDefaultAsk')}</option>
                                 {option.choices.map((choice) => (
                                     <option key={choice.id} value={choice.id}>{choice.label}</option>
                                 ))}
@@ -669,7 +677,7 @@ function DefaultsSection({ orgId, agent, canEdit }: { orgId: string; agent: spac
                         <label key={option.key} className="flex items-center justify-between gap-3 text-sm">
                             <span className="text-foreground">{option.label}</span>
                             <Checkbox
-                                aria-label={`${option.label} by default`}
+                                aria-label={t('agentPage.optionByDefaultAria', { label: option.label })}
                                 checked={state.defaults[option.key] === true}
                                 disabled={!canEdit || saving}
                                 onChange={(e) => void save(option.key, e.target.checked ? true : undefined)}
@@ -706,16 +714,16 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
         try {
             await window.ipc.invoke('spaces:clearAgentHook', { orgId: org.id, agentId: agent.id })
             onUrl(null)
-            toast.success('Alerts turned off')
+            toast.success(t('agentPage.alertsOff'))
             await onChanged()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not turn alerts off')
+            toast.error(err instanceof Error ? err.message : t('agentPage.alertsOffFailed'))
         } finally {
             setClearing(false)
         }
     }
     const [busy, setBusy] = useState(false)
-    const spaceName = (id: string) => org.spaces.find((s) => s.id === id)?.name ?? 'a space'
+    const spaceName = (id: string) => org.spaces.find((s) => s.id === id)?.name ?? t('agentPage.aSpace')
 
     const set = async () => {
         if (!spaceId || busy) return
@@ -725,7 +733,7 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
             onUrl(result.url)
             await onChanged()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not set up alerts')
+            toast.error(err instanceof Error ? err.message : t('agentPage.alertsSetFailed'))
         } finally {
             setBusy(false)
         }
@@ -733,33 +741,33 @@ function AlertsScreen({ org, agent, hook, note, canSet, url, onUrl, onChanged }:
 
     return (
         <>
-            <ScreenHeader title="Alerts" note={url ? `This is the only time this address is shown. ${note}` : note} />
+            <ScreenHeader title={t('agentPage.tabAlerts')} note={url ? t('agentPage.urlShownOnce', { note }) : note} />
             {hook && !url && (
                 <p className="text-sm text-muted-foreground">
-                    Posting to #{spaceName(hook.spaceId)} since {when(hook.setAt)}. A new address stops the old one.
+                    {t('agentPage.alertsPostingSince', { space: spaceName(hook.spaceId), when: when(hook.setAt) })}
                 </p>
             )}
             {url && <CopyField value={{ label: 'URL', text: url, secret: true }} />}
             {canSet && (
                 <div className="flex flex-wrap items-center gap-1.5">
                     <NativeSelect
-                        aria-label="Space for alerts"
+                        aria-label={t('agentPage.spaceForAlertsAria')}
                         value={spaceId}
                         disabled={busy}
                         onChange={(e) => setSpaceId(e.target.value)}
                         size="md"
                         className="max-w-[16rem]"
                     >
-                        <option value="">Pick a space {agent.displayName} is in</option>
+                        <option value="">{t('agentPage.pickSpaceAgentIn', { name: agent.displayName })}</option>
                         {org.spaces.map((s) => (
                             <option key={s.id} value={s.id}>#{s.name}</option>
                         ))}
                     </NativeSelect>
                     <Button size="sm" disabled={!spaceId || busy} onClick={() => void set()}>
                         {busy && <Spinner size="xs" />}
-                        {hook ? 'New address' : 'Get address'}
+                        {hook ? t('agentPage.newAddress') : t('agentPage.getAddress')}
                     </Button>
-                    {hook && <ConfirmButton label="Turn alerts off" question="Turn alerts off?" description="The address stops working. A new one can be made later." busy={clearing} onConfirm={() => void clear()} />}
+                    {hook && <ConfirmButton label={t('agentPage.turnAlertsOff')} question={t('agentPage.turnAlertsOffQ')} description={t('agentPage.turnAlertsOffDesc')} busy={clearing} onConfirm={() => void clear()} />}
                 </div>
             )}
         </>
@@ -778,7 +786,7 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
     const [secret, setSecret] = useState('')
     const [error, setError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
-    const platform = PLATFORMS[agent.agentConnection ?? '']?.label ?? 'Platform'
+    const platform = PLATFORMS[agent.agentConnection ?? '']?.label ?? t('agentPage.platformFallback')
     const save = async () => {
         setSaving(true)
         setError(null)
@@ -786,10 +794,10 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
             await window.ipc.invoke('spaces:setAgentCredential', { orgId, agentId: agent.id, secret: secret.trim() })
             setEditing(false)
             setSecret('')
-            toast.success(`${platform} key replaced`)
+            toast.success(t('agentPage.platformKeyReplaced', { platform }))
             await onReplaced()
         } catch (err) {
-            setError(err instanceof Error ? err.message : `Could not replace the ${platform} key`)
+            setError(err instanceof Error ? err.message : t('agentPage.platformKeyReplaceFailed', { platform }))
         } finally {
             setSaving(false)
         }
@@ -798,12 +806,12 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
         <div className="mt-1 flex flex-col gap-1 text-xs">
             <div className="flex items-center justify-between gap-2 text-muted-foreground">
                 <span className="min-w-0 truncate">
-                    {platform} key {credential.hint}
-                    {credential.rejectedAt && <span className="text-destructive"> · Key rejected: replace it to bring the agent back</span>}
+                    {t('agentPage.platformKeyLabel', { platform, hint: credential.hint })}
+                    {credential.rejectedAt && <span className="text-destructive">{t('agentPage.keyRejected')}</span>}
                 </span>
                 {canReplace && !editing && (
                     <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
-                        Replace
+                        {t('filesTab.replace')}
                     </Button>
                 )}
             </div>
@@ -819,17 +827,17 @@ export function CredentialRow({ orgId, agent, credential, canReplace, onReplaced
                         type="password"
                         value={secret}
                         onChange={(e) => setSecret(e.target.value)}
-                        placeholder={`New ${platform} key`}
-                        aria-label={`New ${platform} key`}
+                        placeholder={t('agentPage.newPlatformKey', { platform })}
+                        aria-label={t('agentPage.newPlatformKey', { platform })}
                         size="sm"
                         autoFocus
                     />
                     <Button type="submit" size="sm" disabled={!secret.trim() || saving}>
                         {saving && <Spinner size="xs" />}
-                        Save
+                        {t('common.save')}
                     </Button>
                     <Button type="button" size="sm" variant="outline" onClick={() => (setEditing(false), setSecret(''), setError(null))}>
-                        Cancel
+                        {t('common.cancel')}
                     </Button>
                 </form>
             )}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import FullCalendar from '@fullcalendar/react'
 import type { CalendarRef, DateClickInfo, DayCellInfo, DateSelectInfo, DatesSetInfo, EventApi, EventClickInfo, EventDisplayInfo, EventDropInfo, EventResizeDoneInfo } from '@fullcalendar/react'
 import './space-calendar-view.css'
-import { NO_END_MINUTES, PLUGINS, SIDE_BY_SIDE_MAX, VIEWS, VIEW_KEY, beside, storedView, type GridView } from '@/components/spaces/calendar-grid'
+import { NO_END_MINUTES, PLUGINS, SIDE_BY_SIDE_MAX, getCalendarViews, VIEW_KEY, beside, storedView, type GridView } from '@/components/spaces/calendar-grid'
 import { ChevronLeft, ChevronRight, MessageSquare, Pencil, Plus, Send } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { Button, IconButton } from '@/components/kit/button'
@@ -22,6 +22,7 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { Page, SectionTitle, Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // The Calendar tab (2026-11-28, harbor spec §7 The space calendar): what is
 // planned in a space, on a month, week or day grid, the way a shared Google
@@ -100,6 +101,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
     /** The event asked for was shown: the selection drops it, so going back to the tab is the plain calendar. */
     onShown?: () => void
 }) {
+    const { t, intlLocale } = useI18n()
     const calendar = useRef<CalendarRef>(null)
     const entries = useCalendarEntries(orgId, space.id)
     const names = useMemberNames()
@@ -117,7 +119,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
         const askedAt = new Date().toISOString()
         invokeSpace('spaces:listCalendar', { orgId, spaceId: space.id, from: from.toISOString(), to: to.toISOString() }).then(
             (read) => { reconcileCalendarRange(orgId, space.id, from, to, askedAt, read.entries); setLoaded(true) },
-            (err: unknown) => { setLoaded(true); toast.error(err instanceof Error ? err.message : 'Could not load the calendar') },
+            (err: unknown) => { setLoaded(true); toast.error(err instanceof Error ? err.message : t('calendar.loadFailed')) },
         )
     }, [orgId, space.id])
     useEffect(() => {
@@ -135,7 +137,13 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
     const hasEvents = useMemo(() => entries.some((e) => !e.deletedAt), [entries])
 
     const onDatesSet = (info: DatesSetInfo) => {
-        setTitle(info.view.title)
+        const mid = new Date((info.start.getTime() + info.end.getTime()) / 2)
+        const localizedTitle = info.view.type === 'dayGridMonth'
+            ? new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'long' }).format(mid)
+            : info.view.type === 'timeGridDay'
+                ? new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' }).format(info.start)
+                : `${new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' }).format(info.start)} – ${new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(info.end.getTime() - 1))}`
+        setTitle(localizedTitle)
         setRange((current) => (current && current.start.getTime() === info.start.getTime() && current.end.getTime() === info.end.getTime() ? current : { start: info.start, end: info.end }))
     }
     const chooseView = (next: GridView) => {
@@ -167,7 +175,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
     const told = (written: spaces.SpacesCalendarWrite, done: string) => {
         noteCalendarEntries(orgId, space.id, [written.entry])
         // Harbor posted for the people the event tags: say so, or the message appears in the stream unexplained.
-        toast.success(written.message ? `${done} · posted in ${spaceLabel}` : done)
+        toast.success(written.message ? t('calendar.donePostedIn', { done, place: spaceLabel }) : done)
     }
 
     const save = async (draft: EventDraft, editing?: Entry) => {
@@ -180,7 +188,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                 title: draft.title.trim(), description: description || null,
                 allDay: times.allDay, start: times.start, end: times.end, recurrence: times.recurrence,
                 attendees: draft.attendees,
-            }), 'Event saved')
+            }), t('calendar.eventSaved'))
         } else {
             told(await invokeSpace('spaces:createCalendarEntry', {
                 orgId, spaceId: space.id,
@@ -188,12 +196,12 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                 allDay: times.allDay, start: times.start, ...(times.end ? { end: times.end } : {}), timeZone: viewerTimeZone(),
                 ...(times.recurrence ? { recurrence: times.recurrence } : {}),
                 attendees: draft.attendees,
-            }), 'Event created')
+            }), t('calendar.eventCreated'))
         }
     }
 
     const remove = async (entry: Entry) => {
-        told(await invokeSpace('spaces:deleteCalendarEntry', { orgId, spaceId: space.id, entryId: entry.id }), 'Event deleted')
+        told(await invokeSpace('spaces:deleteCalendarEntry', { orgId, spaceId: space.id, entryId: entry.id }), t('calendar.eventDeleted'))
         setDetails(null)
     }
 
@@ -208,8 +216,8 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
         // On an hour it starts then, with no end: the drop named a time, not a length.
         else patch = { allDay: false, start: now.start.toISOString(), end: null }
         invokeSpace('spaces:updateCalendarEntry', { orgId, spaceId: space.id, entryId: entry.id, ...patch }).then(
-            (written) => told(written, 'Event moved'),
-            (err: unknown) => { info.revert(); toast.error(err instanceof Error ? err.message : 'Could not move the event') },
+            (written) => told(written, t('calendar.eventMoved')),
+            (err: unknown) => { info.revert(); toast.error(err instanceof Error ? err.message : t('calendar.moveFailed')) },
         )
     }
 
@@ -262,7 +270,7 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
             setUpdate('')
             if (message.threadRoot) onOpenThread(message.threadRoot)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not post the update')
+            toast.error(err instanceof Error ? err.message : t('calendar.postUpdateFailed'))
         } finally {
             setPosting(false)
         }
@@ -271,20 +279,20 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
     // The page every tab is (2026-12-10, "pages look the same"): the month and its
     // arrows are the filter row; the calendar fills the column.
     return (
-        <Page title="Calendar" className="space-calendar" body="fill"
-            description="Events everyone in this space can see."
-            actions={writable && <Button size="sm" onClick={newEvent}><Plus className="size-3.5" />New event</Button>}
+        <Page title={t('tabs.calendar')} className="space-calendar" body="fill"
+            description={t('calendar.pageDesc')}
+            actions={writable && <Button size="sm" onClick={newEvent}><Plus className="size-3.5" />{t('calendar.newEvent')}</Button>}
             toolbar={<>
-                <Button variant="outline" size="sm" onClick={() => calendar.current?.getApi().today()}>Today</Button>
+                <Button variant="outline" size="sm" onClick={() => calendar.current?.getApi().today()}>{t('time.today')}</Button>
                 <div className="flex items-center">
-                    <IconButton variant="ghost" size="lg" label="Previous" onClick={() => calendar.current?.getApi().prev()}><ChevronLeft className="size-[18px]" /></IconButton>
-                    <IconButton variant="ghost" size="lg" label="Next" onClick={() => calendar.current?.getApi().next()}><ChevronRight className="size-[18px]" /></IconButton>
+                    <IconButton variant="ghost" size="lg" label={t('common.previous')} onClick={() => calendar.current?.getApi().prev()}><ChevronLeft className="size-[18px]" /></IconButton>
+                    <IconButton variant="ghost" size="lg" label={t('common.next')} onClick={() => calendar.current?.getApi().next()}><ChevronRight className="size-[18px]" /></IconButton>
                 </div>
                 <SectionTitle aria-live="polite" className="truncate">{title}</SectionTitle>
-                {!loaded && <Spinner size="sm" label="Loading" className="text-muted-foreground" />}
-                {loaded && !hasEvents && writable && <span className="hidden text-sm text-muted-foreground md:inline">Click or drag on the calendar to add an event.</span>}
+                {!loaded && <Spinner size="sm" label={t('common.loading')} className="text-muted-foreground" />}
+                {loaded && !hasEvents && writable && <span className="hidden text-sm text-muted-foreground md:inline">{t('calendar.emptyHint')}</span>}
                 <div className="min-w-0 flex-1" />
-                <Segmented label="View" value={view} options={VIEWS} onChange={chooseView} />
+                <Segmented label={t('calendar.view')} value={view} options={getCalendarViews()} onChange={chooseView} />
             </>}>
             <div className="min-h-0 flex-1">
                 <FullCalendar
@@ -302,6 +310,12 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                     // Today is its date in a filled circle, not a tinted cell (2026-12-10); the day names are quiet labels.
                     dayCellTopContent={(info: DayCellInfo) => <span className={cn('space-calendar-day-number', info.isToday && 'is-today', info.isOther && 'is-other')}>{info.dayNumberText}</span>}
                     dayHeaderInnerClass="space-calendar-day-name"
+                    dayHeaderContent={(info) => {
+                        const weekday = new Intl.DateTimeFormat(intlLocale, { weekday: 'short' }).format(info.date)
+                        if (info.view.type === 'dayGridMonth') return weekday
+                        const day = new Intl.DateTimeFormat(intlLocale, { month: 'numeric', day: 'numeric' }).format(info.date)
+                        return `${weekday} ${day}`
+                    }}
                     moreLinkClass="space-calendar-more"
                     defaultTimedEventDuration={{ minutes: NO_END_MINUTES }}
                     eventMaxStack={SIDE_BY_SIDE_MAX}
@@ -327,25 +341,25 @@ export function SpaceCalendarView({ orgId, space, spaceLabel, members, selfMembe
                 {shown && (
                     <PopoverContent side="right" align="start" collisionPadding={12} className="w-[340px] rounded-xl p-4" aria-label={shown.title}>
                         <EventSummary entry={shown} {...(details?.occurrence && shown.recurrence ? { occurrence: details.occurrence } : {})} />
-                        <p className="mt-3 text-sm text-muted-foreground">Added by {names.get(shown.createdBy.memberId) ?? shown.createdBy.memberId}</p>
+                        <p className="mt-3 text-sm text-muted-foreground">{t('calendar.addedBy', { name: names.get(shown.createdBy.memberId) ?? shown.createdBy.memberId })}</p>
                         {shown.threadRoot ? (
                             <Button variant="outline" size="sm" className="mt-3 w-full justify-center" onClick={() => { const root = shown.threadRoot!; setDetails(null); onOpenThread(root) }}>
-                                <MessageSquare className="size-3.5" />Open thread
+                                <MessageSquare className="size-3.5" />{t('calendar.openThread')}
                             </Button>
                         ) : writable && !shown.deletedAt ? (
                             // No thread yet: the first update starts it, with the event's card as its first message.
                             <form className="mt-3 flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void postUpdate(shown) }}>
-                                <Input value={update} aria-label="Post an update" placeholder="Post an update…" size="md" onChange={(e) => setUpdate(e.target.value)} />
-                                <IconButton type="submit" variant="default" size="lg" className="shrink-0" label="Post" disabled={!update.trim() || posting}>
+                                <Input value={update} aria-label={t('calendar.postUpdateAria')} placeholder={t('calendar.postUpdatePlaceholder')} size="md" onChange={(e) => setUpdate(e.target.value)} />
+                                <IconButton type="submit" variant="default" size="lg" className="shrink-0" label={t('calendar.post')} disabled={!update.trim() || posting}>
                                     {posting ? <Spinner size="sm" /> : <Send className="size-3.5" />}
                                 </IconButton>
                             </form>
                         ) : null}
                         {writable && !shown.deletedAt && (
                             <div className="mt-2 flex items-center gap-1.5 border-t border-border pt-2">
-                                <Button variant="ghost" size="sm" onClick={() => { setDetails(null); setDialog({ draft: draftFromEntry(shown), editing: shown }) }}><Pencil className="size-3.5" />Edit</Button>
+                                <Button variant="ghost" size="sm" onClick={() => { setDetails(null); setDialog({ draft: draftFromEntry(shown), editing: shown }) }}><Pencil className="size-3.5" />{t('common.edit')}</Button>
                                 <DeleteEventButton repeats={shown.recurrence !== undefined}
-                                    onDelete={() => remove(shown).catch((err: unknown) => { toast.error(err instanceof Error ? err.message : 'Could not delete the event') })} />
+                                    onDelete={() => remove(shown).catch((err: unknown) => { toast.error(err instanceof Error ? err.message : t('calendar.deleteFailed')) })} />
                             </div>
                         )}
                     </PopoverContent>

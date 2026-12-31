@@ -5,6 +5,7 @@ import { composerExtensions, composerMarkdown } from '@/components/spaces/compos
 import { RichFormattingToolbar } from '@/components/spaces/composer-toolbar'
 import { MentionMenu, useMentionAutocomplete } from '@/components/spaces/mention-autocomplete'
 import '@/styles/space-composer.css'
+import { t } from '@/i18n'
 
 /**
  * The inline message editor — the composer's surface (same TipTap nodes,
@@ -39,7 +40,7 @@ export function MessageEditBox({ initial, onChange, onSave, onCancel, children }
     const editor = useEditor({
         // Enter's save reads the ref on the key press, never during render.
         // eslint-disable-next-line react-hooks/refs
-        extensions: composerExtensions(() => 'Add a message', () => onSaveRef.current()),
+        extensions: composerExtensions(() => t('editBox.placeholder'), () => onSaveRef.current()),
         content: initial,
         autofocus: 'end',
         editorProps: {

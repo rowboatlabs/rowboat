@@ -10,6 +10,7 @@ import { Card } from '@/components/kit/card'
 import { Reveal } from '@/components/kit/reveal'
 import { cn } from '@/lib/utils'
 import { cleanTitle } from '@/lib/spaces-unfurl'
+import { t } from '@/i18n'
 
 // Conversation unfurls under a message, laid out as Slack lays them out
 // (2026-12-12, "make the previews look better" in rowboat: parity with Slack):
@@ -150,8 +151,8 @@ function LinkPreviewCard({ url, given, onHide }: { url: string; given?: LinkPrev
                         size="2xs"
                         round
                         onClick={onHide}
-                        label="Remove preview"
-                        tooltip="Remove preview"
+                        label={t('linkPreview.remove')}
+                        tooltip={t('linkPreview.remove')}
                         className="absolute right-0 top-0"
                     >
                         <X />
@@ -183,7 +184,7 @@ function ComposerLinkPreview({ url, onRemove }: { url: string; onRemove: () => v
     // The card's shape shows at once while the page is fetched (2026-12-14:
     // a slow site left the box empty for seconds after a paste).
     if (preview === undefined) return (
-        <Card aria-busy="true" aria-label="Loading preview" variant="soft" size="none" className="w-[300px] max-w-full px-3 py-2">
+        <Card aria-busy="true" aria-label={t('linkPreview.loading')} variant="soft" size="none" className="w-[300px] max-w-full px-3 py-2">
             <div className="flex items-center gap-1.5 py-0.5"><Skeleton className="size-4 rounded-xs" /><Skeleton className="h-3.5 w-24" /></div>
             <Skeleton className="mt-1.5 h-3.5 w-48" />
         </Card>
@@ -201,7 +202,7 @@ function ComposerLinkPreview({ url, onRemove }: { url: string; onRemove: () => v
                 {preview.description && <span className="min-w-0 truncate border-l border-border pl-1.5 text-muted-foreground">{preview.description}</span>}
             </div>
             <IconButton type="button" variant="overlay" size="2xs" round onClick={onRemove}
-                label="Remove preview" tooltip="Remove preview" className="absolute right-1 top-1">
+                label={t('linkPreview.remove')} tooltip={t('linkPreview.remove')} className="absolute right-1 top-1">
                 <X />
             </IconButton>
         </Card>

@@ -17,6 +17,7 @@ import {
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
+import { t } from '@/i18n'
 
 // The chart, edited in place (2026-12-02, Arjun: make the org chart editable
 // in place; a tree of positions with named teams the same day). The draft's
@@ -104,10 +105,10 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
         if (ops.length === 0) return
         try {
             await applyChart(org.id, ops)
-            toast.success('Undone')
+            toast.success(t('chart.undone'))
             void refreshSpacesOrgs()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not undo that')
+            toast.error(err instanceof Error ? err.message : t('chart.undoFailed'))
             void refreshChart(org.id)
         }
     }, [org.id])
@@ -117,13 +118,13 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
         try {
             const applied = await applyChart(org.id, ops)
             const said = spaces.describeChartOps(ops)
-            toast.success(`${said[0]!.toUpperCase()}${said.slice(1)} applied`, { duration: UNDO_MS, action: { label: 'Undo', onClick: () => void undo(before, next, applied) } })
+            toast.success(t('chart.appliedSaid', { said: `${said[0]!.toUpperCase()}${said.slice(1)}` }), { duration: UNDO_MS, action: { label: t('chart.undo'), onClick: () => void undo(before, next, applied) } })
             // A new team is a new space, and holders join channels: the listing learns them.
             void refreshSpacesOrgs()
             return true
         } catch (err) {
             // Harbor's own words, and the chart as Harbor has it.
-            toast.error(err instanceof Error ? err.message : 'Could not change the org chart')
+            toast.error(err instanceof Error ? err.message : t('chart.changeFailed'))
             void refreshChart(org.id)
             return false
         }
@@ -204,7 +205,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
                         </DialogHeader>
                         <ul className="flex flex-col gap-1 text-sm leading-snug">{sentences.map((line, at) => <li key={at} className="[overflow-wrap:anywhere]">{line}</li>)}</ul>
                         <DialogFooter className="gap-2">
-                            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
+                            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(null)}>{t('common.cancel')}</Button>
                             <Button type="button" size="sm" disabled={busy} onClick={async () => {
                                 setBusy(true)
                                 await send(confirming.draft, confirming.ops)
@@ -229,7 +230,7 @@ export function ChartLive({ org, chart, roster, members, self, palette, filter, 
                     onApplied={() => setProposing(null)}
                     onProposed={(spaceId) => {
                         setProposing(null)
-                        toast.success(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`)
+                        toast.success(t('chart.proposedInToast', { space: shareable.find((s) => s.id === spaceId)?.name ?? t('chart.theSpaceFallback') }))
                     }} />
             )}
         </div>

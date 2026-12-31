@@ -6,6 +6,7 @@ import { FileViewerSourceContext } from '@/components/file-viewer-source'
 import { createSpaceAttachmentSource } from '@/lib/space-attachment-source'
 import { getViewerType } from '@/lib/file-types'
 import { EmptyState, ErrorState, LoadingState } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 /** Preview the original attachment, independently of any entry in space files. */
 export function BlobPreview({ src, name }: { src: string; name: string }) {
@@ -19,6 +20,7 @@ export function BlobPreview({ src, name }: { src: string; name: string }) {
 }
 
 function TextAttachmentPreview({ src }: { src: string }) {
+    const { t } = useI18n()
     const [content, setContent] = useState<{ text?: string; truncated: boolean } | null>(null)
     const [error, setError] = useState(false)
     useEffect(() => {
@@ -28,7 +30,7 @@ function TextAttachmentPreview({ src }: { src: string }) {
         void (async () => {
             try {
                 const response = await fetchBlob(src, { signal: controller.signal })
-                if (!response.ok) throw new Error('Could not load attachment')
+                if (!response.ok) throw new Error(t('blobPreview.loadError'))
                 const blob = await response.blob()
                 const mime = blob.type.split(';')[0] ?? ''
                 const isText = mime.startsWith('text/') || ['application/json', 'application/xml', 'application/javascript'].includes(mime)
@@ -41,8 +43,8 @@ function TextAttachmentPreview({ src }: { src: string }) {
         })()
         return () => controller.abort()
     }, [src])
-    if (error) return <ErrorState align="center" title="Could not load this preview">Close and reopen to try again, or download the file.</ErrorState>
-    if (!content) return <LoadingState align="center" label="Loading preview…" />
-    if (content.text !== undefined) return <div>{content.truncated && <p className="px-4 text-sm text-muted-foreground">Showing the first 1 MB. Download to read the full file.</p>}<pre className="overflow-auto whitespace-pre-wrap break-words p-4 text-sm">{content.text}</pre></div>
-    return <EmptyState align="center" title="No preview for this kind of file">Download it to open it on your device.</EmptyState>
+    if (error) return <ErrorState align="center" title={t('blobPreview.failedTitle')}>{t('blobPreview.failedBody')}</ErrorState>
+    if (!content) return <LoadingState align="center" label={t('blobPreview.loading')} />
+    if (content.text !== undefined) return <div>{content.truncated && <p className="px-4 text-sm text-muted-foreground">{t('blobPreview.truncated')}</p>}<pre className="overflow-auto whitespace-pre-wrap break-words p-4 text-sm">{content.text}</pre></div>
+    return <EmptyState align="center" title={t('blobPreview.unsupportedTitle')}>{t('blobPreview.unsupportedBody')}</EmptyState>
 }

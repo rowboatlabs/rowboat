@@ -35,8 +35,8 @@ export function Tabs({ className, ...props }: ComponentProps<typeof TabsPrimitiv
 
 const LIST: Record<Variant, Record<Size, string>> = {
     underline: {
-        md: 'flex w-full min-w-0 gap-6 overflow-x-auto border-b border-border',
-        sm: 'flex w-full min-w-0 gap-4 overflow-x-auto border-b border-border px-2',
+        md: 'flex w-full min-w-0 gap-6 overflow-x-auto overflow-y-hidden border-b border-border',
+        sm: 'flex w-full min-w-0 gap-4 overflow-x-auto overflow-y-hidden border-b border-border px-2',
     },
     vertical: {
         md: 'flex min-w-0 gap-0.5 overflow-x-auto sm:flex-col',
@@ -46,8 +46,8 @@ const LIST: Record<Variant, Record<Size, string>> = {
 
 const TRIGGER: Record<Variant, Record<Size, string>> = {
     underline: {
-        md: '-mb-px gap-2 border-b-2 border-transparent py-3 text-base data-[state=active]:border-primary',
-        sm: '-mb-px gap-1.5 border-b-2 border-transparent py-2 text-sm data-[state=active]:border-primary',
+        md: 'gap-2 border-b-2 border-transparent py-3 text-base data-[state=active]:border-primary',
+        sm: 'gap-1.5 border-b-2 border-transparent py-2 text-sm data-[state=active]:border-primary',
     },
     vertical: {
         md: 'w-auto gap-2 rounded-md px-2.5 py-1.5 text-sm font-medium hover:bg-accent sm:w-full data-[state=active]:bg-selected data-[state=active]:font-semibold',

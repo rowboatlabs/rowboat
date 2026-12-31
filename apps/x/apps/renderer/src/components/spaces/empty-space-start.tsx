@@ -4,6 +4,7 @@ import { Card } from '@/components/kit/card'
 import { PageHeader } from '@/components/kit/page'
 import { InviteLinkPanel } from '@/components/spaces/invite-link'
 import type { spaces } from '@x/shared'
+import { useI18n } from '@/i18n'
 
 /**
  * A space with no messages yet (2026-11-09, the evening's design pass): the
@@ -22,6 +23,7 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles, guest 
     /** Opens the space's Files tab. */
     onOpenFiles?: () => void
 }) {
+    const { t } = useI18n()
     const card = (icon: React.ReactNode, tint: string, title: string, hint: string, action: React.ReactNode) => (
         <Card variant="soft" className="flex flex-col gap-3">
             <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${tint}`}>{icon}</span>
@@ -33,22 +35,22 @@ export function EmptySpaceStart({ orgId, space, onAddPeople, onOpenFiles, guest 
         </Card>
     )
     return (
-        <section aria-label="Get this space going" className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
+        <section aria-label={t('emptySpace.regionAria')} className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-10">
             <div className="flex flex-col gap-2">
                 <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-xl bg-muted text-3xl font-bold text-muted-foreground">#</span>
                 {/* Exception (kit/page): a first-run welcome inside the stream, not a page. */}
-                <PageHeader className="mt-1" title={`Welcome to #${space.name}`} description={guest ? 'Nothing here yet. Say hello, or add a file to get it going.' : "It's just you here so far. Bring in the people and the agents who should work on this, then say what it's for."} />
+                <PageHeader className="mt-1" title={t('emptySpace.welcomeTitle', { name: space.name })} description={guest ? t('emptySpace.guestDesc') : t('emptySpace.memberDesc')} />
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
-                {!guest && card(<UserPlus className="size-4" />, 'bg-muted text-foreground', 'Add people',
-                    'Pick from the people you already know, or share this space’s link.',
-                    <Button size="sm" onClick={onAddPeople} disabled={!onAddPeople}>Add people</Button>)}
-                {!guest && card(<Sparkles className="size-4" />, 'bg-progress/15 text-progress', 'Add an agent',
-                    'Your agents can join and take work from this space; you choose who may ask them here.',
-                    <Button size="sm" variant="outline" onClick={onAddPeople} disabled={!onAddPeople}>Choose an agent</Button>)}
-                {card(<FilePlus2 className="size-4" />, 'bg-success/15 text-success', 'Add a file',
-                    'Drop a doc, a board or a plan here. Agents read what the space holds.',
-                    <Button size="sm" variant="outline" onClick={onOpenFiles} disabled={!onOpenFiles}>Open files</Button>)}
+                {!guest && card(<UserPlus className="size-4" />, 'bg-muted text-foreground', t('emptySpace.addPeople'),
+                    t('emptySpace.addPeopleHint'),
+                    <Button size="sm" onClick={onAddPeople} disabled={!onAddPeople}>{t('emptySpace.addPeople')}</Button>)}
+                {!guest && card(<Sparkles className="size-4" />, 'bg-progress/15 text-progress', t('emptySpace.addAgent'),
+                    t('emptySpace.addAgentHint'),
+                    <Button size="sm" variant="outline" onClick={onAddPeople} disabled={!onAddPeople}>{t('emptySpace.chooseAgent')}</Button>)}
+                {card(<FilePlus2 className="size-4" />, 'bg-success/15 text-success', t('emptySpace.addFile'),
+                    t('emptySpace.addFileHint'),
+                    <Button size="sm" variant="outline" onClick={onOpenFiles} disabled={!onOpenFiles}>{t('emptySpace.openFiles')}</Button>)}
             </div>
             {/* The space's link, minted on the spot: anyone with it is in. */}
             {!guest && <Card size="sm">

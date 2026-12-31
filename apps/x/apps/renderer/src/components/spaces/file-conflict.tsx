@@ -2,6 +2,7 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
+import { useI18n } from '@/i18n'
 
 type Choice = 'keep' | 'replace' | 'cancel'
 /** A live file already at the wanted path: its id + version are what "Replace" proposes against. */
@@ -100,14 +101,15 @@ export function useSpaceFileSave(orgId: string, spaceId: string) {
 }
 
 export function FileConflictNotice({ conflict, onChoose }: { conflict: Conflict; onChoose: (choice: Choice) => void }) {
+    const { t } = useI18n()
     return (
         <Card role="alert" variant="soft" size="sm" className="space-y-3 text-sm">
-            <p className="break-words font-medium">“{conflict.path}” {conflict.changed ? 'changed while saving. Choose how to continue.' : 'already exists in this folder.'}</p>
-            <p className="text-muted-foreground">Keep both saves a numbered copy. Replace saves a new version and preserves the existing file’s history.</p>
+            <p className="break-words font-medium">{conflict.changed ? t('fileConflict.changedWhileSaving', { path: conflict.path }) : t('fileConflict.alreadyExists', { path: conflict.path })}</p>
+            <p className="text-muted-foreground">{t('fileConflict.desc')}</p>
             <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => onChoose('keep')}>Keep both</Button>
-                <Button size="sm" variant="outline" onClick={() => onChoose('replace')}>Replace</Button>
-                <Button size="sm" variant="outline" onClick={() => onChoose('cancel')}>Cancel</Button>
+                <Button size="sm" onClick={() => onChoose('keep')}>{t('fileConflict.keepBoth')}</Button>
+                <Button size="sm" variant="outline" onClick={() => onChoose('replace')}>{t('filesTab.replace')}</Button>
+                <Button size="sm" variant="outline" onClick={() => onChoose('cancel')}>{t('common.cancel')}</Button>
             </div>
         </Card>
     )

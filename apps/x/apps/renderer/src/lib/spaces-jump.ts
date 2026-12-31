@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 // Jump-to-message: search results, pinned/saved items, and the quick switcher
 // all land on "open this topic, then scroll to this message". Navigation is
 // the caller's job (rail selection); the scroll is this module's — a pending
@@ -53,7 +54,7 @@ export async function resolveJumpOffset(orgId: string, spaceId: string, anchor: 
 /** The toast for a jump that could not reach its row. Errors cross IPC as bare messages, so "gone" is read off the text. */
 export function jumpFailureMessage(err: unknown): string {
     const msg = err instanceof Error ? err.message : String(err ?? '')
-    return /no such message|not found|\b404\b/i.test(msg) ? 'That message is no longer here' : 'Could not open the message'
+    return /no such message|not found|\b404\b/i.test(msg) ? t('jump.messageGone') : t('jump.openFailed')
 }
 
 /** Scroll a message row into view and flash it. The row carries data-mid. */

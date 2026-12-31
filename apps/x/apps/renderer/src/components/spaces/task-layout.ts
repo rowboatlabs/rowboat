@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 // How a page of tasks is laid out, and what it remembers on the device
 // (2026-12-20, "common cal and tasks" in rowboat): a space's Tasks tab
 // (space-tasks-view.tsx) and the Activity page's Tasks tab across spaces
@@ -5,6 +6,14 @@
 // so someone who reads tasks as a list opens every page of them as a list.
 
 export type TasksLayout = 'board' | 'list' | 'done'
+
+export function getTaskLayouts(): Array<{ value: TasksLayout; label: string }> {
+    return [
+        { value: 'board', label: t('tasks.layoutBoard') },
+        { value: 'list', label: t('tasks.layoutList') },
+        { value: 'done', label: t('tasks.layoutDone') },
+    ]
+}
 
 export const LAYOUTS: Array<{ value: TasksLayout; label: string }> = [
     { value: 'board', label: 'Board' },

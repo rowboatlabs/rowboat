@@ -15,6 +15,7 @@ import { agentLabel } from '@/lib/agent-kinds'
 import { buildTeamMap, tiesOf, TEAM_LINE_MIN, type TeamLink, type TeamMap, type TeamNode } from '@/lib/space-team-model'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { cn } from '@/lib/utils'
+import { t, useI18n } from '@/i18n'
 
 // The Graph tab's Team view (2026-12-09, Arjun, "agents shortcut" in
 // rowboat): who is in this space, and who asks which agent for work. People
@@ -35,7 +36,7 @@ const UNDER = 44
 const SETTLE_MS = 3_000
 
 const first = (name: string): string => name.trim().split(/\s+/)[0] ?? name
-const requests = (n: number): string => `${n.toLocaleString()} ${n === 1 ? 'request' : 'requests'}`
+const requests = (n: number): string => (n === 1 ? t('team.requestOne', { count: n.toLocaleString() }) : t('team.requests', { count: n.toLocaleString() }))
 
 export function SpaceTeamView({ orgId, space, members, selfId, refreshTick, onOpenThread, switcher }: {
     orgId: string
@@ -48,6 +49,8 @@ export function SpaceTeamView({ orgId, space, members, selfId, refreshTick, onOp
     /** The Graph tab's switch between its two maps: it leads this one's bar. */
     switcher: ReactNode
 }) {
+    const { t: tr } = useI18n()
+    const spans = [{ value: '7' as const, label: tr('team.span7d') }, { value: '30' as const, label: tr('team.span30d') }, { value: '90' as const, label: tr('team.span90d') }]
     const [span, setSpan] = useState<Span>('30')
     const [team, setTeam] = useState<spaces.SpaceTeam | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -65,7 +68,7 @@ export function SpaceTeamView({ orgId, space, members, selfId, refreshTick, onOp
             asked.current = what
             invokeSpace('spaces:getSpaceTeam', { orgId, spaceId: space.id, days: Number(span) }).then(
                 (next) => { if (current) { setTeam(next); setError(null) } },
-                (err: unknown) => { if (current) setError(err instanceof Error ? err.message : 'Could not load the team') },
+                (err: unknown) => { if (current) setError(err instanceof Error ? err.message : tr('team.loadFailed')) },
             )
         }, asked.current === what ? SETTLE_MS : 0)
         return () => { current = false; clearTimeout(timer) }
@@ -79,28 +82,27 @@ export function SpaceTeamView({ orgId, space, members, selfId, refreshTick, onOp
 
     // One tree whatever there is to show, so the bar and its switch stay put while the team loads.
     const folded = map ? map.folded.people + map.folded.agents : 0
-    const foldedText = map ? [map.folded.agents > 0 ? `${map.folded.agents} ${map.folded.agents === 1 ? 'agent' : 'agents'}` : '', map.folded.people > 0 ? `${map.folded.people} ${map.folded.people === 1 ? 'person' : 'people'}` : ''].filter(Boolean).join(' and ') : ''
     return <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <GraphBar switcher={switcher}>
-            <Segmented label="How far back" size="sm" value={span} onChange={setSpan} options={SPANS} />
-            {map && <span className="text-muted-foreground">{requests(map.requests)} · {map.people} {map.people === 1 ? 'person' : 'people'} · {map.agents} {map.agents === 1 ? 'agent' : 'agents'}</span>}
+            <Segmented label={tr('team.howFarBack')} size="sm" value={span} onChange={setSpan} options={spans} />
+            {map && <span className="text-muted-foreground">{tr('team.summaryBar', { requests: requests(map.requests), people: map.people, agents: map.agents })}</span>}
         </GraphBar>
         {!team || !map
             ? error
-                ? <PageColumn className="flex flex-1 items-start"><ErrorState title="Could not load the team" onRetry={() => setRetry((n) => n + 1)}>{error}</ErrorState></PageColumn>
+                ? <PageColumn className="flex flex-1 items-start"><ErrorState title={tr('team.loadFailed')} onRetry={() => setRetry((n) => n + 1)}>{error}</ErrorState></PageColumn>
                 : <LoadingState align="center" className="flex-1 justify-center" />
             : map.nodes.length === 0
                 ? <PageColumn className="flex flex-1 items-start">
-                    <EmptyState icon={<Users />} title={map.requests === 0 ? 'No agent has been asked for anything here' : 'Nothing asked often enough to draw'}
-                        action={map.requests > 0 && <Button variant="outline" onClick={() => setAll(true)}>Show everyone</Button>}>
-                        {map.requests === 0 ? `Not in the last ${span} days. Mention an agent in this space and it shows here, with who asked.` : `${requests(map.requests)} in the last ${span} days, and no one asked any agent ${TEAM_LINE_MIN} times.`}
+                    <EmptyState icon={<Users />} title={map.requests === 0 ? tr('team.noRequestsTitle') : tr('team.tooFewTitle')}
+                        action={map.requests > 0 && <Button variant="outline" onClick={() => setAll(true)}>{tr('threads.showEveryone')}</Button>}>
+                        {map.requests === 0 ? tr('team.noRequestsBody', { days: span }) : tr('team.tooFewBody', { requests: requests(map.requests), days: span, min: TEAM_LINE_MIN })}
                     </EmptyState></PageColumn>
                 : <div className={cn('flex min-h-0 min-w-0 flex-1 overflow-auto pb-10', shown !== null && 'mr-[19rem]')} onClick={() => setPicked(null)}>
                     <TeamCanvas orgId={orgId} map={map} dri={space.dri} selfId={selfId} names={names} running={running} lit={hover ?? shown} picked={shown} onHover={setHover} onPick={setPicked} />
                 </div>}
         {map && (folded > 0 || all) && map.nodes.length > 0 && <p className="space-graph-note absolute bottom-3 left-3 flex items-center gap-2 rounded-md px-2 py-1 text-muted-foreground">
-            {all ? 'Showing everyone and every request.' : `${foldedText} with fewer than ${TEAM_LINE_MIN} requests ${folded === 1 ? 'is' : 'are'} not shown.`}
-            <TextButton variant="muted" onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show everyone'}</TextButton>
+            {all ? tr('team.showingEveryone') : tr('team.foldedNote', { count: folded, min: TEAM_LINE_MIN })}
+            <TextButton variant="muted" onClick={() => setAll(!all)}>{all ? tr('team.showFewer') : tr('threads.showEveryone')}</TextButton>
         </p>}
         {team && shown !== null && <div className="pointer-events-none absolute bottom-3 right-3 top-12 flex w-72 flex-col">
             <MemberCard key={shown} orgId={orgId} team={team} members={members} id={shown} selfId={selfId} dri={space.dri} names={names} running={running} onPick={setPicked} onOpenThread={onOpenThread} />
@@ -144,6 +146,7 @@ function TeamCanvas({ orgId, map, dri, selfId, names, running, lit, picked, onHo
     onHover: (id: string | null) => void
     onPick: (id: string | null) => void
 }) {
+    const { t: tr } = useI18n()
     const at = useMemo(() => new Map(map.nodes.map((n) => [n.id, n])), [map])
     const near = useMemo(() => new Set(lit === null ? [] : [lit, ...map.links.filter((l) => l.from === lit || l.to === lit).flatMap((l) => [l.from, l.to])]), [map, lit])
     const drawn = useMemo(() => map.links.flatMap((l) => { const from = at.get(l.from), to = at.get(l.to); return from && to ? [{ link: l, ...curve(from, to, map.links.some((r) => r.from === l.to && r.to === l.from)) }] : [] }), [map, at])
@@ -164,12 +167,12 @@ function TeamCanvas({ orgId, map, dri, selfId, names, running, lit, picked, onHo
         </svg>
         {drawn.map(({ link, label }) => {
             const on = lit === null || link.from === lit || link.to === lit
-            return <span key={`${link.from}>${link.to}`} title={`${names.get(link.from) ?? 'Someone'} asked ${names.get(link.to) ?? 'an agent'} ${link.count.toLocaleString()} ${link.count === 1 ? 'time' : 'times'}`}
+            return <span key={`${link.from}>${link.to}`} title={tr('team.askedTitle', { from: names.get(link.from) ?? tr('team.someone'), to: names.get(link.to) ?? tr('spaceSettings.anAgent'), count: link.count.toLocaleString() })}
                 className={cn('space-graph-note absolute -translate-x-1/2 -translate-y-1/2 rounded-sm px-1 text-xs font-medium tabular-nums', !on && 'opacity-20')} style={{ left: label.x, top: label.y }}>{link.count.toLocaleString()}</span>
         })}
         {map.nodes.map((n) => {
             const busy = state(n.id)
-            const owner = n.member.ownerId === selfId ? 'Yours' : n.member.ownerId ? `${first(names.get(n.member.ownerId) ?? 'Someone')}’s` : null
+            const owner = n.member.ownerId === selfId ? tr('agents.yours') : n.member.ownerId ? tr('team.ownerPossessive', { name: first(names.get(n.member.ownerId) ?? tr('team.someone')) }) : null
             // Exception (kit/button): a face on the map, placed by its coordinates; the avatar and the name are the surface.
             return <Pressable key={n.id} aria-label={n.member.displayName} aria-pressed={picked === n.id}
                 onClick={(e) => { e.stopPropagation(); onPick(picked === n.id ? null : n.id) }} onMouseEnter={() => onHover(n.id)} onMouseLeave={() => onHover(null)} onFocus={() => onHover(n.id)} onBlur={() => onHover(null)}
@@ -177,10 +180,10 @@ function TeamCanvas({ orgId, map, dri, selfId, names, running, lit, picked, onHo
                 style={{ left: n.x, top: n.y - FACE }}>
                 <span className={cn('relative inline-flex rounded-md', picked === n.id && 'outline-2 outline-offset-2 outline-foreground')}>
                     <MemberAvatar orgId={orgId} id={n.id} name={n.member.displayName} size="xl" agent={n.kind === 'agent'} {...(n.member.agentKind ? { agentKind: n.member.agentKind } : {})} {...(n.member.avatarUrl ? { avatarUrl: n.member.avatarUrl } : {})} />
-                    {busy && <span role="img" aria-label={busy === 'working' ? 'Working now' : 'Waiting on someone'} className={cn('absolute -right-1 -top-1 size-2.5 rounded-full ring-2 ring-background', busy === 'working' ? 'bg-success' : 'bg-warning')} />}
+                    {busy && <span role="img" aria-label={busy === 'working' ? tr('team.workingNow') : tr('team.waitingOnSomeone')} className={cn('absolute -right-1 -top-1 size-2.5 rounded-full ring-2 ring-background', busy === 'working' ? 'bg-success' : 'bg-warning')} />}
                 </span>
                 <span className="space-graph-note mt-1 max-w-full truncate rounded-sm px-1 font-medium">{n.member.displayName}</span>
-                {n.id === dri ? <Badge variant="info" size="sm">Runs this space</Badge> : n.kind === 'agent' && owner && <span className="space-graph-note max-w-full truncate rounded-sm px-1 text-xs text-muted-foreground">{owner}{n.member.personal ? ' · personal' : ''}</span>}
+                {n.id === dri ? <Badge variant="info" size="sm">{tr('team.runsThisSpace')}</Badge> : n.kind === 'agent' && owner && <span className="space-graph-note max-w-full truncate rounded-sm px-1 text-xs text-muted-foreground">{owner}{n.member.personal ? tr('team.personalSuffix') : ''}</span>}
             </Pressable>
         })}
     </div>
@@ -202,6 +205,7 @@ function MemberCard({ orgId, team, members, id, selfId, dri, names, running, onP
     onOpenThread: (rootMessageId: string) => void
 }) {
     const nav = useSpaceNav()
+    const { t: tr } = useI18n()
     const member = members.find((m) => m.id === id)
     const ties = useMemo(() => tiesOf(team, members, id), [team, members, id])
     if (!member) return null
@@ -212,32 +216,32 @@ function MemberCard({ orgId, team, members, id, selfId, dri, names, running, onP
     const tie = (l: TeamLink, other: string) => {
         const them = members.find((m) => m.id === other)
         return <RowButton key={other} onClick={() => onPick(other)} className={cn(CARD_ROW, 'flex items-center gap-2')}>
-            <MemberAvatar orgId={orgId} id={other} name={names.get(other) ?? 'Someone'} size="sm" agent={them?.kind === 'agent'} {...(them?.agentKind ? { agentKind: them.agentKind } : {})} {...(them?.avatarUrl ? { avatarUrl: them.avatarUrl } : {})} />
-            <span className="min-w-0 flex-1 truncate">{names.get(other) ?? 'Someone'}</span>
+            <MemberAvatar orgId={orgId} id={other} name={names.get(other) ?? tr('team.someone')} size="sm" agent={them?.kind === 'agent'} {...(them?.agentKind ? { agentKind: them.agentKind } : {})} {...(them?.avatarUrl ? { avatarUrl: them.avatarUrl } : {})} />
+            <span className="min-w-0 flex-1 truncate">{names.get(other) ?? tr('team.someone')}</span>
             <span className="shrink-0 tabular-nums text-muted-foreground">{l.count.toLocaleString()}</span>
             <span aria-hidden="true" className="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-muted-foreground" style={{ width: `${Math.max(4, Math.round(l.count / most * 100))}%` }} /></span>
         </RowButton>
     }
     const owner = member.ownerId === selfId ? 'yours' : member.ownerId ? `${first(names.get(member.ownerId) ?? 'someone')}’s` : null
     return <Card variant="floating" size="md" aria-label={member.displayName} className="pointer-events-auto relative min-h-0 w-full overflow-y-auto">
-        <IconButton label="Close" size="sm" className="absolute right-2 top-2" onClick={() => onPick(null)}><X className="size-3.5" /></IconButton>
+        <IconButton label={tr('common.close')} size="sm" className="absolute right-2 top-2" onClick={() => onPick(null)}><X className="size-3.5" /></IconButton>
         <div className="flex items-center gap-2.5 pr-6">
             <MemberAvatar orgId={orgId} id={id} name={member.displayName} size="xl" agent={agent} {...(member.agentKind ? { agentKind: member.agentKind } : {})} {...(member.avatarUrl ? { avatarUrl: member.avatarUrl } : {})} />
             <div className="min-w-0">
                 <SectionTitle className="truncate">{member.displayName}</SectionTitle>
-                <p className="text-sm text-muted-foreground">{agent ? [agentLabel(member.agentKind, member.agentConnection), owner, id === dri ? 'runs this space' : ''].filter(Boolean).join(' · ') : id === selfId ? 'You' : 'Person'}</p>
+                <p className="text-sm text-muted-foreground">{agent ? [agentLabel(member.agentKind, member.agentConnection), owner, id === dri ? tr('team.runsThisSpaceLower') : ''].filter(Boolean).join(' · ') : id === selfId ? tr('common.you') : tr('search.person')}</p>
             </div>
         </div>
-        <CardRows title="Right now" items={now} row={(i) => <RowButton key={i.id} onClick={() => onOpenThread(i.conversation.threadRootId)} title="Open the thread" className={cn(CARD_ROW, 'flex items-baseline gap-2')}>
+        <CardRows title={tr('team.rightNow')} items={now} row={(i) => <RowButton key={i.id} onClick={() => onOpenThread(i.conversation.threadRootId)} title={tr('team.openTheThread')} className={cn(CARD_ROW, 'flex items-baseline gap-2')}>
             <span aria-hidden="true" className={cn('size-2 shrink-0 translate-y-px rounded-full', i.state === 'working' ? 'bg-success' : i.state === 'waiting' ? 'bg-warning' : 'bg-muted-foreground')} />
             <span className="min-w-0 flex-1">
-                <span className="line-clamp-2 break-words">{spaces.resolveMentions(i.trigger.body, names).replace(/\s+/g, ' ').trim() || 'A request'}</span>
+                <span className="line-clamp-2 break-words">{spaces.resolveMentions(i.trigger.body, names).replace(/\s+/g, ' ').trim() || tr('team.aRequest')}</span>
                 <span className="block truncate text-xs text-muted-foreground">{i.state === 'working' ? i.activity ?? 'Working' : i.state === 'waiting' ? i.activity ?? 'Waiting on someone' : 'Waiting to start'} · {agent ? `asked by ${first(names.get(i.trigger.authorId) ?? 'someone')}` : names.get(i.agentId) ?? 'an agent'}</span>
             </span>
         </RowButton>} />
-        <CardRows title="Gets work from" items={ties.from} row={(l) => tie(l, l.from)} />
-        <CardRows title={agent ? 'Hands work to' : 'Asks'} items={ties.to} row={(l) => tie(l, l.to)} />
-        {now.length === 0 && ties.from.length === 0 && ties.to.length === 0 && <p className="mt-3 text-muted-foreground">{agent ? 'Nobody has asked it for anything here in this time.' : 'Has not asked an agent for anything here in this time.'}</p>}
-        {id !== selfId && nav?.onOpenDirect && <Button variant="outline" size="sm" className="mt-4" onClick={() => nav.onOpenDirect?.(orgId, id)}>Message {first(member.displayName)}</Button>}
+        <CardRows title={tr('team.getsWorkFrom')} items={ties.from} row={(l) => tie(l, l.from)} />
+        <CardRows title={agent ? tr('team.handsWorkTo') : tr('team.asks')} items={ties.to} row={(l) => tie(l, l.to)} />
+        {now.length === 0 && ties.from.length === 0 && ties.to.length === 0 && <p className="mt-3 text-muted-foreground">{agent ? tr('team.noAgentActivity') : tr('team.noPersonActivity')}</p>}
+        {id !== selfId && nav?.onOpenDirect && <Button variant="outline" size="sm" className="mt-4" onClick={() => nav.onOpenDirect?.(orgId, id)}>{tr('team.messageMember', { name: first(member.displayName) })}</Button>}
     </Card>
 }

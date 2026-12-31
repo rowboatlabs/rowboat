@@ -11,6 +11,7 @@ import { consumeServerDialog, subscribeServerDialog, type ServerDialogRequest } 
 import { toast } from '@/components/kit/toast'
 import * as analytics from '@/lib/analytics'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { useI18n } from '@/i18n'
 import { listNames } from '@/lib/spaces-invites'
 import { Spinner } from '@/components/kit/page'
 
@@ -125,9 +126,10 @@ function FooterLink({ onClick, children }: { onClick: () => void; children: Reac
 // app (no core beside the page, so LOCAL_RUNTIME is off) signs in by leaving
 // the page, and comes back to it.
 function BrowserWait() {
+    const { t } = useI18n()
     return (
         <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Spinner size="xs" /> {LOCAL_RUNTIME ? 'Waiting for the browser sign-in…' : 'Taking you to sign in…'}
+            <Spinner size="xs" /> {LOCAL_RUNTIME ? t('serverDialog.waitingBrowserSignIn') : t('serverDialog.takingToSignIn')}
         </div>
     )
 }
@@ -145,6 +147,7 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
     const [name, setName] = useState('')
     // The apex (/v1/config via core) gates Create. null = no spaces fleet for
     // this environment; undefined = loading.
+    const { t } = useI18n()
     const [apexDomain, setApexDomain] = useState<string | null | undefined>(undefined)
     const [busy, setBusy] = useState<'create' | 'signin' | null>(null)
 
@@ -162,13 +165,13 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
             if (orgs.length > 0) {
                 // Signing in surfaced the servers they already belong to — that
                 // is the outcome; creating another can wait.
-                toast.success(`Signed in — ${orgs.length} ${orgs.length === 1 ? 'server' : 'servers'} ready`)
+                toast.success(orgs.length === 1 ? t('serverDialog.signedInServerOne', { count: orgs.length }) : t('serverDialog.signedInServers', { count: orgs.length }))
                 onDone(orgs[0].id)
             } else {
-                toast.success('Signed in to Rowboat')
+                toast.success(t('serverDialog.signedInRowboat'))
             }
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Sign-in failed')
+            toast.error(err instanceof Error ? err.message : t('web.signInFailed'))
         } finally {
             setBusy(null)
         }
@@ -180,10 +183,10 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
         try {
             const { org } = await window.ipc.invoke('spaces:createOrg', { name: name.trim() })
             analytics.spacesServerCreated()
-            toast.success(`Created ${org.name} — you're the admin`)
+            toast.success(t('serverDialog.createdOrgAdmin', { name: org.name }))
             onDone(org.id)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not create the server')
+            toast.error(err instanceof Error ? err.message : t('serverDialog.createServerFailed'))
         } finally {
             setBusy(null)
         }
@@ -192,20 +195,20 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
     const needsSignIn = account !== null && !account.hasSession
     return (
         <Shell
-            title="Create an organization"
-            description="Invite your team to general and create spaces for projects."
+            title={t('server.createOrg')}
+            description={t('serverDialog.createOrgDesc')}
             onClose={onClose}
-            footerLeft={<FooterLink onClick={onJoinInstead}>Have an invite? Join a server</FooterLink>}
+            footerLeft={<FooterLink onClick={onJoinInstead}>{t('serverDialog.haveInviteJoin')}</FooterLink>}
             footerRight={
                 <>
-                    <Button variant="outline" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
                     {needsSignIn ? (
                         <Button onClick={() => void signIn()} disabled={busy !== null}>
-                            {busy === 'signin' && <Spinner size="sm" className="mr-1" />} Sign in with Rowboat
+                            {busy === 'signin' && <Spinner size="sm" className="mr-1" />} {t('serverDialog.signInWithRowboat')}
                         </Button>
                     ) : (
                         <Button onClick={() => void create()} disabled={busy !== null || !name.trim() || !apexDomain}>
-                            {busy === 'create' && <Spinner size="sm" className="mr-1" />} Create
+                            {busy === 'create' && <Spinner size="sm" className="mr-1" />} {t('common.create')}
                         </Button>
                     )}
                 </>
@@ -213,21 +216,21 @@ function CreateServerDialog({ onClose, onDone, onJoinInstead }: {
         >
             {needsSignIn ? (
                 <p className="text-base text-muted-foreground">
-                    Sign in with your Rowboat account first — the chat is yours, so it needs to know who you are. Any servers you already belong to appear right after.
+                    {t('serverDialog.signInFirstHint')}
                 </p>
             ) : (
                 <div>
-                    <label htmlFor="server-name" className="text-sm font-medium text-muted-foreground">Organization name</label>
+                    <label htmlFor="server-name" className="text-sm font-medium text-muted-foreground">{t('serverDialog.orgName')}</label>
                     <Input
                         id="server-name"
                         autoFocus
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="Family, book club, Acme…"
+                        placeholder={t('serverDialog.orgNamePlaceholder')}
                         onKeyDown={(e) => e.key === 'Enter' && void create()}
                     />
                     {apexDomain === null && (
-                        <p className="mt-1.5 text-sm text-muted-foreground">Spaces isn’t available for this environment yet.</p>
+                        <p className="mt-1.5 text-sm text-muted-foreground">{t('serverDialog.spacesUnavailableEnv')}</p>
                     )}
                 </div>
             )}
@@ -257,6 +260,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
     // Arrived with a link: the card is the whole dialog; the field stays out
     // of the way until they ask for it.
     const [editing, setEditing] = useState(!initialUrl)
+    const { t } = useI18n()
     const [preview, setPreview] = useState<InvitePreview | null>(null)
     const [resolving, setResolving] = useState(false)
     const [busy, setBusy] = useState(false)
@@ -273,10 +277,10 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                 setPreview({ org: resolved.org.name, spaces: (resolved.spaces ?? []).map((s) => s.name), ...(resolved.invitedBy ? { invitedBy: resolved.invitedBy } : {}), ...(resolved.guest ? { guest: true } : {}) })
                 return true
             }
-            toast.error(`This invite is ${resolved.state}`)
+            toast.error(t('serverDialog.inviteState', { state: resolved.state }))
             setEditing(true)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not resolve the invite')
+            toast.error(err instanceof Error ? err.message : t('serverDialog.resolveInviteFailed'))
             setEditing(true)
         } finally {
             setResolving(false)
@@ -303,10 +307,10 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
         try {
             const { org, space } = await window.ipc.invoke('spaces:joinInvite', { url: target.trim() })
             analytics.spacesSpaceJoined('invite_link')
-            toast.success(space ? `Joined ${space.name} on ${org.name}` : `Joined ${org.name}`)
+            toast.success(space ? t('serverDialog.joinedSpaceOnOrg', { space: space.name, org: org.name }) : t('serverDialog.joinedOrg', { org: org.name }))
             onDone(org.id, space?.id)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not join')
+            toast.error(err instanceof Error ? err.message : t('serverDialog.couldNotJoin'))
         } finally {
             setBusy(false)
         }
@@ -315,7 +319,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
     const signedOut = account !== null && !account.hasSession
     return (
         <Shell
-            title={initialUrl || preview ? "You're invited" : 'Join a server'}
+            title={initialUrl || preview ? t('serverDialog.youreInvited') : t('server.joinServer')}
             onClose={onClose}
             footerLeft={
                 <>
@@ -323,66 +327,66 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
                     {LOCAL_RUNTIME && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <IconButton size="sm" label="More ways to join">
+                                <IconButton size="sm" label={t('serverDialog.moreWaysToJoin')}>
                                     <MoreHorizontal />
                                 </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start">
-                                <DropdownMenuItem onClick={onByAddress}>Add a server by address</DropdownMenuItem>
-                                <DropdownMenuItem onClick={onDev}>Add a dev server</DropdownMenuItem>
+                                <DropdownMenuItem onClick={onByAddress}>{t('serverDialog.addByAddress')}</DropdownMenuItem>
+                                <DropdownMenuItem onClick={onDev}>{t('serverDialog.addDevServer')}</DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )}
-                    <FooterLink onClick={onCreateInstead}>New here? Create a server</FooterLink>
+                    <FooterLink onClick={onCreateInstead}>{t('serverDialog.newHereCreate')}</FooterLink>
                 </>
             }
             footerRight={
                 <>
-                    <Button variant="outline" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
                     <Button onClick={() => void join()} disabled={busy || resolving || !url.trim()}>
                         {busy && <Spinner size="sm" className="mr-1" />}
-                        {preview ? `Join ${preview.org}` : 'Join'}
+                        {preview ? t('serverDialog.joinOrg', { org: preview.org }) : t('serverDialog.join')}
                     </Button>
                 </>
             }
         >
             {editing ? (
                 <div>
-                    <label htmlFor="invite-link" className="text-sm font-medium text-muted-foreground">Invite link</label>
+                    <label htmlFor="invite-link" className="text-sm font-medium text-muted-foreground">{t('serverDialog.inviteLink')}</label>
                     <Input
                         id="invite-link"
                         autoFocus
                         value={url}
                         onChange={(e) => void resolve(e.target.value)}
-                        placeholder="https://org.example/join/…"
+                        placeholder={t('serverDialog.inviteLinkPlaceholder')}
                         onKeyDown={(e) => e.key === 'Enter' && void join()}
                     />
-                    <p className="mt-1 text-sm text-muted-foreground">Paste the link someone sent you.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{t('serverDialog.pasteLinkHint')}</p>
                 </div>
             ) : null}
             {/* The card (2026-11-09, the web app's look): the space or the person as the headline, who sent it beneath. */}
             {preview ? (
                 <Card size="sm" className="text-base">
                     <div>
-                        You’re invited to <span className="font-medium">{preview.org}</span>
+                        {t('serverDialog.invitedToOrgPrefix')}<span className="font-medium">{preview.org}</span>
                     </div>
                     {preview.spaces.length > 0 && (
-                        <div className="text-sm text-muted-foreground">You’ll join {listNames(preview.spaces)}{preview.guest ? ' as a guest' : ''}</div>
+                        <div className="text-sm text-muted-foreground">{preview.guest ? t('serverDialog.willJoinSpacesGuest', { spaces: listNames(preview.spaces) }) : t('serverDialog.willJoinSpaces', { spaces: listNames(preview.spaces) })}</div>
                     )}
-                    {preview.invitedBy && <div className="text-sm text-muted-foreground">Invited by {preview.invitedBy}</div>}
+                    {preview.invitedBy && <div className="text-sm text-muted-foreground">{t('serverDialog.invitedBy', { name: preview.invitedBy })}</div>}
                 </Card>
             ) : resolving ? (
-                <Card variant="soft" className="flex items-center gap-3.5" aria-busy="true" aria-label="Checking the invite">
+                <Card variant="soft" className="flex items-center gap-3.5" aria-busy="true" aria-label={t('serverDialog.checkingInvite')}>
                     <Skeleton className="size-11 shrink-0 rounded-lg" />
                     <div className="flex min-w-0 flex-1 flex-col gap-2"><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-56" /></div>
                 </Card>
             ) : null}
             {!editing && (
-                <FooterLink onClick={() => setEditing(true)}>Use a different link</FooterLink>
+                <FooterLink onClick={() => setEditing(true)}>{t('serverDialog.useDifferentLink')}</FooterLink>
             )}
             {signedOut && url.trim() && (
                 <p className="text-sm text-muted-foreground">
-                    {LOCAL_RUNTIME ? 'Joining signs you in with your Rowboat account in the browser.' : 'Joining signs you in with your Rowboat account first.'}
+                    {LOCAL_RUNTIME ? t('serverDialog.joiningSignsInBrowser') : t('serverDialog.joiningSignsInFirst')}
                 </p>
             )}
             {busy && signedOut && <BrowserWait />}
@@ -395,6 +399,7 @@ function JoinServerDialog({ inviteUrl: initialUrl, autoJoin = false, onClose, on
 // ---------------------------------------------------------------------------
 
 function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void; onDone: ServerDialogDone; onBack: () => void }) {
+    const { t } = useI18n()
     const [address, setAddress] = useState('')
     const [busy, setBusy] = useState(false)
     const add = async () => {
@@ -403,40 +408,40 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
         try {
             const { org } = await window.ipc.invoke('spaces:addOrgByAddress', { address: address.trim() })
             analytics.spacesSpaceJoined('server_address')
-            toast.success(`Signed into ${org.name}`)
+            toast.success(t('serverDialog.signedIntoOrg', { name: org.name }))
             onDone(org.id)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not add the server')
+            toast.error(err instanceof Error ? err.message : t('serverDialog.addServerFailed'))
         } finally {
             setBusy(false)
         }
     }
     return (
         <Shell
-            title="Add a server by address"
+            title={t('serverDialog.addByAddress')}
             description="A self-hosted server, or one you’re already a member of."
             onClose={onClose}
-            footerLeft={<FooterLink onClick={onBack}>Back</FooterLink>}
+            footerLeft={<FooterLink onClick={onBack}>{t('common.back')}</FooterLink>}
             footerRight={
                 <>
-                    <Button variant="outline" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
                     <Button onClick={() => void add()} disabled={busy || !address.trim()}>
-                        {busy && <Spinner size="sm" className="mr-1" />} Add
+                        {busy && <Spinner size="sm" className="mr-1" />} {t('common.add')}
                     </Button>
                 </>
             }
         >
             <div>
-                <label htmlFor="server-address" className="text-sm font-medium text-muted-foreground">Server address</label>
+                <label htmlFor="server-address" className="text-sm font-medium text-muted-foreground">{t('serverDialog.serverAddress')}</label>
                 <Input
                     id="server-address"
                     autoFocus
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    placeholder="acme.spaces.example or just the slug"
+                    placeholder={t('serverDialog.serverAddressPlaceholder')}
                     onKeyDown={(e) => e.key === 'Enter' && void add()}
                 />
-                <p className="mt-1 text-sm text-muted-foreground">A URL, a host, or a Rowboat server’s slug. You need to already be a member — otherwise ask for an invite link.</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t('serverDialog.serverAddressHint')}</p>
             </div>
             {busy && <BrowserWait />}
         </Shell>
@@ -444,6 +449,7 @@ function AddressServerDialog({ onClose, onDone, onBack }: { onClose: () => void;
 }
 
 function DevServerDialog({ onClose, onDone, onBack }: { onClose: () => void; onDone: ServerDialogDone; onBack: () => void }) {
+    const { t } = useI18n()
     const [baseUrl, setBaseUrl] = useState('http://localhost:4272')
     const [memberId, setMemberId] = useState('')
     const [busy, setBusy] = useState(false)
@@ -453,40 +459,40 @@ function DevServerDialog({ onClose, onDone, onBack }: { onClose: () => void; onD
         try {
             const { org } = await window.ipc.invoke('spaces:addOrg', { baseUrl: baseUrl.trim(), memberId: memberId.trim() })
             analytics.spacesSpaceJoined('dev_server')
-            toast.success(`Signed into ${org.name} as ${org.memberId}`)
+            toast.success(t('serverDialog.signedIntoAs', { org: org.name, member: org.memberId }))
             onDone(org.id)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not reach the server')
+            toast.error(err instanceof Error ? err.message : t('serverDialog.reachServerFailed'))
         } finally {
             setBusy(false)
         }
     }
     return (
         <Shell
-            title="Add a dev server"
+            title={t('serverDialog.addDevServer')}
             description="Dev sign-in against a stub Harbor (run pnpm dev in apps/harbor/packages/server)."
             onClose={onClose}
-            footerLeft={<FooterLink onClick={onBack}>Back</FooterLink>}
+            footerLeft={<FooterLink onClick={onBack}>{t('common.back')}</FooterLink>}
             footerRight={
                 <>
-                    <Button variant="outline" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
                     <Button onClick={() => void add()} disabled={busy || !baseUrl.trim() || !memberId.trim()}>
-                        {busy && <Spinner size="sm" className="mr-1" />} Sign in
+                        {busy && <Spinner size="sm" className="mr-1" />} {t('serverDialog.signIn')}
                     </Button>
                 </>
             }
         >
             <div>
-                <label htmlFor="dev-server-url" className="text-sm font-medium text-muted-foreground">Server URL</label>
+                <label htmlFor="dev-server-url" className="text-sm font-medium text-muted-foreground">{t('serverDialog.serverUrl')}</label>
                 <Input id="dev-server-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://localhost:4272" />
             </div>
             <div>
-                <label htmlFor="dev-member-id" className="text-sm font-medium text-muted-foreground">Member id</label>
+                <label htmlFor="dev-member-id" className="text-sm font-medium text-muted-foreground">{t('serverDialog.memberId')}</label>
                 <Input
                     id="dev-member-id"
                     value={memberId}
                     onChange={(e) => setMemberId(e.target.value)}
-                    placeholder="e.g. ramnique"
+                    placeholder={t('serverDialog.memberIdPlaceholder')}
                     onKeyDown={(e) => e.key === 'Enter' && void add()}
                 />
             </div>

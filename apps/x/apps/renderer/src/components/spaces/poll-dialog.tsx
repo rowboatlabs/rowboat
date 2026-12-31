@@ -8,8 +8,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/kit/switch'
 import { EmojiPickerPopover } from '@/components/spaces/emoji-picker'
 import {
-    POLL_ANSWER_MAX, POLL_DEFAULT_HOURS, POLL_DURATIONS, POLL_MAX_ANSWERS, POLL_QUESTION_MAX,
+    POLL_ANSWER_MAX, POLL_DEFAULT_HOURS, getPollDurations, POLL_MAX_ANSWERS, POLL_QUESTION_MAX,
 } from '@/lib/spaces-poll'
+import { useI18n } from '@/i18n'
 
 // Poll creation, the Discord flow: a question, 2–10 answers each with an
 // optional emoji, a duration picker (24h default), and an allow-multiple
@@ -52,6 +53,7 @@ export function PollDialog({ onClose, onSubmit }: {
     onSubmit: (input: spaces.SpacesNewPollInput) => Promise<void>
 }) {
     const [question, setQuestion] = useState('')
+    const { t } = useI18n()
     const [answers, setAnswers] = useState<DraftAnswer[]>([{ text: '' }, { text: '' }])
     const [hours, setHours] = useState(POLL_DEFAULT_HOURS)
     const [multi, setMulti] = useState(false)
@@ -86,21 +88,21 @@ export function PollDialog({ onClose, onSubmit }: {
         <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>Create a poll</DialogTitle>
+                    <DialogTitle>{t('poll.createTitle')}</DialogTitle>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1">
-                        <label className="text-sm font-medium text-muted-foreground">Question</label>
+                        <label className="text-sm font-medium text-muted-foreground">{t('poll.question')}</label>
                         <Input
                             autoFocus
                             value={question}
                             maxLength={POLL_QUESTION_MAX}
                             onChange={(e) => setQuestion(e.target.value)}
-                            placeholder="What should we do?"
+                            placeholder={t('poll.questionPlaceholder')}
                         />
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <label className="text-sm font-medium text-muted-foreground">Answers</label>
+                        <label className="text-sm font-medium text-muted-foreground">{t('poll.answers')}</label>
                         {answers.map((answer, i) => (
                             <div key={i} className="flex items-center gap-1.5">
                                 <EmojiPickerPopover onPick={(emoji) => setAnswer(i, { emoji })}>
@@ -108,8 +110,8 @@ export function PollDialog({ onClose, onSubmit }: {
                                         type="button"
                                         variant="outline"
                                         size="lg"
-                                        label={answer.emoji ? 'Change emoji' : 'Add emoji'}
-                                        tooltip={answer.emoji ? 'Change emoji' : 'Add emoji'}
+                                        label={answer.emoji ? t('poll.changeEmoji') : t('poll.addEmoji')}
+                                        tooltip={answer.emoji ? t('poll.changeEmoji') : t('poll.addEmoji')}
                                     >
                                         {answer.emoji ? <span className="text-lg leading-none">{answer.emoji}</span> : <SmilePlus />}
                                     </IconButton>
@@ -118,14 +120,14 @@ export function PollDialog({ onClose, onSubmit }: {
                                     value={answer.text}
                                     maxLength={POLL_ANSWER_MAX}
                                     onChange={(e) => setAnswer(i, { text: e.target.value })}
-                                    placeholder={`Answer ${i + 1}`}
+                                    placeholder={t('poll.answerPlaceholder', { n: i + 1 })}
                                 />
                                 {answers.length > 2 && (
                                     <IconButton
                                         type="button"
                                         size="lg"
-                                        label="Remove answer"
-                                        tooltip="Remove answer"
+                                        label={t('poll.removeAnswer')}
+                                        tooltip={t('poll.removeAnswer')}
                                         onClick={() => removeAnswer(i)}
                                     >
                                         <X />
@@ -141,19 +143,19 @@ export function PollDialog({ onClose, onSubmit }: {
                                 onClick={() => setAnswers((prev) => [...prev, { text: '' }])}
                                 className="self-start"
                             >
-                                <Plus className="size-3.5" /> Add answer
+                                <Plus className="size-3.5" /> {t('poll.addAnswer')}
                             </Button>
                         )}
                     </div>
                     <div className="flex items-center gap-4">
                         <div className="flex flex-col gap-1">
-                            <label className="text-sm font-medium text-muted-foreground">Duration</label>
+                            <label className="text-sm font-medium text-muted-foreground">{t('poll.duration')}</label>
                             <Select value={String(hours)} onValueChange={(v) => setHours(Number(v))}>
                                 <SelectTrigger className="w-32">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {POLL_DURATIONS.map((d) => (
+                                    {getPollDurations().map((d) => (
                                         <SelectItem key={d.hours} value={String(d.hours)}>{d.label}</SelectItem>
                                     ))}
                                 </SelectContent>
@@ -161,14 +163,14 @@ export function PollDialog({ onClose, onSubmit }: {
                         </div>
                         <label className="flex items-center gap-2 pt-4 text-sm font-medium text-muted-foreground">
                             <Switch checked={multi} onCheckedChange={setMulti} />
-                            Allow multiple answers
+                            {t('poll.allowMultiple')}
                         </label>
                     </div>
                 </div>
                 <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
                     <Button onClick={() => void submit()} disabled={!canSubmit}>
-                        {posting ? 'Posting…' : 'Post poll'}
+                        {posting ? t('poll.posting') : t('poll.postPoll')}
                     </Button>
                 </DialogFooter>
             </DialogContent>

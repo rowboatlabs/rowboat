@@ -26,6 +26,7 @@ import { toast } from '@/components/kit/toast'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { MemberAdminActions } from '@/components/spaces/member-admin'
 import { isOthersPersonalAgent } from '@/lib/spaces-direct'
+import { useI18n } from '@/i18n'
 
 // Shared atoms for the Spaces surfaces: identity visuals, the segmented
 // control, and the @rowboat trigger. The server dialogs live in server-dialogs.tsx.
@@ -60,9 +61,10 @@ export function AgentBadge({ agentKind, agentConnection, className }: { agentKin
  * reached: it is the author of an app's updates, and nobody asks it anything.
  */
 export function ConnectionBadge({ className }: { className?: string }) {
+    const { t } = useI18n()
     return (
         <Badge className={cn('self-center truncate', className)}>
-            Connection
+            {t('atoms.connection')}
         </Badge>
     )
 }
@@ -126,6 +128,7 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
     const active = online
     const refs = useSpaceRefs()
     const photo = useProfileImage(orgId ?? refs?.orgId, avatarUrl ?? byId.get(id)?.avatarUrl)
+    const { t } = useI18n()
     const [failedPhoto, setFailedPhoto] = useState<string>()
     const inRoster = useAgent(id)
     const connectionApp = useConnectionApp(orgId ?? refs?.orgId, id)
@@ -160,13 +163,13 @@ export function MemberAvatar({ id, name, size = 'md', agent, agentKind, classNam
         <span className="relative inline-flex shrink-0">
             {face}
             {round && <KindCorner kind={agentKind ?? inRoster?.agentKind} size={size} />}
-            {online !== undefined && <span role="img" aria-label={active ? "Online" : "Away"} title={active ? "Online" : "Away"} className={cn(
+            {online !== undefined && <span role="img" aria-label={active ? t('atoms.online') : t('atoms.away')} title={active ? t('atoms.online') : t('atoms.away')} className={cn(
                 'absolute -right-0.5 rounded-full ring-2 ring-background', active ? 'bg-success' : 'border border-muted-foreground bg-background',
                 size === 'sm' ? 'size-1.5' : 'size-2',
                 round ? '-top-0.5' : '-bottom-0.5',
             )} />}
             {/* Exception (kit/badge): the avatar's corner mark for paused notifications, sized to the avatar like its presence dot. */}
-            {paused && <span role="img" aria-label="Notifications paused" title="Notifications paused" className="absolute -right-1 -top-1 rounded-xs bg-background px-0.5 text-2xs text-muted-foreground">z</span>}
+            {paused && <span role="img" aria-label={t('atoms.notifPaused')} title={t('atoms.notifPaused')} className="absolute -right-1 -top-1 rounded-xs bg-background px-0.5 text-2xs text-muted-foreground">z</span>}
         </span>
     )
 }
@@ -195,10 +198,11 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
     const isHere = connection ? false : member?.kind === 'agent' ? here.has(id) : peopleOnline.has(id)
     // Someone else's personal agent answers its owner only (2026-10-30): no Mention or Message for it.
     const reachable = !connection && (!member || !isOthersPersonalAgent(member, selfId ?? undefined))
+    const { t } = useI18n()
     const copyId = () => {
         void navigator.clipboard.writeText(id).then(
-            () => toast.success('Member id copied'),
-            () => toast.error('Could not copy'),
+            () => toast.success(t('atoms.memberIdCopied')),
+            () => toast.error(t('message.couldNotCopy')),
         )
     }
     // The token, never the name: the composer's seed path parses it into a pill.
@@ -215,7 +219,7 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
         <><Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>{children}</SheetTrigger>
             <SheetContent className="w-full overflow-y-auto p-6 sm:max-w-sm">
-                <SheetTitle>Profile</SheetTitle><SheetDescription className="sr-only">Member details and actions</SheetDescription>
+                <SheetTitle>{t('atoms.profile')}</SheetTitle><SheetDescription className="sr-only">{t('atoms.memberDetailsAria')}</SheetDescription>
                 <div className="flex flex-col items-start gap-5 border-b border-border pb-5">
                     <span className="relative shrink-0">
                         <MemberAvatar id={id} name={name} size="xl" className="size-32 rounded-xl text-5xl" />
@@ -227,14 +231,14 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                     <div className="min-w-0 w-full space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="break-words text-3xl font-semibold">{name}</span>
-                            {id === selfId && <span className="shrink-0 text-sm text-muted-foreground">(you)</span>}
+                            {id === selfId && <span className="shrink-0 text-sm text-muted-foreground">{t('atoms.youParen')}</span>}
                             {member && <MemberKindBadge member={member} />}
                             {member?.role === 'admin' && (
-                                <Badge className="uppercase tracking-wide">admin</Badge>
+                                <Badge className="uppercase tracking-wide">{t('role.admin')}</Badge>
                             )}
                             {/* Someone from outside the team (harbor spec §4 Guests, 2026-12-10): said wherever a profile opens. */}
                             {member?.guest && (
-                                <Badge className="uppercase tracking-wide">guest</Badge>
+                                <Badge className="uppercase tracking-wide">{t('role.guest')}</Badge>
                             )}
                         </div>
                         <MemberStatus member={member} full />
@@ -242,45 +246,45 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                         {/* An agent's personality, readable by everyone (2026-10-29). */}
                         {member?.kind === 'agent' && member.instructions && (
                             <details className="group text-sm">
-                                <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">Personality</summary>
+                                <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">{t('atoms.personality')}</summary>
                                 <p className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words leading-relaxed text-foreground">{member.instructions}</p>
                             </details>
                         )}
                         {connection ? (
                             // A Slack mirror's member posts for the channel's people who have not connected Slack (harbor spec §8 Slack channels, 2026-12-10).
-                            <p className="text-sm text-muted-foreground">{isSlackMember(member) ? 'Posts messages from the Slack channel. It takes no requests.' : `Posts updates from ${connectionApp?.name ?? 'a connected app'}. It takes no requests.`}</p>
+                            <p className="text-sm text-muted-foreground">{isSlackMember(member) ? t('atoms.slackMemberDesc') : t('atoms.connectionMemberDesc', { app: connectionApp?.name ?? t('atoms.connectedAppFallback') })}</p>
                         ) : (
                             <>
-                                {member?.role === 'member' && !member.guest && <p className="text-sm text-muted-foreground">Member</p>}
+                                {member?.role === 'member' && !member.guest && <p className="text-sm text-muted-foreground">{t('role.member')}</p>}
                                 <div className={cn('text-sm', isHere ? 'text-success' : 'text-muted-foreground')}>
-                                    {isHere ? (member?.kind === 'agent' ? 'Here now' : 'Online') : 'Away'}
+                                    {isHere ? (member?.kind === 'agent' ? t('atoms.hereNow') : t('atoms.online')) : t('atoms.away')}
                                 </div>
                             </>
                         )}
                     </div>
                 </div>
                 <div className="flex flex-col gap-2 text-base">
-                    {id === selfId && refs && member?.kind !== 'agent' && <Button type="button" variant="outline" size="lg" className="justify-start" onClick={() => { setOpen(false); setEditing(true) }}>Edit profile</Button>}
+                    {id === selfId && refs && member?.kind !== 'agent' && <Button type="button" variant="outline" size="lg" className="justify-start" onClick={() => { setOpen(false); setEditing(true) }}>{t('atoms.editProfile')}</Button>}
                     {id !== selfId && reachable && message && (
                         <RowButton
                             type="button"
                             onClick={message}
-                            title="Open your direct message with them"
+                            title={t('atoms.openDmTooltip')}
                             className="flex items-center gap-2 px-3 py-2"
                         >
                             <MessageSquare className="size-4 shrink-0" />
-                            <span className="truncate">Message</span>
+                            <span className="truncate">{t('atoms.messageBtn')}</span>
                         </RowButton>
                     )}
                     {id !== selfId && reachable && (
                         <RowButton
                             type="button"
                             onClick={mention}
-                            title="Insert an @-mention into the composer"
+                            title={t('atoms.mentionTooltip')}
                             className="flex items-center gap-2 px-3 py-2"
                         >
                             <AtSign className="size-4 shrink-0" />
-                            <span className="truncate">Mention</span>
+                            <span className="truncate">{t('atoms.mentionBtn')}</span>
                         </RowButton>
                     )}
                     {refs && (
@@ -289,13 +293,13 @@ export function MemberProfilePopover({ id, children }: { id: string; children: R
                             onClick={() => void copySpacesLink(memberUrl(refs.orgAddress, id))}
                             className="flex items-center gap-2 px-3 py-2"
                         >
-                            <LinkIcon className="size-4 shrink-0" /> Copy member link
+                            <LinkIcon className="size-4 shrink-0" /> {t('atoms.copyMemberLink')}
                         </RowButton>
                     )}
                     <RowButton
                         type="button"
                         onClick={copyId}
-                        title="Copy member id"
+                        title={t('atoms.copyMemberId')}
                         className="flex items-center gap-2 px-3 py-2"
                     >
                         <Copy className="size-4 shrink-0" />

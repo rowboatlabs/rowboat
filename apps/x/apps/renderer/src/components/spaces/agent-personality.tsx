@@ -10,6 +10,7 @@ import { applyProfileUpdate } from '@/hooks/use-space-members'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
+import { t, useI18n } from '@/i18n'
 
 // An agent's description and personality (Harbor spec §4 Agent members,
 // 2026-10-29). Both optional, both set by its owner, both readable by every
@@ -35,6 +36,7 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
     const [brief, setBrief] = useState('')
     const [writing, setWriting] = useState(false)
 
+    const { t: tr } = useI18n()
     const write = async () => {
         if (writing || !brief.trim()) return
         setWriting(true)
@@ -42,7 +44,7 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
             const { instructions: written } = await window.ipc.invoke('spaces:writeAgentInstructions', { name, ...(kind ? { kind } : {}), brief: brief.trim() })
             onInstructions(written)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Couldn’t write the personality')
+            toast.error(err instanceof Error ? err.message : tr('agentPersonality.writeFailed'))
         } finally {
             setWriting(false)
         }
@@ -52,22 +54,22 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
         <div className="flex flex-col gap-4">
             <label className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium text-foreground">
-                    Description <span className="font-normal text-muted-foreground">(optional)</span>
+                    {tr('tasks.description')} <span className="font-normal text-muted-foreground">{tr('agentPersonality.optionalParen')}</span>
                 </span>
                 <Input
                     value={title}
                     onChange={(e) => onTitle(e.target.value)}
-                    placeholder="e.g. Reviews pull requests and runs the tests"
-                    aria-label="Description"
+                    placeholder={tr('agentPersonality.descPlaceholder')}
+                    aria-label={tr('tasks.description')}
                     size="lg"
                     maxLength={DESCRIPTION_MAX}
                     disabled={disabled}
                 />
-                <span className="text-xs text-muted-foreground">One line, shown on its card and profile.</span>
+                <span className="text-xs text-muted-foreground">{tr('agentPersonality.descHint')}</span>
             </label>
             <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium text-foreground">
-                    Personality <span className="font-normal text-muted-foreground">(optional)</span>
+                    {tr('atoms.personality')} <span className="font-normal text-muted-foreground">{tr('agentPersonality.optionalParen')}</span>
                 </span>
                 {LOCAL_RUNTIME && (
                     // Not a form: these fields sit inside the Add form, and forms don't nest. Enter writes.
@@ -75,8 +77,8 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                         <Input
                             value={brief}
                             onChange={(e) => setBrief(e.target.value)}
-                            placeholder="Describe it, e.g. a terse reviewer that always runs the tests"
-                            aria-label="Describe its personality"
+                            placeholder={tr('agentPersonality.briefPlaceholder')}
+                            aria-label={tr('agentPersonality.describeAria')}
                             size="md"
                             className="min-w-0 flex-1"
                             maxLength={1000}
@@ -89,22 +91,22 @@ export function PersonalityFields({ name, kind, title, onTitle, instructions, on
                         />
                         <Button type="button" size="sm" variant="outline" disabled={disabled || writing || !brief.trim()} onClick={() => void write()}>
                             {writing ? <Spinner size="sm" /> : <Sparkles className="size-3.5" />}
-                            {instructions.trim() ? 'Rewrite' : 'Write'}
+                            {instructions.trim() ? tr('agentPersonality.rewrite') : tr('agentPersonality.write')}
                         </Button>
                     </div>
                 )}
                 <Textarea
                     value={instructions}
                     onChange={(e) => onInstructions(e.target.value)}
-                    placeholder={'How it should behave. It reads this before every request.\nYou are Scout, the team’s reviewer. Be brief…'}
-                    aria-label="Personality"
+                    placeholder={tr('agentPersonality.instructionsPlaceholder')}
+                    aria-label={tr('atoms.personality')}
                     size="sm"
                     className="min-h-28"
                     maxLength={INSTRUCTIONS_MAX}
                     disabled={disabled || writing}
                 />
                 <span className="flex justify-between gap-2 text-xs text-muted-foreground">
-                    <span>Everyone in the server can read it.</span>
+                    <span>{tr('agentPersonality.everyoneCanRead')}</span>
                     {instructions.length > INSTRUCTIONS_MAX - 500 && <span className="tabular-nums">{instructions.length} / {INSTRUCTIONS_MAX}</span>}
                 </span>
             </div>
@@ -121,12 +123,13 @@ export async function saveAgentProfile(orgId: string, agentId: string, profile: 
         const { agent } = await window.ipc.invoke('spaces:setAgentProfile', { orgId, agentId, ...(title ? { title } : {}), ...(instructions ? { instructions } : {}) })
         applyProfileUpdate(orgId, agent)
     } catch (err) {
-        toast.error(err instanceof Error ? `Added, but its personality wasn’t saved: ${err.message}` : 'Added, but its personality wasn’t saved')
+        toast.error(err instanceof Error ? t('agentPersonality.saveProfileFailedMsg', { msg: err.message }) : t('agentPersonality.saveProfileFailed'))
     }
 }
 
 /** On the agent's page: its owner edits both and saves; everyone else reads them. */
 export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: string; agent: spaces.Member; canEdit: boolean; onSaved?: () => Promise<void> }) {
+    const { t: tr } = useI18n()
     const [title, setTitle] = useState(agent.title ?? '')
     const [instructions, setInstructions] = useState(agent.instructions ?? '')
     const [busy, setBusy] = useState(false)
@@ -134,15 +137,15 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
 
     if (!canEdit) {
         return (
-            <section aria-label="Description and personality" className="flex flex-col gap-2">
-                <ScreenHeader title="Description and personality" />
-                {agent.title ? <p className="text-sm text-foreground">{agent.title}</p> : <p className="text-sm text-muted-foreground">No description.</p>}
+            <section aria-label={tr('agentPersonality.sectionTitle')} className="flex flex-col gap-2">
+                <ScreenHeader title={tr('agentPersonality.sectionTitle')} />
+                {agent.title ? <p className="text-sm text-foreground">{agent.title}</p> : <p className="text-sm text-muted-foreground">{tr('tasks.noDescription')}</p>}
                 {agent.instructions ? (
                     <Card asChild variant="soft" size="sm">
                         <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-sans text-sm leading-relaxed text-foreground">{agent.instructions}</pre>
                     </Card>
                 ) : (
-                    <p className="text-sm text-muted-foreground">No personality set.</p>
+                    <p className="text-sm text-muted-foreground">{tr('agentPersonality.noPersonality')}</p>
                 )}
             </section>
         )
@@ -156,18 +159,18 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
             applyProfileUpdate(orgId, updated)
             setTitle(updated.title ?? '')
             setInstructions(updated.instructions ?? '')
-            toast.success('Saved. It applies from the next mention.', { duration: 2000 })
+            toast.success(tr('agentPersonality.savedToast'), { duration: 2000 })
             await onSaved?.()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Couldn’t save')
+            toast.error(err instanceof Error ? err.message : tr('agentPersonality.couldNotSave'))
         } finally {
             setBusy(false)
         }
     }
 
     return (
-        <section aria-label="Description and personality" className="flex flex-col gap-3">
-            <ScreenHeader title="Description and personality" note="It reads its personality before every request. Changes apply from the next mention." />
+        <section aria-label={tr('agentPersonality.sectionTitle')} className="flex flex-col gap-3">
+            <ScreenHeader title={tr('agentPersonality.sectionTitle')} note={tr('agentPersonality.sectionNote')} />
             <PersonalityFields name={agent.displayName} {...(agent.agentKind ? { kind: agent.agentKind } : {})} title={title} onTitle={setTitle} instructions={instructions} onInstructions={setInstructions} disabled={busy} />
             <div className="flex justify-end gap-2">
                 {dirty && (
@@ -180,11 +183,11 @@ export function PersonalitySection({ orgId, agent, canEdit, onSaved }: { orgId: 
                             setInstructions(agent.instructions ?? '')
                         }}
                     >
-                        Discard
+                        {tr('common.discard')}
                     </Button>
                 )}
-                <Button size="sm" aria-label="Save description and personality" disabled={busy || !dirty} onClick={() => void save()}>
-                    {busy && <Spinner size="sm" />} Save
+                <Button size="sm" aria-label={tr('agentPersonality.saveAria')} disabled={busy || !dirty} onClick={() => void save()}>
+                    {busy && <Spinner size="sm" />} {tr('common.save')}
                 </Button>
             </div>
         </section>

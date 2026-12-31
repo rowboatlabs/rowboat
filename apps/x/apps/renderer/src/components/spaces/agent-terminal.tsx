@@ -10,6 +10,7 @@ import { ScreenHeader, Tag } from '@/components/spaces/agent-tabs'
 import { useTheme } from '@/contexts/theme-context'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // The VM's shell, live (2026-10-30). Harbor mints a short-lived console token for
 // the agent's own end user on Maritime, and the browser opens Maritime's terminal
@@ -58,6 +59,7 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
     const termRef = useRef<Terminal | null>(null)
     const fitRef = useRef<FitAddon | null>(null)
     const wsRef = useRef<WebSocket | null>(null)
+    const { t } = useI18n()
     const [link, setLink] = useState<Link>('connecting')
     const [session, setSession] = useState(0)
     const [checking, setChecking] = useState(false)
@@ -71,9 +73,9 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
         setChecking(true)
         signIn()
             .then((found) => {
-                if (!found) toast.error(`No ChatGPT sign-in on ${agentName}'s VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here.`)
+                if (!found) toast.error(t('agentTerminal.noChatgptSignIn', { name: agentName }))
             })
-            .catch((err: unknown) => fail(err, 'Could not check the sign-in'))
+            .catch((err: unknown) => fail(err, t('agentSignIn.checkFailed')))
             .finally(() => setChecking(false))
     }
 
@@ -145,7 +147,7 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
                 opened = (await window.ipc.invoke('spaces:openHostingConsole', { orgId, agentId })).console
             } catch (err) {
                 if (gone) return
-                fail(err, 'Could not open a console')
+                fail(err, t('agentTerminal.openFailed'))
                 setLink('disconnected')
                 return
             }
@@ -195,27 +197,27 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
         }
     }, [orgId, agentId, session])
 
-    const status = link === 'connecting' ? 'Opening a console…' : link === 'connected' ? 'Connected. Leaving the page ends the session.' : 'Disconnected.'
+    const status = link === 'connecting' ? t('agentTerminal.opening') : link === 'connected' ? t('agentTerminal.connectedNote') : t('agentTerminal.disconnectedNote')
     return (
         <>
             <ScreenHeader
-                title="Terminal"
-                note={`A live shell on ${agentName}'s VM, as root, over Maritime's own terminal socket. Interactive logins such as codex login --device-auth work here.${signIn ? ' Once signed in, press Check sign-in, or leave it to run when this session ends.' : ''}`}
+                title={t('agentPage.tabTerminal')}
+                note={`${t('agentTerminal.note', { name: agentName })}${signIn ? t('agentTerminal.noteSignInSuffix') : ''}`}
             />
             <div className="flex items-center gap-2">
-                <Tag tone={link === 'connected' ? 'accent' : link === 'connecting' ? 'muted' : 'warn'}>{link}</Tag>
+                <Tag tone={link === 'connected' ? 'accent' : link === 'connecting' ? 'muted' : 'warn'}>{link === 'connected' ? t('agentTerminal.stateConnected') : link === 'connecting' ? t('agentTerminal.stateConnecting') : t('agentTerminal.stateDisconnected')}</Tag>
                 <p role="status" className="text-xs text-muted-foreground">
                     {status}
                 </p>
                 <div className="ml-auto flex items-center gap-1.5">
                     {signIn && (
                         <Button type="button" variant="outline" size="sm" disabled={checking} onClick={checkSignIn}>
-                            {checking && <Spinner size="xs" />} Check sign-in
+                            {checking && <Spinner size="xs" />} {t('agentTerminal.checkSignIn')}
                         </Button>
                     )}
                     {link === 'disconnected' && (
                         <Button type="button" variant="outline" size="sm" onClick={() => setSession((s) => s + 1)}>
-                            <RefreshCw className="size-3" /> Reconnect
+                            <RefreshCw className="size-3" /> {t('connections.reconnect')}
                         </Button>
                     )}
                 </div>
@@ -224,7 +226,7 @@ export function TerminalScreen({ orgId, agentId, agentName, signIn }: { orgId: s
             <div
                 ref={containerRef}
                 role="application"
-                aria-label="Terminal"
+                aria-label={t('agentPage.tabTerminal')}
                 className="h-80 min-h-0 overflow-hidden rounded-lg border border-border bg-background p-1.5 [&_.xterm]:h-full"
             />
         </>

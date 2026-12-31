@@ -1,5 +1,6 @@
 import { Skeleton } from '@/components/kit/skeleton'
 import { PaneHeader } from '@/components/kit/page'
+import { t } from '@/i18n'
 
 // What the web app paints while it loads (2026-11-09): the shape of the
 // screen that is coming — the sidebar's sections and a stream of messages —
@@ -56,7 +57,7 @@ function SidebarSkeleton() {
 /** A stream of messages, before they arrive. */
 export function StreamSkeleton({ rows = 6 }: { rows?: number }) {
     return (
-        <div aria-busy="true" aria-label="Loading messages" className="flex flex-col gap-6 px-3 py-4">
+        <div aria-busy="true" aria-label={t('skeleton.loadingMessages')} className="flex flex-col gap-6 px-3 py-4">
             {Array.from({ length: rows }, (_, i) => (
                 <div key={i} className="flex gap-3">
                     <Skeleton className="size-9 shrink-0 rounded-sm" />
@@ -82,7 +83,7 @@ export function ActivitySkeleton({ groups = [4, 3] }: { groups?: number[] }) {
     const heads = ['w-48', 'w-40', 'w-56', 'w-36']
     let n = 0
     return (
-        <div role="status" aria-busy="true" aria-label="Loading activity">
+        <div role="status" aria-busy="true" aria-label={t('skeleton.loadingActivity')}>
             {groups.map((rows, g) => (
                 <section key={g} className="mb-4 pt-2" aria-hidden="true">
                     <Skeleton className="mx-3 mb-2.5 mt-1 h-2.5 w-16" />
@@ -116,7 +117,7 @@ export function CompactActivitySkeleton({ rows = 6 }: { rows?: number }) {
     const names = ['w-20', 'w-24', 'w-16', 'w-28']
     const excerpts = ['w-4/5', 'w-3/5', 'w-11/12', 'w-2/3']
     return (
-        <ul role="status" aria-busy="true" aria-label="Loading activity" className="flex flex-col gap-0.5">
+        <ul role="status" aria-busy="true" aria-label={t('skeleton.loadingActivity')} className="flex flex-col gap-0.5">
             {Array.from({ length: rows }, (_, i) => (
                 <li key={i} aria-hidden="true" className="flex items-start gap-1.5 px-1.5 py-1.5">
                     <span className="w-1.5 shrink-0" />
@@ -163,14 +164,14 @@ export function SpacesSkeleton({ topBar = false }: { topBar?: boolean }) {
     )
     if (!topBar) {
         return (
-            <div role="status" aria-live="polite" aria-label="Loading Spaces" className="spaces-surface spaces-canvas flex min-h-0 flex-1">
+            <div role="status" aria-live="polite" aria-label={t('skeleton.loadingSpaces')} className="spaces-surface spaces-canvas flex min-h-0 flex-1">
                 <SidebarSkeleton />
                 {sheet}
             </div>
         )
     }
     return (
-        <div role="status" aria-live="polite" aria-label="Loading Spaces" className="spaces-surface spaces-canvas flex min-h-0 flex-1 flex-col">
+        <div role="status" aria-live="polite" aria-label={t('skeleton.loadingSpaces')} className="spaces-surface spaces-canvas flex min-h-0 flex-1 flex-col">
             {/* The top bar's own grid (spaces-header.css): the toggle, search, Huddle. */}
             <div aria-hidden="true" className="spaces-topbar grid shrink-0 items-center">
                 <RailBar className="size-7 rounded-md" />

@@ -11,13 +11,14 @@ import { Segmented } from '@/components/kit/segmented'
 import { ErrorState, Page, SectionTitle, Spinner } from '@/components/kit/page'
 import { EventSummary } from '@/components/spaces/calendar-card'
 import { SpaceMembersProvider } from '@/components/spaces/member-text'
-import { NO_END_MINUTES, PLUGINS, SIDE_BY_SIDE_MAX, VIEWS, VIEW_KEY, beside, storedView, type GridView } from '@/components/spaces/calendar-grid'
+import { NO_END_MINUTES, PLUGINS, SIDE_BY_SIDE_MAX, getCalendarViews, VIEW_KEY, beside, storedView, type GridView } from '@/components/spaces/calendar-grid'
 import { EventBlock } from '@/components/spaces/space-calendar-view'
 import { useOrgRoster } from '@/hooks/use-space-members'
 import { useSpaceNames, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { gridEvents, reconcileCalendarAcross, useCalendarEntriesAcross } from '@/lib/spaces-calendar'
 import { memberLabel } from '@/lib/spaces-direct'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 // One calendar across the server: the Activity page's Calendar tab
 // (2026-12-19, Arjun in rowboat, "common cal and tasks": "a common calendar…
@@ -47,6 +48,7 @@ export function ActivityCalendar({ org, active = true, tabs, onOpenEntry, onOpen
     onOpenEntry: (spaceId: string, entryId: string) => void
     onOpenThread: (spaceId: string, rootMessageId: string) => void
 }) {
+    const { t, intlLocale } = useI18n()
     const calendar = useRef<CalendarRef>(null)
     // The spaces Harbor answers for: the ones you are in, direct messages too, less the archived (harbor Calendar.everywhere).
     const spaceIds = useMemo(() => [...org.spaces.filter((s) => !s.archived), ...org.directs].map((s) => s.id), [org.spaces, org.directs])
@@ -74,7 +76,7 @@ export function ActivityCalendar({ org, active = true, tabs, onOpenEntry, onOpen
         window.ipc.invoke('spaces:allCalendar', { orgId: org.id, from: from.toISOString(), to: to.toISOString() }).then(
             (read) => { reconcileCalendarAcross(org.id, spaceIds, from, to, askedAt, read.entries); setLoaded(true); setError(null) },
             // An older Harbor has no such read: say so in place, with what the spaces' own calendars already put in the store still drawn.
-            (err: unknown) => { setLoaded(true); setError(err instanceof Error ? err.message : 'Could not load the calendar') },
+            (err: unknown) => { setLoaded(true); setError(err instanceof Error ? err.message : t('calendar.loadFailed')) },
         )
     }, [org.id, spaceIds])
     useEffect(() => {
@@ -95,7 +97,13 @@ export function ActivityCalendar({ org, active = true, tabs, onOpenEntry, onOpen
     const events = useMemo(() => (chosen.length === 0 ? inRange : inRange.filter((e) => chosen.includes(e.extendedProps.entry.spaceId))), [inRange, chosen])
 
     const onDatesSet = (info: DatesSetInfo) => {
-        setTitle(info.view.title)
+        const mid = new Date((info.start.getTime() + info.end.getTime()) / 2)
+        const localizedTitle = info.view.type === 'dayGridMonth'
+            ? new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'long' }).format(mid)
+            : info.view.type === 'timeGridDay'
+                ? new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' }).format(info.start)
+                : `${new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' }).format(info.start)} – ${new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(info.end.getTime() - 1))}`
+        setTitle(localizedTitle)
         setRange((current) => (current && current.start.getTime() === info.start.getTime() && current.end.getTime() === info.end.getTime() ? current : { start: info.start, end: info.end }))
     }
     const chooseView = (next: GridView) => {
@@ -115,25 +123,25 @@ export function ActivityCalendar({ org, active = true, tabs, onOpenEntry, onOpen
     const anchor = useMemo(() => ({ current: { getBoundingClientRect: () => details?.rect ?? new DOMRect() } }), [details])
 
     return (
-        <Page label="Activity" title="Activity" tabs={tabs} className="space-calendar" body="fill"
+        <Page label={t('tabs.activity')} title={t('tabs.activity')} tabs={tabs} className="space-calendar" body="fill"
             description="Events in every space you are in."
             toolbar={<>
-                <Button variant="outline" size="sm" onClick={() => calendar.current?.getApi().today()}>Today</Button>
+                <Button variant="outline" size="sm" onClick={() => calendar.current?.getApi().today()}>{t('time.today')}</Button>
                 <div className="flex items-center">
-                    <IconButton variant="ghost" size="lg" label="Previous" onClick={() => calendar.current?.getApi().prev()}><ChevronLeft className="size-[18px]" /></IconButton>
-                    <IconButton variant="ghost" size="lg" label="Next" onClick={() => calendar.current?.getApi().next()}><ChevronRight className="size-[18px]" /></IconButton>
+                    <IconButton variant="ghost" size="lg" label={t('common.previous')} onClick={() => calendar.current?.getApi().prev()}><ChevronLeft className="size-[18px]" /></IconButton>
+                    <IconButton variant="ghost" size="lg" label={t('common.next')} onClick={() => calendar.current?.getApi().next()}><ChevronRight className="size-[18px]" /></IconButton>
                 </div>
                 <SectionTitle aria-live="polite" className="truncate">{title}</SectionTitle>
-                {!loaded && <Spinner size="sm" label="Loading" className="text-muted-foreground" />}
+                {!loaded && <Spinner size="sm" label={t('common.loading')} className="text-muted-foreground" />}
                 <div className="min-w-0 flex-1" />
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button type="button" size="sm" variant="ghost" aria-pressed={chosen.length > 0} aria-label={chosen.length ? `Spaces, ${chosen.length} chosen` : 'Spaces'}>
-                            <ListFilter className="size-3.5" />Spaces{chosen.length > 0 && <span className="tabular-nums text-muted-foreground">{chosen.length}</span>}
+                        <Button type="button" size="sm" variant="ghost" aria-pressed={chosen.length > 0} aria-label={chosen.length ? t('calendar.spacesChosenAria', { count: chosen.length }) : t('sidebar.spaces')}>
+                            <ListFilter className="size-3.5" />{t('sidebar.spaces')}{chosen.length > 0 && <span className="tabular-nums text-muted-foreground">{chosen.length}</span>}
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="max-h-80 min-w-48 overflow-y-auto">
-                        {options.length === 0 && <DropdownMenuItem disabled>Nothing on these dates</DropdownMenuItem>}
+                        {options.length === 0 && <DropdownMenuItem disabled>{t('calendar.nothingOnDates')}</DropdownMenuItem>}
                         {/* The menu stays open so several can be picked in one go. */}
                         {options.map((id) => <DropdownMenuCheckboxItem key={id} checked={chosen.includes(id)}
                             onCheckedChange={() => setChosen((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]))} onSelect={(event) => event.preventDefault()}>
@@ -141,13 +149,13 @@ export function ActivityCalendar({ org, active = true, tabs, onOpenEntry, onOpen
                         </DropdownMenuCheckboxItem>)}
                         {chosen.length > 0 && <>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={() => setChosen([])}>Show every space</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setChosen([])}>{t('calendar.showEverySpace')}</DropdownMenuItem>
                         </>}
                     </DropdownMenuContent>
                 </DropdownMenu>
-                <Segmented label="View" value={view} options={VIEWS} onChange={chooseView} />
+                <Segmented label={t('calendar.view')} value={view} options={getCalendarViews()} onChange={chooseView} />
             </>}>
-            {error && <ErrorState title="Could not load the calendar" onRetry={() => { if (range) load(range.start, range.end) }}>{error}</ErrorState>}
+            {error && <ErrorState title={t('calendar.loadFailed')} onRetry={() => { if (range) load(range.start, range.end) }}>{error}</ErrorState>}
             <SpaceMembersProvider members={memberNames} spaceNames={spaceNames}>
                 <div className="min-h-0 flex-1">
                     <FullCalendar
@@ -164,6 +172,12 @@ export function ActivityCalendar({ org, active = true, tabs, onOpenEntry, onOpen
                         }}
                         dayCellTopContent={(info: DayCellInfo) => <span className={cn('space-calendar-day-number', info.isToday && 'is-today', info.isOther && 'is-other')}>{info.dayNumberText}</span>}
                         dayHeaderInnerClass="space-calendar-day-name"
+                    dayHeaderContent={(info) => {
+                        const weekday = new Intl.DateTimeFormat(intlLocale, { weekday: 'short' }).format(info.date)
+                        if (info.view.type === 'dayGridMonth') return weekday
+                        const day = new Intl.DateTimeFormat(intlLocale, { month: 'numeric', day: 'numeric' }).format(info.date)
+                        return `${weekday} ${day}`
+                    }}
                         moreLinkClass="space-calendar-more"
                         defaultTimedEventDuration={{ minutes: NO_END_MINUTES }}
                         eventMaxStack={SIDE_BY_SIDE_MAX}
@@ -182,15 +196,15 @@ export function ActivityCalendar({ org, active = true, tabs, onOpenEntry, onOpen
                             {/* Which space it is in comes first: here, unlike in a space's own calendar, that is not known. */}
                             <p className="mb-2 truncate text-sm font-medium text-muted-foreground">{labelOf(shown.spaceId)}</p>
                             <EventSummary entry={shown} {...(details?.occurrence && shown.recurrence ? { occurrence: details.occurrence } : {})} />
-                            <p className="mt-3 text-sm text-muted-foreground">Added by {memberNames.get(shown.createdBy.memberId) ?? shown.createdBy.memberId}</p>
+                            <p className="mt-3 text-sm text-muted-foreground">{t('calendar.addedBy', { name: memberNames.get(shown.createdBy.memberId) ?? shown.createdBy.memberId })}</p>
                             {!shown.deletedAt && (
                                 <div className="mt-3 flex flex-col gap-1.5">
                                     <Button variant="outline" size="sm" className="w-full justify-center" onClick={() => { setDetails(null); onOpenEntry(shown.spaceId, shown.id) }}>
-                                        <CalendarDays className="size-3.5" />Open in {labelOf(shown.spaceId)}
+                                        <CalendarDays className="size-3.5" />{t('calendar.openIn', { place: labelOf(shown.spaceId) })}
                                     </Button>
                                     {shown.threadRoot && (
                                         <Button variant="ghost" size="sm" className="w-full justify-center" onClick={() => { const root = shown.threadRoot!; setDetails(null); onOpenThread(shown.spaceId, root) }}>
-                                            <MessageSquare className="size-3.5" />Open thread
+                                            <MessageSquare className="size-3.5" />{t('calendar.openThread')}
                                         </Button>
                                     )}
                                 </div>

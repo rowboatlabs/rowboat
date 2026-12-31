@@ -9,6 +9,7 @@ import { TaskStatusPill } from '@/components/spaces/task-card'
 import { isDeparted, isRetiredAgent, memberLabel } from '@/lib/spaces-direct'
 import { taskRefKey } from '@/lib/spaces-tasks'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 // The two things a task names (2026-12-01, "pods, org charts and tasks"): a
 // member of the space, as its assignee or its reviewer, and other tasks, as
@@ -16,7 +17,7 @@ import { cn } from '@/lib/utils'
 // task view pick them the same way.
 
 /** One member of the space, or no one. People and agents are one list: a task is asked of either. */
-export function MemberPicker({ orgId, members, value, onChange, label, placeholder = 'No one', clearLabel = 'No one', searchLabel = 'Search this space', disabled = false, exclude, className }: {
+export function MemberPicker({ orgId, members, value, onChange, label, placeholder, clearLabel, searchLabel, disabled = false, exclude, className }: {
     orgId: string
     members: readonly spaces.Member[]
     value: string | undefined
@@ -36,6 +37,10 @@ export function MemberPicker({ orgId, members, value, onChange, label, placehold
 }) {
     const [open, setOpen] = useState(false)
     const [query, setQuery] = useState('')
+    const { t } = useI18n()
+    const resolvedPlaceholder = placeholder ?? t('picker.noOne')
+    const resolvedClearLabel = clearLabel === undefined ? t('picker.noOne') : clearLabel
+    const resolvedSearchLabel = searchLabel ?? t('picker.searchSpace')
     const chosen = members.find((m) => m.id === value)
     const candidates = useMemo(() => {
         const q = query.trim().toLowerCase()
@@ -53,19 +58,19 @@ export function MemberPicker({ orgId, members, value, onChange, label, placehold
                             <MemberAvatar orgId={orgId} avatarUrl={chosen?.avatarUrl} id={value} name={chosen ? memberLabel(chosen) : value} size="sm" agent={chosen?.kind === 'agent'} agentKind={chosen?.agentKind} />
                             <span className="truncate">{chosen ? memberLabel(chosen) : value}</span>
                         </span>
-                    ) : <span className="truncate text-muted-foreground">{placeholder}</span>}
+                    ) : <span className="truncate text-muted-foreground">{resolvedPlaceholder}</span>}
                     <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
                 </Button>
             </PopoverTrigger>
             <PopoverContent align="start" className="w-72 rounded-xl p-0">
                 {/* The kit's Command (2026-12-08): arrow keys move through the list and Enter picks, as in every other picker. */}
                 <Command shouldFilter={false} label={label}>
-                    <CommandInput autoFocus value={query} onValueChange={setQuery} placeholder={searchLabel} aria-label={searchLabel} />
+                    <CommandInput autoFocus value={query} onValueChange={setQuery} placeholder={resolvedSearchLabel} aria-label={resolvedSearchLabel} />
                     <CommandList label={label} className="max-h-60 p-1.5">
-                        <CommandEmpty>No one matches.</CommandEmpty>
-                        {clearLabel !== null && !query.trim() && (
+                        <CommandEmpty>{t('picker.noOneMatches')}</CommandEmpty>
+                        {resolvedClearLabel !== null && !query.trim() && (
                             <CommandItem value="__clear" aria-checked={!value} onSelect={() => pick(undefined)} className="gap-2 text-base text-muted-foreground">
-                                <span className="flex-1">{clearLabel}</span>
+                                <span className="flex-1">{resolvedClearLabel}</span>
                                 {!value && <Check className="size-3.5" />}
                             </CommandItem>
                         )}
@@ -109,6 +114,7 @@ export function TaskRefPicker({ tasks, refs, value, onChange, multiple, label, a
 }) {
     const [open, setOpen] = useState(false)
     const [query, setQuery] = useState('')
+    const { t } = useI18n()
     const known = useMemo(() => new Map(refs.map((r) => [taskRefKey(r), r])), [refs])
     const chosen = new Set(value.map(taskRefKey))
     const candidates = useMemo(() => {
@@ -124,7 +130,7 @@ export function TaskRefPicker({ tasks, refs, value, onChange, multiple, label, a
         <div role="group" aria-label={label} className="flex min-w-0 flex-wrap items-center gap-1.5">
             {value.map((ref) => {
                 const info = known.get(taskRefKey(ref))
-                const title = info?.title ?? 'A task you can’t see'
+                const title = info?.title ?? t('picker.hiddenTask')
                 return (
                     <span key={taskRefKey(ref)} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 pl-2.5 pr-1 text-sm">
                         {info?.status && <span aria-hidden="true" className="space-task-dot" data-status={info.status} />}
@@ -132,14 +138,14 @@ export function TaskRefPicker({ tasks, refs, value, onChange, multiple, label, a
                             ? <TextButton type="button" variant="inherit" className="truncate" onClick={() => onOpenTask(ref)}>{title}</TextButton>
                             : <span className={cn('truncate', !info?.title && 'text-muted-foreground')}>{title}</span>}
                         {!disabled && (
-                            <IconButton type="button" size="xs" round label={`Remove ${title}`} onClick={() => onChange(value.filter((v) => taskRefKey(v) !== taskRefKey(ref)))}>
+                            <IconButton type="button" size="xs" round label={t('picker.removeItem', { title })} onClick={() => onChange(value.filter((v) => taskRefKey(v) !== taskRefKey(ref)))}>
                                 <X />
                             </IconButton>
                         )}
                     </span>
                 )
             })}
-            {disabled && value.length === 0 && <span className="text-sm text-muted-foreground">None</span>}
+            {disabled && value.length === 0 && <span className="text-sm text-muted-foreground">{t('common.none')}</span>}
             {!disabled && (multiple || value.length === 0) && (
                 <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery('') }}>
                     <PopoverTrigger asChild>
@@ -150,9 +156,9 @@ export function TaskRefPicker({ tasks, refs, value, onChange, multiple, label, a
                     <PopoverContent align="start" className="w-80 rounded-xl p-0">
                         {/* The kit's Command (2026-12-08): arrow keys move through the list and Enter picks, as in every other picker. */}
                         <Command shouldFilter={false} label={label}>
-                            <CommandInput autoFocus value={query} onValueChange={setQuery} placeholder="Search this space’s tasks" aria-label="Search this space’s tasks" />
+                            <CommandInput autoFocus value={query} onValueChange={setQuery} placeholder={t('picker.searchSpaceTasks')} aria-label={t('picker.searchSpaceTasks')} />
                             <CommandList label={label} aria-multiselectable={multiple} className="max-h-60 p-1.5">
-                                <CommandEmpty>{tasks.length <= (exclude ? 1 : 0) ? 'No other tasks in this space yet.' : 'No task matches.'}</CommandEmpty>
+                                <CommandEmpty>{tasks.length <= (exclude ? 1 : 0) ? t('picker.noOtherTasks') : t('picker.noTaskMatches')}</CommandEmpty>
                                 {candidates.map((t) => {
                                     const on = chosen.has(taskRefKey({ spaceId: t.spaceId, taskId: t.id }))
                                     return (

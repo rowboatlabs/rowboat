@@ -24,6 +24,7 @@ import { useSlack } from '@/hooks/use-slack'
 import { memberLabel } from '@/lib/spaces-direct'
 import { OrgModelKeyDialog } from './org-model-key-dialog'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { useI18n } from '@/i18n'
 
 export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChange }: {
     org: OrgWithSpaces
@@ -32,6 +33,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     onOpenAgents?: (orgId: string) => void
     onMenuOpenChange?: (open: boolean) => void
 }) {
+    const { t } = useI18n()
     const { orgs, refresh } = useSpacesOrgs()
     const [menuOpen, setMenuOpen] = useState(false)
     const [confirmRemove, setConfirmRemove] = useState(false)
@@ -51,7 +53,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     const changeInvitePolicy = (next: string) => {
         if (next !== 'members' && next !== 'admins') return
         setInvitePolicy(org.id, next).catch((err: unknown) => {
-            toast.error(err instanceof Error ? err.message : 'Could not change who can invite')
+            toast.error(err instanceof Error ? err.message : t('server.changeInvitePolicyFailed'))
         })
     }
     const openServer = (server: OrgWithSpaces, spaceId?: string) => {
@@ -61,7 +63,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
     return <>
         <DropdownMenu open={menuOpen} onOpenChange={(open) => { setMenuOpen(open); onMenuOpenChange?.(open) }}>
             <DropdownMenuTrigger asChild>
-                <RowButton type="button" aria-label={`Switch server: ${org.name}`} title={orgs.length > 1 ? 'Switch server · more servers available' : 'Switch server'}
+                <RowButton type="button" aria-label={t('server.switchServerAria', { name: org.name })} title={orgs.length > 1 ? t('server.switchServerMore') : t('server.switchServer')}
                     // The rail's heading (2026-12-07, "no distinction" from the rows below in rowboat): a step bigger and heavier than them.
                     className="flex h-10 w-auto min-w-0 max-w-64 shrink items-center gap-2 px-1.5">
                     <span className="relative isolate flex size-7 shrink-0 items-start justify-start">
@@ -81,55 +83,55 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                     onSelect={() => { if (server.id !== org.id) openServer(server) }}>
                     <OrgMonogram org={server} />
                     <span className="min-w-0 flex-1 truncate">{server.name}</span>
-                    {server.id === org.id && <Check className="size-4 shrink-0" aria-label="Active server" />}
+                    {server.id === org.id && <Check className="size-4 shrink-0" aria-label={t('server.activeServer')} />}
                 </DropdownMenuItem>)}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => void copySpacesLink(orgUrl(org.address))}><LinkIcon className="size-4" /> Copy server link</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void copySpacesLink(orgUrl(org.address))}><LinkIcon className="size-4" /> {t('server.copyServerLink')}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={(event) => {
                     event.preventDefault()
                     setMenuOpen(false)
                     if (onOpenAgents) return onOpenAgents(org.id)
                     setAgentsOpen(true)
                     onMenuOpenChange?.(true)
-                }}><Bot className="size-4" /> Agents and bots</DropdownMenuItem>
+                }}><Bot className="size-4" /> {t('server.agentsAndBots')}</DropdownMenuItem>
                 {isAdmin && <DropdownMenuItem onSelect={(event) => {
                     event.preventDefault()
                     setMenuOpen(false)
                     setLogoOpen(true)
                     onMenuOpenChange?.(true)
-                }}><ImageIcon className="size-4" /> Organization logo</DropdownMenuItem>}
+                }}><ImageIcon className="size-4" /> {t('server.orgLogo')}</DropdownMenuItem>}
                 {/* The org's own OpenRouter key (2026-12-20): its space agents bill to it instead of Rowboat credits. */}
                 {isAdmin && <DropdownMenuItem onSelect={(event) => {
                     event.preventDefault()
                     setMenuOpen(false)
                     setModelKeyOpen(true)
                     onMenuOpenChange?.(true)
-                }}><KeyRound className="size-4" /> OpenRouter key</DropdownMenuItem>}
+                }}><KeyRound className="size-4" /> {t('server.openRouterKey')}</DropdownMenuItem>}
                 {isAdmin && <DropdownMenuSub>
-                    <DropdownMenuSubTrigger><UserPlus className="size-4" /> Who can invite</DropdownMenuSubTrigger>
+                    <DropdownMenuSubTrigger><UserPlus className="size-4" /> {t('server.whoCanInvite')}</DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
                         <DropdownMenuRadioGroup value={invitePolicy} onValueChange={changeInvitePolicy}>
-                            <DropdownMenuRadioItem value="members">Everyone</DropdownMenuRadioItem>
-                            <DropdownMenuRadioItem value="admins">Admins only</DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem value="members">{t('server.inviteEveryone')}</DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem value="admins">{t('server.inviteAdminsOnly')}</DropdownMenuRadioItem>
                         </DropdownMenuRadioGroup>
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>}
                 <DropdownMenuSeparator />
                 {/* The dialogs are hosted once in App (lib/server-dialog.ts); a finished one lands in the new server itself. */}
-                <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'create' })}><Plus className="size-4" /> Create an organization</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'create' })}><Plus className="size-4" /> {t('server.createOrg')}</DropdownMenuItem>
                 {isAdmin && <DropdownMenuItem onSelect={(event) => {
                     event.preventDefault()
                     setMenuOpen(false)
                     setImportOpen(true)
                     onMenuOpenChange?.(true)
-                }}><FileInput className="size-4" /> Import from Slack</DropdownMenuItem>}
+                }}><FileInput className="size-4" /> {t('server.importFromSlack')}</DropdownMenuItem>}
                 {isAdmin && slackAvailable && <DropdownMenuItem onSelect={(event) => {
                     event.preventDefault()
                     setMenuOpen(false)
                     setSlackOpen(true)
                     onMenuOpenChange?.(true)
-                }}><SlackIcon className="size-4" /> Slack workspaces</DropdownMenuItem>}
-                <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'join' })}><LogIn className="size-4" /> Join a server</DropdownMenuItem>
+                }}><SlackIcon className="size-4" /> {t('server.slackWorkspaces')}</DropdownMenuItem>}
+                <DropdownMenuItem onSelect={() => openServerDialog({ kind: 'join' })}><LogIn className="size-4" /> {t('server.joinServer')}</DropdownMenuItem>
                 {/* Desktop only (2026-12-10): a server is removed from this computer's list, and the
                     web app keeps no such list; spaces:removeOrg isn't served in the browser. */}
                 {LOCAL_RUNTIME && <>
@@ -139,7 +141,7 @@ export function ServerSwitcher({ org, onOpenSpace, onOpenAgents, onMenuOpenChang
                         setMenuOpen(false)
                         setConfirmRemove(true)
                         onMenuOpenChange?.(true)
-                    }}><Trash2 className="size-4" />Remove server</DropdownMenuItem>
+                    }}><Trash2 className="size-4" />{t('server.removeServer')}</DropdownMenuItem>
                 </>}
             </DropdownMenuContent>
         </DropdownMenu>

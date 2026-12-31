@@ -7,6 +7,7 @@ import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { TextButton } from '@/components/kit/button'
 import { EmptyState } from '@/components/kit/page'
 import { CompactActivitySkeleton } from '@/components/spaces/spaces-skeleton'
+import { useI18n } from '@/i18n'
 
 const LIMIT = 45
 
@@ -27,6 +28,7 @@ export function RecentActivity({ orgId, active = true, onOpenMessage, onOpenActi
         const cached = lastPage.get(orgId)
         return cached ? { orgId, page: cached } : null
     })
+    const { t } = useI18n()
     const [error, setError] = useState<string | null>(null)
     const [retry, setRetry] = useState(0)
     const page = result?.orgId === orgId ? result.page : lastPage.get(orgId) ?? null
@@ -61,13 +63,13 @@ export function RecentActivity({ orgId, active = true, onOpenMessage, onOpenActi
         return () => { disposed = true; off(); if (timer) clearTimeout(timer) }
     }, [orgId, active, retry])
 
-    return <section aria-label="Recent activity">
+    return <section aria-label={t('recentActivity.aria')}>
         {error && <div className="px-2 py-2 text-sm text-muted-foreground">
             <p>{error}</p>
-            <TextButton type="button" variant="link" onClick={() => setRetry((v) => v + 1)} className="mt-1 inline-block">Retry activity</TextButton>
+            <TextButton type="button" variant="link" onClick={() => setRetry((v) => v + 1)} className="mt-1 inline-block">{t('recentActivity.retry')}</TextButton>
         </div>}
         {!page && !error && <CompactActivitySkeleton />}
-        {page?.items.length === 0 && <EmptyState title="No activity yet" />}
+        {page?.items.length === 0 && <EmptyState title={t('activity.noActivityYet')} />}
         <ul className="flex flex-col gap-0.5">
             {page?.items.slice(0, LIMIT).map((item) => <li key={item.id}>
                 <ActivityRow item={item} names={names} spaceNames={spaceNames} onOpen={() => onOpenMessage(targetOf(orgId, item))} />
@@ -75,7 +77,7 @@ export function RecentActivity({ orgId, active = true, onOpenMessage, onOpenActi
         </ul>
         {onOpenActivity && <TextButton type="button" variant="muted" onClick={() => onOpenActivity(orgId)}
             className="mx-2 my-3 inline-block text-sm">
-            View all activity
+            {t('recentActivity.viewAll')}
         </TextButton>}
     </section>
 }

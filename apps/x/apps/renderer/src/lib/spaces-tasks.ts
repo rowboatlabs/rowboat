@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { spaces } from '@x/shared'
 import { subscribeSpacesFeed } from '@/lib/spaces-feed'
 import { invokeSpace } from '@/lib/spaces-invoke'
+import { getIntlLocale, t } from '@/i18n'
 
 // Tasks in the renderer (2026-12-01, "pods, org charts and tasks"; harbor
 // spec §7 Tasks). Tasks live in one module store per space, fed three ways: a
@@ -200,6 +201,27 @@ export const TASK_STATUSES = Object.keys(TASK_STATUS_LABEL) as spaces.TaskStatus
 export type TaskColumnId = 'open' | 'in_progress' | 'blocked' | 'in_review' | 'done'
 
 /** The Board, left to right. The two ends share the last column: both are work that is over. */
+export function getTaskStatusLabel(status: spaces.TaskStatus): string {
+    switch (status) {
+        case 'open': return t('tasks.statusOpen')
+        case 'in_progress': return t('tasks.statusInProgress')
+        case 'blocked': return t('tasks.statusBlocked')
+        case 'in_review': return t('tasks.statusInReview')
+        case 'done': return t('tasks.statusDone')
+        case 'cancelled': return t('tasks.statusCancelled')
+    }
+}
+
+export function getTaskColumns(): ReadonlyArray<{ id: TaskColumnId; label: string; statuses: readonly spaces.TaskStatus[] }> {
+    return [
+        { id: 'open', label: t('tasks.statusOpen'), statuses: ['open'] },
+        { id: 'in_progress', label: t('tasks.statusInProgress'), statuses: ['in_progress'] },
+        { id: 'blocked', label: t('tasks.statusBlocked'), statuses: ['blocked'] },
+        { id: 'in_review', label: t('tasks.statusInReview'), statuses: ['in_review'] },
+        { id: 'done', label: t('tasks.statusDone'), statuses: ['done', 'cancelled'] },
+    ]
+}
+
 export const TASK_COLUMNS: ReadonlyArray<{ id: TaskColumnId; label: string; statuses: readonly spaces.TaskStatus[] }> = [
     { id: 'open', label: 'Open', statuses: ['open'] },
     { id: 'in_progress', label: 'In progress', statuses: ['in_progress'] },
@@ -270,9 +292,9 @@ export function waitsOnLine(task: Pick<Task, 'waitsOn'>, refs: readonly Ref[]): 
     const waiting = waitingOn(task, refs)
     if (waiting.length === 0) return null
     const titles = waiting.flatMap((ref) => (ref.title ? [ref.title] : []))
-    if (titles.length === 0) return waiting.length === 1 ? 'Waits on a task you can’t see' : `Waits on ${waiting.length} tasks you can’t see`
+    if (titles.length === 0) return waiting.length === 1 ? t('tasks.waitsOnHiddenOne') : t('tasks.waitsOnHiddenMany', { count: waiting.length })
     const more = waiting.length - 1
-    return `Waits on: ${titles[0]}${more > 0 ? ` and ${more} more` : ''}`
+    return more > 0 ? t('tasks.waitsOnMore', { title: titles[0]!, more }) : t('tasks.waitsOnOne', { title: titles[0]! })
 }
 
 /** Why a task is not moving, in one quiet line: the reason it is blocked, or what it waits on. Nothing when it is moving. */
@@ -290,7 +312,7 @@ export function dueLabel(task: Pick<Task, 'due' | 'status'>, today = todayDate()
     if (!task.due) return null
     const day = new Date(`${task.due}T12:00:00`)
     const sameYear = task.due.slice(0, 4) === today.slice(0, 4)
-    const text = task.due === today ? 'Due today' : `Due ${day.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })}`
+    const text = task.due === today ? t('time.dueToday') : t('time.dueDate', { date: day.toLocaleDateString(getIntlLocale(), { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) }) })
     return { text, overdue: spaces.taskIsLive(task.status) && task.due < today }
 }
 

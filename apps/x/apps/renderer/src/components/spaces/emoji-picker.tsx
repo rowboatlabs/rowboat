@@ -3,6 +3,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popove
 import { EMOJI, frequentEmoji, noteEmojiUsed, searchEmoji } from '@/lib/emoji-data'
 import { SearchField } from '@/components/kit/search-field'
 import { Pressable } from '@/components/kit/button'
+import { useI18n } from '@/i18n'
 
 // The full emoji picker — search + a frequently-used row over the curated
 // set. Replaces the fixed 12-emoji palette everywhere reactions are picked;
@@ -54,6 +55,7 @@ export function EmojiPickerPopover({ onPick, onOpenChange, children }: {
     }
     // Snapshot the frequent row per open — reacting must not reshuffle the
     // grid under the cursor.
+    const { t } = useI18n()
     const frequent = useMemo(() => (open ? frequentEmoji(16) : []), [open])
     const q = query.trim().toLowerCase()
     const results = q ? searchEmoji(q, 64) : null
@@ -68,7 +70,7 @@ export function EmojiPickerPopover({ onPick, onOpenChange, children }: {
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onClear={() => setQuery('')}
-                    placeholder="Search emoji"
+                    placeholder={t('emoji.searchPlaceholder')}
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                             e.preventDefault()
@@ -86,19 +88,19 @@ export function EmojiPickerPopover({ onPick, onOpenChange, children }: {
                                 ))}
                             </div>
                         ) : (
-                            <div className="px-1 py-3 text-sm text-muted-foreground">No emoji match.</div>
+                            <div className="px-1 py-3 text-sm text-muted-foreground">{t('emoji.noMatch')}</div>
                         )
                     ) : (
                         <>
                             <div className="px-1 pb-0.5 pt-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                Frequently used
+                                {t('emoji.frequentlyUsed')}
                             </div>
                             <div className="grid grid-cols-8 gap-0.5">
                                 {frequent.map((e) => (
                                     <EmojiButton key={e} emoji={e} onPick={pick} />
                                 ))}
                             </div>
-                            <div className="px-1 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">All</div>
+                            <div className="px-1 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('common.all')}</div>
                             {gridReady ? (
                                 <div className="grid grid-cols-8 gap-0.5">
                                     {EMOJI.map((entry) => (

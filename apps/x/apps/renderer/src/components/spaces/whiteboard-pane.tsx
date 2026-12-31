@@ -35,6 +35,7 @@ import { Input } from '@/components/kit/input'
 import { useTheme } from '@/contexts/theme-context'
 import { useSpaceLive, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { LoadingState } from '@/components/kit/page'
+import { t, useI18n } from '@/i18n'
 
 // A shared board (Excalidraw), synced Excalidraw's own way on top of the
 // spaces live channel: per-element last-writer-wins. Every element carries
@@ -143,6 +144,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
     onClose: () => void
 }) {
     const { member, writable } = useSpaceAccess()
+    const { locale } = useI18n()
     const { resolvedTheme } = useTheme()
     const [load, setLoad] = useState<LoadState>({ phase: 'loading' })
     const [retryTick, setRetryTick] = useState(0)
@@ -511,7 +513,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
 
     if (load.phase === 'loading') {
         return (
-            <LoadingState align="center" label="Opening board…" className="flex-1 justify-center" />
+            <LoadingState align="center" label={t('whiteboard.opening')} className="flex-1 justify-center" />
         )
     }
 
@@ -552,6 +554,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                 onChange={writable ? onChange : undefined}
                 onPointerUpdate={writable ? onPointerUpdate : undefined}
                 theme={resolvedTheme}
+                langCode={locale === 'zh-CN' ? 'zh-CN' : 'en'}
                 isCollaborating
                 autoFocus
                 UIOptions={{
@@ -568,10 +571,10 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                 // switcher — then live collaborator avatars, same hue as each
                 // person's cursor.
                 renderTopRightUI={() => (
-                    <div className="flex items-center gap-2">
+                    <div className="wb-top-right-ui flex items-center gap-1.5 pr-2">
                         <IconButton
-                            label="Copy board link"
-                            tooltip="Copy board link"
+                            label={t('whiteboard.copyLink')}
+                            tooltip={t('whiteboard.copyLink')}
                             variant="overlay"
                             size="xl"
                             onClick={() => void copySpacesLink(spaces.assetUrl(org.address, space.id, boardId))}
@@ -579,8 +582,8 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                             <LinkIcon className="size-4" />
                         </IconButton>
                         <IconButton
-                            label="Close board"
-                            tooltip="Close the board"
+                            label={t('whiteboard.close')}
+                            tooltip={t('whiteboard.closeTooltip')}
                             variant="overlay"
                             size="xl"
                             onClick={onClose}
@@ -592,10 +595,10 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                                 <Button
                                     variant="outline"
                                     size="lg"
-                                    tooltip="Switch board"
+                                    tooltip={t('whiteboard.switch')}
                                 >
                                     <PenTool className="size-3.5 text-muted-foreground" />
-                                    <span className="max-w-40 truncate">{spaces.whiteboardDisplayName(boardPath)}</span>
+                                    <span className="max-w-28 truncate">{spaces.whiteboardDisplayName(boardPath)}</span>
                                     <ChevronDown className="size-3 text-muted-foreground" />
                                 </Button>
                             </PopoverTrigger>
@@ -621,7 +624,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                                         variant="inline"
                                         size="md"
                                         disabled={!writable}
-                                        placeholder="New board…"
+                                        placeholder={t('whiteboard.newPlaceholder')}
                                         className="text-sm"
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter') submitNewBoard(e.currentTarget.value)
@@ -671,7 +674,7 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
                             <PenTool className="size-9 text-muted-foreground" />
                         </WelcomeScreen.Center.Logo>
                         <WelcomeScreen.Center.Heading>
-                            Draw together — everyone in this space sees it live.
+                            {t('whiteboard.welcomeHeading')}
                         </WelcomeScreen.Center.Heading>
                     </WelcomeScreen.Center>
                 </WelcomeScreen>

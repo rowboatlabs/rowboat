@@ -5,12 +5,14 @@ import { Bot, Plug, Users } from 'lucide-react'
 import type { spaces } from '@x/shared'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { MemberAvatar, MemberKindBadge, MemberProfilePopover } from './atoms'
+import { useI18n } from '@/i18n'
 
 export function MemberDirectory({ members, here, selfId }: {
     members: readonly spaces.Member[]
     here: ReadonlySet<string>
     selfId: string
 }) {
+    const { t } = useI18n()
     const roster = [...members].sort((a, b) =>
         Number(here.has(b.id)) - Number(here.has(a.id)) || a.displayName.localeCompare(b.displayName))
     // Account kind, not acting mode, keeps people represented by an agent in
@@ -20,13 +22,13 @@ export function MemberDirectory({ members, here, selfId }: {
     // space that has one.
     const connections = roster.filter((m) => isConnectionMember(m))
     const groups = [
-        { id: 'people', label: 'People', icon: Users, members: roster.filter((m) => m.kind !== 'agent'), empty: 'No people in this space.' },
-        { id: 'integrations', label: 'Agents', icon: Bot, members: roster.filter((m) => m.kind === 'agent' && !isConnectionMember(m)), empty: 'No agents in this space.' },
-        ...(connections.length > 0 ? [{ id: 'connections', label: 'Connections', icon: Plug, members: connections, empty: '' }] : []),
+        { id: 'people', label: t('sidebar.people'), icon: Users, members: roster.filter((m) => m.kind !== 'agent'), empty: t('members.noPeople') },
+        { id: 'integrations', label: t('sidebar.agents'), icon: Bot, members: roster.filter((m) => m.kind === 'agent' && !isConnectionMember(m)), empty: t('members.noAgents') },
+        ...(connections.length > 0 ? [{ id: 'connections', label: t('members.connections'), icon: Plug, members: connections, empty: '' }] : []),
     ]
     return (
         <Tabs defaultValue="people">
-            <TabsList size="sm" aria-label="Member type">
+            <TabsList size="sm" aria-label={t('members.memberTypeAria')}>
                 {groups.map(({ id, label, icon: Icon, members: group }) => (
                     <TabsTrigger key={id} value={id} icon={<Icon aria-hidden="true" />} count={group.length} aria-label={`${label} ${group.length}`}>
                         {label}
@@ -45,12 +47,12 @@ export function MemberDirectory({ members, here, selfId }: {
                                     <MemberAvatar id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} online={m.kind === 'human' ? isHere : undefined} />
                                     <span className="min-w-0 flex-1 truncate text-base">
                                         {m.displayName}
-                                        {m.id === selfId && <span className="text-muted-foreground"> (you)</span>}
+                                        {m.id === selfId && <span className="text-muted-foreground">{t('common.youSuffix')}</span>}
                                     </span>
                                     <MemberKindBadge member={m} />
-                                    {m.role === 'admin' && <Badge>admin</Badge>}
-                                    {m.guest && <Badge>guest</Badge>}
-                                    {isHere && <span className="shrink-0 text-xs text-success">here</span>}
+                                    {m.role === 'admin' && <Badge>{t('role.admin')}</Badge>}
+                                    {m.guest && <Badge>{t('role.guest')}</Badge>}
+                                    {isHere && <span className="shrink-0 text-xs text-success">{t('members.here')}</span>}
                                 </RowButton>
                             </MemberProfilePopover>
                         )

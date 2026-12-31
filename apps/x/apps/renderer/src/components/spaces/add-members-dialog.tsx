@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { mayAdd } from '@/lib/spaces-direct'
 import { SearchField } from '@/components/kit/search-field'
 import { Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // "Add people" (2026-09-29): any member adds existing org members, people or
 // agents, to a space they are in. The candidates are the org roster (the
@@ -27,6 +28,7 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
     open: boolean
     onOpenChange: (open: boolean) => void
 }) {
+    const { t } = useI18n()
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
     const [query, setQuery] = useState('')
@@ -64,10 +66,10 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
         try {
             await invokeSpace('spaces:addMembers', { orgId: org.id, spaceId: space.id, memberIds: [...picked] })
             refreshMembers(org.id, space.id, { force: true })
-            toast.success(picked.size === 1 ? `Added to #${space.name}` : `Added ${picked.size} to #${space.name}`)
+            toast.success(picked.size === 1 ? t('newSpace.addedOne', { name: space.name }) : t('newSpace.addedMany', { count: picked.size, name: space.name }))
             onOpenChange(false)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not add them')
+            toast.error(err instanceof Error ? err.message : t('newSpace.addFailed'))
         } finally {
             setAdding(false)
         }
@@ -77,14 +79,14 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent size="sm" className="gap-0 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
                 <DialogHeader className="px-4 pb-2 pt-4">
-                    <DialogTitle className="text-base">Add people to #{space.name}</DialogTitle>
-                    <DialogDescription className="text-sm">People and agents in {org.name}. They’ll see #{space.name} in their sidebar.</DialogDescription>
+                    <DialogTitle className="text-base">{t('addMembers.title', { name: space.name })}</DialogTitle>
+                    <DialogDescription className="text-sm">{t('addMembers.desc', { org: org.name, name: space.name })}</DialogDescription>
                 </DialogHeader>
                 <div className="px-3 pb-2">
                     <SearchField
                         autoFocus
                         value={query}
-                        placeholder="Search by name"
+                        placeholder={t('newSpace.searchByName')}
                         onChange={(e) => setQuery(e.target.value)}
                         onClear={() => setQuery('')}
                     />
@@ -92,7 +94,7 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
                 <div className="max-h-72 overflow-y-auto border-t border-border p-1.5">
                     {candidates.length === 0 ? (
                         <div className="px-2 py-6 text-center text-sm text-muted-foreground">
-                            {query.trim() ? 'No one matches.' : `Everyone in ${org.name} is already in #${space.name}.`}
+                            {query.trim() ? t('picker.noOneMatches') : t('addMembers.everyoneInSpace', { org: org.name, name: space.name })}
                         </div>
                     ) : (
                         candidates.map((m) => {
@@ -121,7 +123,7 @@ export function AddMembersDialog({ org, space, members, open, onOpenChange, kind
                 <DialogFooter className="border-t border-border px-3 py-2">
                     <Button size="sm" disabled={picked.size === 0 || adding} onClick={() => void add()}>
                         {adding && <Spinner size="sm" />}
-                        {picked.size > 1 ? `Add ${picked.size}` : 'Add'}
+                        {picked.size > 1 ? t('newSpace.addCount', { count: picked.size }) : t('common.add')}
                     </Button>
                 </DialogFooter>
             </DialogContent>

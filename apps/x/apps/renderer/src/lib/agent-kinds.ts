@@ -24,6 +24,7 @@ import replicasLogo from '@/assets/agents/replicas/logo.png'
 import replicasLogoDark from '@/assets/agents/replicas/logo-dark.png'
 import { agentChoices as sharedAgentChoices, type AgentChoice } from '@x/shared/dist/agent-onboarding.js'
 import { museSetupMessage, SIGNAL_PLACEHOLDER } from '@x/shared/dist/muse-agent.js'
+import { t } from '@/i18n'
 
 // What an agent is, how Harbor reaches it, and how you set one up (Harbor spec
 // §4 Agent members and §8 Connectors, 2026-09-30). Harbor stores every agent's
@@ -137,15 +138,15 @@ export function agentLabel(kind: string | undefined, connection: string | undefi
     const platform = connection ? PLATFORMS[connection] : undefined
     const what = kindInfo(kind).label
     // A bot is its own platform: "PostHog bot", not "PostHog · via PostHog".
-    if (isBot(kind)) return `${what} bot`
-    if (connection === LOCAL_CONNECTION) return `${what} · local`
-    return platform ? `${what} · via ${platform.label}` : what
+    if (isBot(kind)) return t('agentKind.bot', { what })
+    if (connection === LOCAL_CONNECTION) return t('agentKind.local', { what })
+    return platform ? t('agentKind.viaPlatform', { what, platform: platform.label }) : what
 }
 
 /** "Gagan's Claude Code": a personal agent's suggested name, from its owner's first name (2026-10-26). */
 export function personalAgentName(ownerName: string | undefined, base: string): string {
     const first = ownerName?.trim().split(/\s+/)[0]
-    return first ? `${first}'s ${base}` : base
+    return first ? t('agentKind.personalName', { first, base }) : base
 }
 
 /** Something to paste, with Copy. `secret` values read as their ends on screen and copy whole. */

@@ -6,6 +6,7 @@ import { Button, IconButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { cn } from '@/lib/utils'
 import { Reveal } from '@/components/kit/reveal'
+import { t, useI18n } from '@/i18n'
 
 // A mermaid diagram in a Spaces message (2026-12-05). Streamdown's own block
 // zoomed on the mouse wheel, so scrolling the thread over a diagram zoomed it
@@ -65,10 +66,10 @@ export function SpaceMermaid({ source }: { source: string }) {
         <div data-reveal-host="" className="relative my-3 overflow-hidden rounded-lg border border-border bg-background" data-space-mermaid>
             <Reveal asChild>
                 <Card variant="toolbar" size="none" className="absolute top-1.5 right-1.5 z-10 flex gap-0.5 p-0.5">
-                    <IconButton type="button" size="sm" onClick={copy} tooltip="Copy Mermaid source" label="Copy Mermaid source">
+                    <IconButton type="button" size="sm" onClick={copy} tooltip={t('mermaid.copySource')} label={t('mermaid.copySource')}>
                         {copied ? <Check /> : <Copy />}
                     </IconButton>
-                    <IconButton type="button" size="sm" onClick={() => setExpanded(true)} tooltip="Expand" label="Expand diagram">
+                    <IconButton type="button" size="sm" onClick={() => setExpanded(true)} tooltip={t('mermaid.expand')} label={t('mermaid.expandDiagram')}>
                         <Maximize2 />
                     </IconButton>
                 </Card>
@@ -186,13 +187,13 @@ function ExpandedDiagram({ source }: { source: string }) {
     return (
         <>
             <div className="flex items-center gap-1 pr-8">
-                <DialogTitle className="mr-auto text-base font-medium text-muted-foreground">Diagram</DialogTitle>
+                <DialogTitle className="mr-auto text-base font-medium text-muted-foreground">{t('mermaid.diagram')}</DialogTitle>
                 <span className="mr-2 text-sm text-muted-foreground">Scroll to zoom · drag to move</span>
-                <IconButton type="button" label="Zoom out" tooltip="Zoom out" onClick={() => zoomCentre(1 / ZOOM_STEP)} disabled={!current || current.s <= MIN_SCALE}><Minus /></IconButton>
-                <Button type="button" variant="ghost" size="sm" className="min-w-14 tabular-nums" tooltip="Fit to window" onClick={() => setView(null)}>
+                <IconButton type="button" label={t('graph.zoomOut')} tooltip={t('graph.zoomOut')} onClick={() => zoomCentre(1 / ZOOM_STEP)} disabled={!current || current.s <= MIN_SCALE}><Minus /></IconButton>
+                <Button type="button" variant="ghost" size="sm" className="min-w-14 tabular-nums" tooltip={t('mermaid.fitToWindow')} onClick={() => setView(null)}>
                     {view === null ? 'Fit' : `${Math.round(view.s * 100)}%`}
                 </Button>
-                <IconButton type="button" label="Zoom in" tooltip="Zoom in" onClick={() => zoomCentre(ZOOM_STEP)} disabled={!current || current.s >= MAX_SCALE}><Plus /></IconButton>
+                <IconButton type="button" label={t('graph.zoomIn')} tooltip={t('graph.zoomIn')} onClick={() => zoomCentre(ZOOM_STEP)} disabled={!current || current.s >= MAX_SCALE}><Plus /></IconButton>
             </div>
             <div
                 ref={boxRef}

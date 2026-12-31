@@ -10,6 +10,7 @@ import { loadSpaceCorpus, peekSpaceCorpus, pinnedMessages } from '@/lib/spaces-c
 import { removeSaved, useSaved } from '@/lib/spaces-saved'
 import { formatFeedTime, resolveMentions } from '@/lib/spaces-presentation'
 import { Spinner } from '@/components/kit/page'
+import { t, useI18n } from '@/i18n'
 
 // The header's bookmark panel: two lists over the same gesture — Pinned
 // (shared, the 📌 reaction; everyone sees the same list) and Saved (personal,
@@ -25,7 +26,7 @@ export function messageExcerpt(body: string, memberNames: ReadonlyMap<string, st
         .replace(/[`*_#]/g, '')
         .replace(/\s+/g, ' ')
         .trim()
-    return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat || '(attachment)'
+    return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat || t('bookmarks.attachment')
 }
 
 function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOpen, onRemove }: {
@@ -37,6 +38,7 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
     onOpen: () => void
     onRemove?: (() => void) | undefined
 }) {
+    const { t: tr } = useI18n()
     // A kit row (2026-12-10, "pages look the same"): its remove button shows on
     // hover and on focus, where it was hidden from the keyboard.
     return (
@@ -54,7 +56,7 @@ function BookmarkRow({ authorId, authorName, postedAt, excerpt, topicLabel, onOp
             </ListRowTarget>
             {onRemove && (
                 <ListRowActions reveal>
-                    <IconButton label="Remove from saved" size="xs" onClick={onRemove}>
+                    <IconButton label={tr('bookmarks.removeFromSaved')} size="xs" onClick={onRemove}>
                         <XIcon />
                     </IconButton>
                 </ListRowActions>
@@ -78,6 +80,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
     onNavigate: (rootMessageId: string, messageId: string) => void
     onClose: () => void
 }) {
+    const { t: tr } = useI18n()
     const memberNames = useMemberNames()
     const spaceNames = useSpaceNames(orgId)
     const [tab, setTab] = useState<'pinned' | 'saved'>('pinned')
@@ -105,9 +108,9 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
 
     const pinned = useMemo(() => pinnedMessages(corpus ?? []), [corpus])
     const topicLabel = (rootMessageId: string): string => {
-        if (rootMessageId === streamKey) return 'Messages'
+        if (rootMessageId === streamKey) return tr('tabs.messages')
         const topic = topics.find((t) => t.rootMessageId === rootMessageId)
-        return topic ? resolveMentions(topic.title, memberNames, spaceNames) : 'thread'
+        return topic ? resolveMentions(topic.title, memberNames, spaceNames) : tr('bookmarks.thread')
     }
     const nameOf = (id: string) => memberNames.get(id) ?? id
 
@@ -117,17 +120,16 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
         <div>
 
             <div className="flex items-center gap-1 px-1 pb-1.5 pt-0.5">
-                {(['pinned', 'saved'] as const).map((t) => (
+                {(['pinned', 'saved'] as const).map((kind) => (
                     <Button
-                        key={t}
+                        key={kind}
                         variant="ghost"
                         size="xs"
-                        aria-pressed={tab === t}
-                        onClick={() => setTab(t)}
-                        className="capitalize"
+                        aria-pressed={tab === kind}
+                        onClick={() => setTab(kind)}
                     >
-                        {t === 'pinned' ? <Pin /> : <Bookmark />}
-                        {t}
+                        {kind === 'pinned' ? <Pin /> : <Bookmark />}
+                        {kind === 'pinned' ? tr('bookmarks.pinned') : tr('bookmarks.saved')}
                     </Button>
                 ))}
                 <span className="flex-1" />
@@ -138,7 +140,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                 )}
             </div>
             <div className="max-h-80 overflow-y-auto">
-                {tab === 'pinned' && pinned.length > 0 && <List variant="plain" aria-label="Pinned">
+                {tab === 'pinned' && pinned.length > 0 && <List variant="plain" aria-label={tr('bookmarks.pinned')}>
                     {pinned.map((m) => (
                         <BookmarkRow
                             key={m.id}
@@ -157,10 +159,10 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                 </List>}
                 {tab === 'pinned' && pinned.length === 0 && !loading && (
                     <div className="px-2 py-4 text-sm text-muted-foreground">
-                        Nothing pinned. Pin a message from its ⋯ menu — pins are shared with the whole space.
+                        {tr('bookmarks.emptyPinned')}
                     </div>
                 )}
-                {tab === 'saved' && saved.length > 0 && <List variant="plain" aria-label="Saved">
+                {tab === 'saved' && saved.length > 0 && <List variant="plain" aria-label={tr('bookmarks.saved')}>
                     {saved.map((s) => (
                         <BookmarkRow
                             key={s.messageId}
@@ -179,7 +181,7 @@ export function BookmarksPanel({ orgId, spaceId, streamKey, topics, onNavigate, 
                 </List>}
                 {tab === 'saved' && saved.length === 0 && (
                     <div className="px-2 py-4 text-sm text-muted-foreground">
-                        Nothing saved. Save a message from its ⋯ menu — saved items are just for you.
+                        {tr('bookmarks.emptySaved')}
                     </div>
                 )}
             </div>

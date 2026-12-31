@@ -47,6 +47,7 @@ import { ComposerLinkPreviews } from '@/components/spaces/link-preview-card'
 import { previewUrls, withoutPreviews } from '@/lib/spaces-unfurl'
 import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { useDebounce } from '@/hooks/use-debounce'
+import { useI18n } from '@/i18n'
 
 // The space composer. A plain message box — Enter sends, Shift+Enter breaks a
 // line — with two things layered on: `@` autocompletes the org's people,
@@ -216,6 +217,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
     // exact string a textarea used to hold. Editor callbacks go through
     // latest-closure refs — the instance is created once per mount.
     // ------------------------------------------------------------------
+    const { t } = useI18n()
     const placeholderRef = useRef(placeholder)
     const onTypeRef = useRef(onType)
     const keydownRef = useRef<(view: EditorView, event: KeyboardEvent) => boolean>(() => false)
@@ -300,7 +302,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                 } catch (err) {
                     const message = err instanceof Error ? err.message : 'upload failed'
                     setAttachments((prev) => prev.map((a) => (a.id === id ? { ...a, status: 'error', error: message } : a)))
-                    toast.error(`Could not upload ${name}: ${message}`)
+                    toast.error(t('composer.uploadFailed', { name, message }))
                 }
             })()
         }
@@ -934,7 +936,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
             >
                 {dragOver && (
                     <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-foreground/40 bg-background/90 text-base text-muted-foreground">
-                        Drop to attach
+                        {t('composer.dropToAttach')}
                     </div>
                 )}
                 {recording && (
@@ -943,7 +945,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         <IconButton
                             round
                             onClick={cancelRecording}
-                            label="Cancel recording"
+                            label={t('composer.cancelRecording')}
                         >
                             <XIcon className="size-4" />
                         </IconButton>
@@ -955,7 +957,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     voice.interimText.trim() ? 'text-foreground' : 'text-muted-foreground',
                                 )}
                             >
-                                {voice.interimText.trim() || (finalizing || voice.state === 'submitting' ? 'Finalizing...' : 'Listening...')}
+                                {voice.interimText.trim() || (finalizing || voice.state === 'submitting' ? t('composer.finalizing') : t('composer.listening'))}
                             </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
@@ -964,8 +966,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 round
                                 onClick={() => void stopRecording()}
                                 disabled={!!finalizing || voice.state === 'submitting'}
-                                label="Stop recording"
-                                tooltip="Stop — the text lands in the box to review (↵)"
+                                label={t('composer.stopRecording')}
+                                tooltip={t('composer.stopRecordingTooltip')}
                             >
                                 {finalizing === 'insert' ? (
                                     <Spinner size="md" />
@@ -978,8 +980,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 round
                                 onClick={() => void sendRecording()}
                                 disabled={!!finalizing || voice.state === 'submitting'}
-                                label="Stop and send"
-                                tooltip="Send it straight away (⌘↵)"
+                                label={t('composer.stopAndSend')}
+                                tooltip={t('composer.stopAndSendTooltip')}
                             >
                                 {finalizing === 'send' ? (
                                     <Spinner size="md" />
@@ -1117,7 +1119,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 <DropdownMenuTrigger asChild>
                                     <IconButton
                                         size="lg"
-                                        label="Add"
+                                        label={t('common.add')}
                                         className="spaces-plus"
                                     >
                                         <Plus className="size-[17px]" />
@@ -1141,8 +1143,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         <DropdownMenuItem onSelect={() => fileInputRef.current?.click()} className="items-start">
                                             <Paperclip className="mt-0.5" />
                                             <span className="flex flex-col">
-                                                <span>Attach files</span>
-                                                <span className="text-sm text-muted-foreground">or drop them anywhere</span>
+                                                <span>{t('composer.attachFiles')}</span>
+                                                <span className="text-sm text-muted-foreground">{t('composer.orDropAnywhere')}</span>
                                             </span>
                                         </DropdownMenuItem>
                                     )}
@@ -1150,15 +1152,15 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         <DropdownMenuItem onSelect={() => setSecretOpen(true)} className="items-start">
                                             <KeyRound className="mt-0.5" />
                                             <span className="flex flex-col">
-                                                <span>Add a secret</span>
-                                                <span className="text-sm text-muted-foreground">only the people and agents you mention see it</span>
+                                                <span>{t('composer.addSecret')}</span>
+                                                <span className="text-sm text-muted-foreground">{t('composer.addSecretHint')}</span>
                                             </span>
                                         </DropdownMenuItem>
                                     )}
                                     {onCreatePoll && (
                                         <DropdownMenuItem onSelect={onCreatePoll}>
                                             <BarChart3 />
-                                            <span>Create a poll</span>
+                                            <span>{t('composer.createPoll')}</span>
                                             <DropdownMenuShortcut className="tracking-normal">/poll</DropdownMenuShortcut>
                                         </DropdownMenuItem>
                                     )}
@@ -1177,7 +1179,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             <TooltipTrigger asChild>
                                 <IconButton
                                     size="lg"
-                                    label="Formatting"
+                                    label={t('composer.formatting')}
                                     aria-pressed={formattingOpen}
                                     // Keep the editor focused (and its selection alive) through the click.
                                     onMouseDown={(e) => e.preventDefault()}
@@ -1186,7 +1188,7 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     <Type />
                                 </IconButton>
                             </TooltipTrigger>
-                            <TooltipContent side="top">Formatting</TooltipContent>
+                            <TooltipContent side="top">{t('composer.formatting')}</TooltipContent>
                         </Tooltip>
                         {autoRoute && (
                             <>
@@ -1197,11 +1199,11 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                     onClick={autoRoute.onToggle}
                                     aria-pressed={autoRoute.mode !== 'off'}
                                     tooltip={autoRoute.mode !== 'off'
-                                        ? 'Auto on: Jev decides at send time whether this is a new message or a reply to an open thread. Click to turn off'
-                                        : 'Auto: let Jev decide whether this is a new message or a reply to an open thread'}
+                                        ? t('composer.autoRouteOnTooltip')
+                                        : t('composer.autoRouteOffTooltip')}
                                 >
                                     <Route className="size-3.5 shrink-0" />
-                                    <span>Auto</span>
+                                    <span>{t('composer.auto')}</span>
                                 </Button>
                                 {autoRoute.mode !== 'off' && (
                                     /* The mode pill cycles, like the permission pill beside @rowboat. */
@@ -1211,11 +1213,11 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         pill
                                         onClick={() => autoRoute.onModeChange(autoRoute.mode === 'preview' ? 'post' : 'preview')}
                                         tooltip={autoRoute.mode === 'preview'
-                                            ? 'Preview: a reply opens its thread with the text staged for you to send. Click to post replies straight away'
-                                            : 'Post: a reply is sent to its thread straight away. Click to preview replies in the thread first'}
+                                            ? t('composer.autoPreviewTooltip')
+                                            : t('composer.autoPostTooltip')}
                                     >
                                         {autoRoute.mode === 'preview' ? <Eye className="size-3.5 shrink-0" /> : <Send className="size-3.5 shrink-0" />}
-                                        <span>{autoRoute.mode === 'preview' ? 'Preview' : 'Post'}</span>
+                                        <span>{autoRoute.mode === 'preview' ? t('browse.preview') : t('calendar.post')}</span>
                                     </Button>
                                 )}
                             </>
@@ -1225,17 +1227,17 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                         {mentioned && (
                             <>
                                 <span className="mx-0.5 h-4 w-px bg-border" />
-                                <span className="text-xs text-muted-foreground">runs as your Rowboat</span>
-                                <ModelSelector value={model} onChange={setModel} defaultOption={{ label: 'Assistant model' }} effortSelectable />
+                                <span className="text-xs text-muted-foreground">{t('composer.runsAsRowboat')}</span>
+                                <ModelSelector value={model} onChange={setModel} defaultOption={{ label: t('composer.assistantModel') }} effortSelectable />
                                 <Button
                                     variant={permissionMode === 'auto' ? 'secondary' : 'ghost'}
                                     size="sm"
                                     pill
                                     onClick={() => setPermissionMode((m) => (m === 'auto' ? 'manual' : 'auto'))}
-                                    tooltip={permissionMode === 'auto' ? 'Auto-permission on — click for manual approval prompts' : 'Manual approval prompts — click for auto-permission'}
+                                    tooltip={permissionMode === 'auto' ? t('composer.autoPermTooltip') : t('composer.manualPermTooltip')}
                                 >
                                     <ShieldCheck className="size-3.5 shrink-0" />
-                                    <span>{permissionMode === 'auto' ? 'Auto' : 'Manual'}</span>
+                                    <span>{permissionMode === 'auto' ? t('composer.auto') : t('composer.manual')}</span>
                                 </Button>
                                 <SearchMenu
                                     searchAvailable
@@ -1249,10 +1251,10 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                         pill
                                         onClick={() => setCodeMode((m) => (m ? null : 'claude'))}
                                         aria-pressed={!!codeMode}
-                                        tooltip={codeMode ? 'Terminal on (Claude Code) — click to turn off' : 'Let it use the terminal / code tools'}
+                                        tooltip={codeMode ? t('composer.terminalOnTooltip') : t('composer.terminalOffTooltip')}
                                     >
                                         <Terminal className="size-4 shrink-0" />
-                                        {codeMode && <span className="ml-1.5 text-sm font-medium">Terminal</span>}
+                                        {codeMode && <span className="ml-1.5 text-sm font-medium">{t('composer.terminal')}</span>}
                                     </Button>
                                 )}
                             </>
@@ -1263,8 +1265,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                                 <DropdownMenuTrigger asChild>
                                     <IconButton
                                         size="lg"
-                                        label="Send later"
-                                        tooltip="Send later"
+                                        label={t('composer.sendLater')}
+                                        tooltip={t('composer.sendLater')}
                                         disabled={busy || uploading}
                                     >
                                         <Clock />
@@ -1283,8 +1285,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             <IconButton
                                 size="lg"
                                 onClick={startRecording}
-                                label="Voice input"
-                                tooltip="Voice input"
+                                label={t('composer.voiceInput')}
+                                tooltip={t('composer.voiceInput')}
                             >
                                 <Mic />
                             </IconButton>
@@ -1295,8 +1297,8 @@ export function Composer({ placeholder, onSend, onSchedule, onCreatePoll, busy, 
                             size="lg"
                             onClick={() => void send()}
                             disabled={!canSend}
-                            label="Send"
-                            tooltip={uploading ? 'Waiting for uploads…' : 'Send (↵ · Shift+↵ for a new line)'}
+                            label={t('composer.send')}
+                            tooltip={uploading ? t('composer.waitingForUploads') : t('composer.sendTooltip')}
                         >
                             {busy ? <Spinner size="sm" /> : <ArrowUp className="size-3.5" />}
                         </IconButton>

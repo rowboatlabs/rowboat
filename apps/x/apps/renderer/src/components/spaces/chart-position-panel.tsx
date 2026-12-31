@@ -9,9 +9,10 @@ import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { otherPositionsOf } from '@/lib/spaces-chart'
 import { memberLabel } from '@/lib/spaces-direct'
-import { TASK_STATUS_LABEL, loadSpaceTasks, taskStamp, useSpaceTasks } from '@/lib/spaces-tasks'
+import { getTaskStatusLabel, loadSpaceTasks, taskStamp, useSpaceTasks } from '@/lib/spaces-tasks'
 import { cn } from '@/lib/utils'
 import { SectionTitle, Spinner } from '@/components/kit/page'
+import { t, useI18n } from '@/i18n'
 
 // One position, opened from its box (2026-12-01, "pods, org charts and
 // tasks"; a tree of positions with named teams since 2026-12-02): the job,
@@ -91,7 +92,7 @@ function Manual({ orgId, spaceId, manual, onOpenFile }: { orgId: string; spaceId
         let cancelled = false
         window.ipc.invoke('spaces:readAsset', { orgId, spaceId, assetId: manual.assetId }).then(
             (asset) => { if (!cancelled) setRead({ assetId: manual.assetId, content: asset.content }) },
-            (err: unknown) => { if (!cancelled) setRead({ assetId: manual.assetId, error: err instanceof Error ? err.message : 'Could not read the manual' }) },
+            (err: unknown) => { if (!cancelled) setRead({ assetId: manual.assetId, error: err instanceof Error ? err.message : t('chart.readManualFailed') }) },
         )
         return () => { cancelled = true }
     }, [orgId, spaceId, manual.assetId])
@@ -102,13 +103,13 @@ function Manual({ orgId, spaceId, manual, onOpenFile }: { orgId: string; spaceId
                 <FileText aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 truncate font-mono text-sm" title={manual.path}>{manual.path}</span>
             </div>
-            {!shown && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner size="xs" /> Reading…</p>}
+            {!shown && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner size="xs" /> {t('chart.readingEllipsis')}</p>}
             {shown?.error && <p role="alert" className="text-sm text-muted-foreground">{shown.error}</p>}
             {shown?.content !== undefined && (shown.content.trim()
                 ? <Card data-manual-preview variant="soft" size="sm" className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto')}><SpaceMarkdown body={shown.content} /></Card>
-                : <p className="text-sm text-muted-foreground">The file is empty.</p>)}
+                : <p className="text-sm text-muted-foreground">{t('chart.fileEmpty')}</p>)}
             <TextButton variant="link" onClick={() => onOpenFile(spaceId, manual.assetId)} className="inline-flex items-center gap-1.5 self-start text-sm font-medium">
-                <ExternalLink aria-hidden="true" className="size-3.5" />Open the file
+                <ExternalLink aria-hidden="true" className="size-3.5" />{t('chart.openTheFile')}
             </TextButton>
         </div>
     )
@@ -119,7 +120,7 @@ function TaskLine({ task, onOpen }: { task: spaces.Task; onOpen: () => void }) {
         <li className="flex min-h-7 items-center gap-2 text-sm">
             <span aria-hidden="true" className="space-task-dot" data-status={task.status} />
             <TextButton variant="inherit" onClick={onOpen} className="min-w-0 truncate" tooltip={task.title}>{task.title}</TextButton>
-            <span className="ml-auto shrink-0 text-sm text-muted-foreground">{TASK_STATUS_LABEL[task.status]}</span>
+            <span className="ml-auto shrink-0 text-sm text-muted-foreground">{getTaskStatusLabel(task.status)}</span>
         </li>
     )
 }
@@ -152,12 +153,13 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
     const reports = spaces.directReports(chart, position.id)
     const others = otherPositionsOf(chart, position)
     const tasks = useSpaceTasks(orgId, spaceId ?? '')
+    const { t: tr } = useI18n()
     const [tasksError, setTasksError] = useState<string | null>(null)
     useEffect(() => {
         if (!readable || !spaceId) return
         let cancelled = false
         setTasksError(null)
-        loadSpaceTasks(orgId, spaceId).catch((err: unknown) => { if (!cancelled) setTasksError(err instanceof Error ? err.message : 'Could not load this position’s tasks') })
+        loadSpaceTasks(orgId, spaceId).catch((err: unknown) => { if (!cancelled) setTasksError(err instanceof Error ? err.message : tr('chart.loadPositionTasksFailed')) })
         return () => { cancelled = true }
         // Asked again when the chart says the position's work moved, so the lists follow the box.
     }, [orgId, spaceId, position.liveTasks, position.current?.taskId, position.current?.status, readable])
@@ -165,7 +167,7 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
     const Mark = team?.visibility === 'private' ? Lock : Hash
 
     return (
-        <aside aria-label={`Position ${position.title}`} data-position-panel={position.id} className="flex w-[360px] max-w-[85vw] shrink-0 flex-col overflow-y-auto border-l border-border bg-background">
+        <aside aria-label={tr('chart.positionAria', { title: position.title })} data-position-panel={position.id} className="flex w-[360px] max-w-[85vw] shrink-0 flex-col overflow-y-auto border-l border-border bg-background">
             <header className="flex items-start gap-2 px-4 pb-3 pt-4">
                 <div className="min-w-0 flex-1">
                     <SectionTitle className="flex flex-wrap items-center gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
@@ -174,43 +176,43 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                     {/* Its team and channel: the nearest named team at or above it, else the default team's channel. */}
                     {channelName && (
                         <TextButton variant="muted" disabled={!spaceId} aria-label={team ? (team.spaceName !== team.name ? `${team.name} in #${team.spaceName}` : team.name) : `#${channelName}`} onClick={() => { if (spaceId) onOpenSpace(spaceId) }} tooltip={spaceId ? `Open #${channelName}` : undefined} className="mt-1 inline-flex max-w-full items-center gap-1 text-sm">
-                            <Mark aria-label={team?.visibility === 'private' ? 'Private channel' : undefined} aria-hidden={team?.visibility === 'private' ? undefined : true} className="size-3.5 shrink-0" />
+                            <Mark aria-label={team?.visibility === 'private' ? tr('chart.privateChannel') : undefined} aria-hidden={team?.visibility === 'private' ? undefined : true} className="size-3.5 shrink-0" />
                             <span className="truncate">{team ? team.name : channelName}</span>
-                            {team && team.spaceName !== team.name && <span className="truncate">in #{team.spaceName}</span>}
+                            {team && team.spaceName !== team.name && <span className="truncate">{tr('chart.inSpaceName', { name: team.spaceName })}</span>}
                         </TextButton>
                     )}
                 </div>
-                <IconButton label="Close" onClick={onClose} className="-mr-1"><X /></IconButton>
+                <IconButton label={tr('common.close')} onClick={onClose} className="-mr-1"><X /></IconButton>
             </header>
 
             <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5 px-4 pb-4">
-                <Field label="Holder">
+                <Field label={tr('chart.holder')}>
                     {position.holder ? (
                         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                             <MemberAvatar orgId={orgId} avatarUrl={holder?.avatarUrl} id={position.holder} name={holder ? memberLabel(holder) : position.holder} size="sm" agent={holder?.kind === 'agent'} agentKind={holder?.agentKind} />
                             <span className="min-w-0 truncate font-medium">{holder ? memberLabel(holder) : position.holder}</span>
-                            {position.holder === selfId && <span className="text-sm text-muted-foreground">you</span>}
+                            {position.holder === selfId && <span className="text-sm text-muted-foreground">{tr('approval.youLower')}</span>}
                             {holder?.kind === 'agent' && <AgentBadge agentKind={holder.agentKind} agentConnection={holder.agentConnection} />}
-                            {runs && team && <ChartTag data-position-dri variant="info" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
+                            {runs && team && <ChartTag data-position-dri variant="info" title={tr('chart.runsAsDri', { space: team.spaceName })}>DRI</ChartTag>}
                         </span>
-                    ) : <span className="text-muted-foreground">Open: no one holds it yet</span>}
+                    ) : <span className="text-muted-foreground">{tr('chart.openNoHolder')}</span>}
                 </Field>
-                <Field label="Reports to">
+                <Field label={tr('spaceSettings.reportsTo')}>
                     {above === undefined
-                        ? <span className="text-muted-foreground">No one: it is at the top of the chart</span>
+                        ? <span className="text-muted-foreground">{tr('chart.topOfChartDesc')}</span>
                         : 'hidden' in above
-                            ? <span className="text-muted-foreground">a position you can’t see</span>
+                            ? <span className="text-muted-foreground">{tr('chart.hiddenPosition')}</span>
                             : <PositionLink position={above.position} chart={chart} members={members} selfId={selfId} onOpen={onOpenPosition} />}
                 </Field>
                 {reports.length > 0 && (
-                    <Field label="Reports">
+                    <Field label={tr('chart.reports')}>
                         <ul className="flex flex-col gap-1">
                             {reports.map((r) => <li key={r.id} className="min-w-0"><PositionLink position={r} chart={chart} members={members} selfId={selfId} onOpen={onOpenPosition} /></li>)}
                         </ul>
                     </Field>
                 )}
                 {others.length > 0 && (
-                    <Field label="Also holds">
+                    <Field label={tr('chart.alsoHolds')}>
                         <ul className="flex flex-col gap-1">
                             {others.map((other) => <li key={other.id} className="min-w-0"><PositionLink position={other} chart={chart} members={members} selfId={selfId} onOpen={onOpenPosition} holder={false} /></li>)}
                         </ul>
@@ -218,7 +220,7 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                 )}
             </dl>
 
-            <Part title="Manual">
+            <Part title={tr('chart.manual')}>
                 {draftManual ? (
                     <div className="flex flex-col gap-2">
                         <div className="flex min-w-0 items-center gap-1.5 text-sm">
@@ -226,22 +228,22 @@ export function ChartPositionPanel({ orgId, chart, position, members, selfId, ca
                             <span className="min-w-0 truncate font-mono text-sm" title={draftManual.path}>{draftManual.path}</span>
                         </div>
                         <Card data-manual-preview variant="soft" size="sm" className={cn(MESSAGE_PROSE, 'space-chart-manual max-h-72 overflow-y-auto')}><SpaceMarkdown body={draftManual.content} /></Card>
-                        <p className="text-sm text-muted-foreground">Written in the position’s channel when the draft is applied, unless a file is already at that path.</p>
+                        <p className="text-sm text-muted-foreground">{tr('chart.draftManualHint')}</p>
                     </div>
                 ) : position.manual && spaceId
                     ? <Manual orgId={orgId} spaceId={spaceId} manual={position.manual} onOpenFile={onOpenFile} />
-                    : <p className="text-sm text-muted-foreground">No manual. A manual is a file in the position’s channel that says what this job owns and how to do it.</p>}
+                    : <p className="text-sm text-muted-foreground">{tr('chart.noManualHint')}</p>}
             </Part>
 
-            <Part title="Working on" count={working.length}>
+            <Part title={tr('chart.workingOn')} count={working.length}>
                 {tasksError && <p role="alert" className="text-sm text-muted-foreground">{tasksError}</p>}
-                {!tasksError && working.length === 0 && <p className="text-sm text-muted-foreground">{position.holder ? 'Nothing right now.' : 'No tasks are waiting for whoever holds this next.'}</p>}
+                {!tasksError && working.length === 0 && <p className="text-sm text-muted-foreground">{position.holder ? tr('chart.nothingRightNow') : tr('chart.noTasksWaitingHolder')}</p>}
                 {working.length > 0 && <ul className="flex flex-col">{working.map((task) => <TaskLine key={task.id} task={task} onOpen={() => onOpenTask(task.spaceId, task.id)} />)}</ul>}
             </Part>
 
-            <Part title="Done this week" count={done.length}>
+            <Part title={tr('chart.doneThisWeek')} count={done.length}>
                 {done.length === 0
-                    ? <p className="text-sm text-muted-foreground">Nothing finished in the last seven days.</p>
+                    ? <p className="text-sm text-muted-foreground">{tr('chart.nothingFinishedWeek')}</p>
                     : <ul className="flex flex-col">{done.map((task) => <TaskLine key={task.id} task={task} onOpen={() => onOpenTask(task.spaceId, task.id)} />)}</ul>}
             </Part>
         </aside>

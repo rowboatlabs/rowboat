@@ -7,7 +7,8 @@ import { List } from '@/components/kit/list'
 import { EmptyState, SectionTitle } from '@/components/kit/page'
 import { TaskDoneEntry, TaskRow, TaskStatusGlyph, TaskTile, finishedDay } from '@/components/spaces/task-card'
 import { FOLDED_KEY, store, stored, type TasksLayout } from '@/components/spaces/task-layout'
-import { TASK_COLUMNS, doneLog, groupTasks, type TaskColumnId } from '@/lib/spaces-tasks'
+import { getTaskColumns, doneLog, groupTasks, type TaskColumnId } from '@/lib/spaces-tasks'
+import { useI18n } from '@/i18n'
 
 // The three views of a page of tasks: the Board by status, the List grouped
 // by status, and the Done log. They were the body of a space's Tasks tab
@@ -66,6 +67,8 @@ export function TaskViews({ layout, tasks, refs, mine, selectedId, mayWrite, onO
     /** Where a task is, on a page of several spaces' tasks: "#launch". */
     where?: (task: Task) => ReactNode
 }) {
+    const { t } = useI18n()
+    const taskColumns = getTaskColumns()
     const [folded, setFolded] = useState<Partial<Record<TaskColumnId, boolean>>>(() => stored(FOLDED_KEY, (raw) => {
         try { return raw ? JSON.parse(raw) as Partial<Record<TaskColumnId, boolean>> : { done: true } } catch { return { done: true } }
     }))
@@ -105,7 +108,7 @@ export function TaskViews({ layout, tasks, refs, mine, selectedId, mayWrite, onO
 
     if (layout === 'board') return (
         <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto">
-            {TASK_COLUMNS.map((column) => (
+            {taskColumns.map((column) => (
                 // No wash under a column (2026-12-13): the cards' hairlines are the structure; the column lights only as a drop target.
                 <section key={column.id} aria-label={column.label} data-drop={dropOn === column.id}
                     className="space-task-column flex min-h-0 min-w-44 flex-1 basis-0 flex-col rounded-xl"
@@ -123,7 +126,7 @@ export function TaskViews({ layout, tasks, refs, mine, selectedId, mayWrite, onO
                     </SectionTitle>
                     <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-1.5 pb-2">
                         {columns[column.id].map(tile)}
-                        {columns[column.id].length === 0 && <p className="px-1 py-2 text-xs text-muted-foreground">{column.id === 'done' ? 'Nothing finished yet' : 'No tasks'}</p>}
+                        {columns[column.id].length === 0 && <p className="px-1 py-2 text-xs text-muted-foreground">{column.id === 'done' ? t('tasks.nothingFinishedYet') : t('tasks.noTasks')}</p>}
                     </div>
                 </section>
             ))}
@@ -132,8 +135,8 @@ export function TaskViews({ layout, tasks, refs, mine, selectedId, mayWrite, onO
     if (layout === 'done') return (
         <div className="@container">
             {log.length === 0 && (mine
-                ? <EmptyState title="Nothing of yours is finished here yet" />
-                : <EmptyState title="Nothing is finished here yet">A task shows up here when it is done or cancelled, with what came of it.</EmptyState>)}
+                ? <EmptyState title={t('tasks.nothingMineFinished')} />
+                : <EmptyState title={t('tasks.nothingHereFinished')}>{t('tasks.nothingHereFinishedBody')}</EmptyState>)}
             {log.map((group) => (
                 <section key={group.day} aria-label={group.day}>
                     <GroupBand label={group.day} count={group.tasks.length} />
@@ -146,17 +149,17 @@ export function TaskViews({ layout, tasks, refs, mine, selectedId, mayWrite, onO
     )
     return (
         <div>
-            {mine && tasks.length === 0 && <EmptyState title="Nothing here is yours to do or to review" />}
+            {mine && tasks.length === 0 && <EmptyState title={t('tasks.nothingMineHere')} />}
             {LIST_GROUPS.map((group) => {
                 const items = columns[group]
                 if (items.length === 0) return null
                 const open = !folded[group]
-                const label = TASK_COLUMNS.find((c) => c.id === group)!.label
+                const label = taskColumns.find((c) => c.id === group)!.label
                 return (
                     <section key={group} aria-label={label}>
                         <GroupBand label={label} count={items.length} open={open} onToggle={() => toggleGroup(group)} />
                         {open && (
-                            <List variant="plain" aria-label={`${label} tasks`} className="space-task-rows">
+                            <List variant="plain" aria-label={t('tasks.groupTasksAria', { label })} className="space-task-rows">
                                 {items.map((task) => (
                                     <TaskRow key={task.id} task={task} refs={refs} onOpen={() => onOpen(task)} taking={taking === task.id} selected={task.id === selectedId}
                                         {...(where ? { where: where(task) } : {})}

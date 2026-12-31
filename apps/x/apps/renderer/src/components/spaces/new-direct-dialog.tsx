@@ -10,6 +10,7 @@ import { isDeparted, isOthersPersonalAgent, isSelfDirect, isRetiredAgent, otherP
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // "New message": pick a person, land in the DM. Get-or-create on the org, so
 // picking someone you already talk to just opens that conversation. The
@@ -21,6 +22,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
     onOpenChange: (open: boolean) => void
     onOpened: (orgId: string, spaceId: string) => void
 }) {
+    const { t } = useI18n()
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
     const [query, setQuery] = useState('')
@@ -76,7 +78,7 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
             onOpenChange(false)
             onOpened(org.id, space.id)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not open the conversation')
+            toast.error(err instanceof Error ? err.message : t('spacesView.couldNotOpenConversation'))
         } finally {
             setOpening(null)
         }
@@ -86,14 +88,14 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent size="sm" className="gap-0 p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
                 <DialogHeader className="px-4 pb-2 pt-4">
-                    <DialogTitle className="text-base">New message</DialogTitle>
-                    <DialogDescription className="text-sm">A private conversation with someone in {org.name}.</DialogDescription>
+                    <DialogTitle className="text-base">{t('sidebar.newMessage')}</DialogTitle>
+                    <DialogDescription className="text-sm">{t('newDirect.desc', { org: org.name })}</DialogDescription>
                 </DialogHeader>
                 <div className="px-3 pb-2">
                     <Input
                         autoFocus
                         value={query}
-                        placeholder="To: a teammate's name"
+                        placeholder={t('newDirect.placeholder')}
                         size="md"
                         onChange={(e) => {
                             setQuery(e.target.value)
@@ -118,8 +120,8 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                     {candidates.length === 0 ? (
                         <div className="px-2 py-6 text-center text-sm text-muted-foreground">
                             {roster.length === 0
-                                ? `Nobody else is in ${org.name} yet — you can still message yourself.`
-                                : 'No one matches.'}
+                                ? t('newDirect.nobodyElse', { org: org.name })
+                                : t('picker.noOneMatches')}
                         </div>
                     ) : (
                         candidates.map((m, i) => (
@@ -134,13 +136,13 @@ export function NewDirectDialog({ org, open, onOpenChange, onOpened }: {
                                 <MemberAvatar orgId={org.id} avatarUrl={m.avatarUrl} id={m.id} name={m.displayName} size="md" agent={m.kind === 'agent'} agentKind={m.agentKind} />
                                 <span className="min-w-0 flex-1 truncate">
                                     {m.displayName}
-                                    {m.id === org.memberId && <span className="text-muted-foreground"> (you) · notes to self</span>}
+                                    {m.id === org.memberId && <span className="text-muted-foreground">{t('newDirect.selfNotesTag')}</span>}
                                 </span>
                                 {m.kind === 'agent' && <AgentBadge agentKind={m.agentKind} agentConnection={m.agentConnection} />}
                                 {opening === m.id ? (
                                     <Spinner size="sm" className="text-muted-foreground" />
                                 ) : existing.has(m.id) ? (
-                                    <span className="shrink-0 text-xs text-muted-foreground">open</span>
+                                    <span className="shrink-0 text-xs text-muted-foreground">{t('newDirect.openBadge')}</span>
                                 ) : null}
                             </RowButton>
                         ))

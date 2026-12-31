@@ -5,6 +5,7 @@ import { Button } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Spinner } from '@/components/kit/page'
 import { toast } from '@/components/kit/toast'
+import { useI18n } from '@/i18n'
 
 // A Grok Bot's wake URL (2026-12-15, Harshvardhan's review of #1570): the
 // webhook its routine gives its owner, and the routine's key. Two plain fields
@@ -23,6 +24,7 @@ export function WakeUrlForm({ orgId, agentId, credential: given, canEdit, lastAn
     onSaved: () => Promise<void> | void
 }) {
     // What this form saved, until the listing it came from catches up (the setup dialog has none).
+    const { t } = useI18n()
     const [saved, setSaved] = useState<spaces.AgentCredential | null>(null)
     const credential = given ?? saved ?? undefined
     const [editing, setEditing] = useState(!credential)
@@ -45,7 +47,7 @@ export function WakeUrlForm({ orgId, agentId, credential: given, canEdit, lastAn
             setUrl('')
             setKey('')
             setEditing(false)
-            toast.success('Webhook saved')
+            toast.success(t('agentWake.saved'))
             await onSaved()
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not save the webhook')
@@ -69,7 +71,7 @@ export function WakeUrlForm({ orgId, agentId, credential: given, canEdit, lastAn
         }
     }
 
-    if (!canEdit && !credential) return <p className="text-sm text-muted-foreground">Its owner hasn’t finished setting it up yet.</p>
+    if (!canEdit && !credential) return <p className="text-sm text-muted-foreground">{t('agentWake.notFinished')}</p>
 
     return (
         <div className="flex min-w-0 flex-col gap-2">
@@ -78,15 +80,15 @@ export function WakeUrlForm({ orgId, agentId, credential: given, canEdit, lastAn
                     <span className="min-w-0 truncate text-muted-foreground">
                         Webhook <span className="text-foreground">{credential.hint}</span>
                         {credential.rejectedAt
-                            ? <span className="text-destructive"> · Grok rejected the key: paste it again</span>
-                            : <span> · {lastAnswered ? `last answered ${lastAnswered}` : 'hasn’t answered yet'}</span>}
+                            ? <span className="text-destructive">{t('agentWake.grokRejected')}</span>
+                            : <span> · {lastAnswered ? t('agentWake.lastAnswered', { time: lastAnswered }) : t('agentWake.notAnsweredYet')}</span>}
                     </span>
                     {canEdit && (
                         <span className="flex shrink-0 gap-1.5">
                             <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => void test()}>
-                                {busy === 'test' && <Spinner size="sm" />} Send test
+                                {busy === 'test' && <Spinner size="sm" />} {t('agentWake.sendTest')}
                             </Button>
-                            <Button type="button" size="sm" variant="ghost" onClick={() => (setEditing(true), clear())}>Change</Button>
+                            <Button type="button" size="sm" variant="ghost" onClick={() => (setEditing(true), clear())}>{t('agentWake.change')}</Button>
                         </span>
                     )}
                 </div>
@@ -100,18 +102,18 @@ export function WakeUrlForm({ orgId, agentId, credential: given, canEdit, lastAn
                     }}
                 >
                     <label className="flex flex-col gap-1 text-xs font-medium">
-                        Webhook URL
-                        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" aria-label="Webhook URL" size="sm" autoComplete="off" spellCheck={false} />
+                        {t('agentWake.urlLabel')}
+                        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" aria-label={t('agentWake.urlLabel')} size="sm" autoComplete="off" spellCheck={false} />
                     </label>
                     <label className="flex flex-col gap-1 text-xs font-medium">
-                        Key
-                        <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="The routine’s webhook key" aria-label="Webhook key" size="sm" autoComplete="off" />
+                        {t('agentWake.keyLabel')}
+                        <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t('agentWake.keyPlaceholder')} aria-label={t('agentWake.keyAria')} size="sm" autoComplete="off" />
                     </label>
                     <div className="flex items-center gap-1.5">
                         <Button type="submit" size="sm" disabled={!ready || busy !== null}>
-                            {busy === 'save' && <Spinner size="sm" />} Save
+                            {busy === 'save' && <Spinner size="sm" />} {t('common.save')}
                         </Button>
-                        {credential && <Button type="button" size="sm" variant="outline" onClick={() => (setEditing(false), clear())}>Cancel</Button>}
+                        {credential && <Button type="button" size="sm" variant="outline" onClick={() => (setEditing(false), clear())}>{t('common.cancel')}</Button>}
                     </div>
                 </form>
             )}

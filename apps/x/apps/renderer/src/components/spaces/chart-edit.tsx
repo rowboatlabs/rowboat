@@ -14,6 +14,7 @@ import {
     type DraftChart, type DraftPosition, type Gesture, type SpaceFacts,
 } from '@/lib/spaces-chart-draft'
 import { memberLabel } from '@/lib/spaces-direct'
+import { useI18n } from '@/i18n'
 
 // What changes the chart by hand (2026-12-01, the draft; 2026-12-02, Arjun:
 // the chart editable in place, a tree of positions with named teams): the
@@ -86,6 +87,7 @@ export function useChartEditing(o: ChartEditing): {
 } {
     const { org, draft, roster, members, self, facts, act } = o
     const create = o.create ?? act
+    const { t } = useI18n()
     const [renaming, setRenaming] = useState<string | null>(null)
     const [teamFor, setTeamFor] = useState<string | null>(null)
     const dragging = useRef<ChartDrag | null>(null)
@@ -158,28 +160,28 @@ export function useChartEditing(o: ChartEditing): {
         return (
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <IconButton type="button" size="xs" label={`Options for ${position.title}`}><MoreHorizontal className="size-3.5" /></IconButton>
+                    <IconButton type="button" size="xs" label={t('chart.optionsFor', { title: position.title })}><MoreHorizontal className="size-3.5" /></IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="min-w-44" onCloseAutoFocus={menuClosed}>
-                    <DropdownMenuItem onSelect={() => renameAfterMenu(position.id)}>Rename</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => renameAfterMenu(position.id)}>{t('common.rename')}</DropdownMenuItem>
                     <DropdownMenuSub>
-                        <DropdownMenuSubTrigger>{position.holder ? 'Give to' : 'Fill with'}</DropdownMenuSubTrigger>
+                        <DropdownMenuSubTrigger>{position.holder ? t('chart.giveTo') : t('chart.fillWith')}</DropdownMenuSubTrigger>
                         <DropdownMenuSubContent className="max-h-72 min-w-48 overflow-y-auto">
-                            {holders.length === 0 && <DropdownMenuLabel className="font-normal text-muted-foreground">No one to pick</DropdownMenuLabel>}
+                            {holders.length === 0 && <DropdownMenuLabel className="font-normal text-muted-foreground">{t('chart.noOneToPick')}</DropdownMenuLabel>}
                             {holders.map((m) => (
                                 <DropdownMenuItem key={m.id} disabled={m.id === position.holder} onSelect={() => act((d) => fillPosition(d, position.id, m.id))}>
                                     <span className="min-w-0 flex-1 truncate">{memberLabel(m)}</span>
-                                    {m.kind === 'agent' && <span className="text-sm text-muted-foreground">Agent</span>}
+                                    {m.kind === 'agent' && <span className="text-sm text-muted-foreground">{t('graph.oneAgent')}</span>}
                                 </DropdownMenuItem>
                             ))}
                         </DropdownMenuSubContent>
                     </DropdownMenuSub>
-                    {position.holder && <DropdownMenuItem onSelect={() => act((d) => emptyPosition(d, position.id))}>Empty</DropdownMenuItem>}
-                    <DropdownMenuItem onSelect={() => renameAfterMenu(create((d) => addPosition(d, position.id)))}>Add a report</DropdownMenuItem>
+                    {position.holder && <DropdownMenuItem onSelect={() => act((d) => emptyPosition(d, position.id))}>{t('chart.emptyPos')}</DropdownMenuItem>}
+                    <DropdownMenuItem onSelect={() => renameAfterMenu(create((d) => addPosition(d, position.id)))}>{t('chart.addReport')}</DropdownMenuItem>
                     <DropdownMenuSub>
-                        <DropdownMenuSubTrigger>Move under…</DropdownMenuSubTrigger>
+                        <DropdownMenuSubTrigger>{t('chart.moveUnder')}</DropdownMenuSubTrigger>
                         <DropdownMenuSubContent className="max-h-72 min-w-52 overflow-y-auto">
-                            <DropdownMenuItem disabled={top} onSelect={() => act((d) => movePosition(d, position.id, undefined))}>No one: the top of the chart</DropdownMenuItem>
+                            <DropdownMenuItem disabled={top} onSelect={() => act((d) => movePosition(d, position.id, undefined))}>{t('chart.topOfChart')}</DropdownMenuItem>
                             {sorted.filter((p) => p.id !== position.id && !below.has(p.id)).map((p) => (
                                 <DropdownMenuItem key={p.id} disabled={p.id === position.reportsTo} onSelect={() => act((d) => movePosition(d, position.id, p.id))}>
                                     <span className="min-w-0 flex-1 truncate">{p.title}</span>
@@ -189,10 +191,10 @@ export function useChartEditing(o: ChartEditing): {
                         </DropdownMenuSubContent>
                     </DropdownMenuSub>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => setTeamFor(position.id)}>{team ? 'Team settings…' : 'Name a team…'}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setTeamFor(position.id)}>{team ? t('chart.teamSettingsEllipsis') : t('chart.nameTeamEllipsis')}</DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => act((d) => duplicatePosition(d, position.id))}>Duplicate</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => act((d) => removePosition(d, position.id))}>Remove</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => act((d) => duplicatePosition(d, position.id))}>{t('chart.duplicate')}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => act((d) => removePosition(d, position.id))}>{t('common.remove')}</DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
         )

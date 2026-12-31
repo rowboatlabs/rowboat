@@ -7,8 +7,9 @@ import { STREAM_READ_KEY, useSpacesUnreadCounts } from '@/hooks/use-space-chat'
 import { useOrgRoster, usePeopleOnline } from '@/hooks/use-space-members'
 import { refreshSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { cn } from '@/lib/utils'
+import { useI18n, type MessageKey } from '@/i18n'
 import { rankItems } from '@/lib/command-palette/rank'
-import { hitDay, parseSearchQuery, searchable } from '@x/shared/dist/spaces-search.js'
+import { parseSearchQuery, searchable } from '@x/shared/dist/spaces-search.js'
 import { requestJump } from '@/lib/spaces-jump'
 import { FIND_SEARCH_EVENT } from '@/lib/spaces-find'
 import { SHORTCUTS, chord, isShortcut } from '@/lib/shortcuts'
@@ -120,19 +121,19 @@ const RECENT_PLACES = 5
 const NO_ONE_HERE: ReadonlySet<string> = new Set()
 
 /** The filters a focused, empty bar lists — picking one types it. */
-const FILTER_HINTS: Array<{ token: string; label: string; icon: typeof User }> = [
-    { token: 'from:', label: 'Messages from a person', icon: User },
-    { token: 'mentions:', label: 'Messages that mention a person', icon: AtSign },
-    { token: 'in:#', label: 'Search one space', icon: Hash },
-    { token: 'in:', label: 'Messages in a discussion or session, by title', icon: MessageSquare },
-    { token: 'has:link', label: 'Messages with a link', icon: LinkIcon },
-    { token: 'has:image', label: 'Messages with an image', icon: Image },
-    { token: 'has:file', label: 'Messages with a file', icon: Paperclip },
+const FILTER_HINTS: Array<{ token: string; chipKey: MessageKey; labelKey: MessageKey; icon: typeof User }> = [
+    { token: 'from:', chipKey: 'search.chipFrom', labelKey: 'search.filterFrom', icon: User },
+    { token: 'mentions:', chipKey: 'search.chipMentions', labelKey: 'search.filterMentions', icon: AtSign },
+    { token: 'in:#', chipKey: 'search.chipInSpace', labelKey: 'search.filterInSpace', icon: Hash },
+    { token: 'in:', chipKey: 'search.chipInThread', labelKey: 'search.filterInThread', icon: MessageSquare },
+    { token: 'has:link', chipKey: 'search.chipHasLink', labelKey: 'search.filterHasLink', icon: LinkIcon },
+    { token: 'has:image', chipKey: 'search.chipHasImage', labelKey: 'search.filterHasImage', icon: Image },
+    { token: 'has:file', chipKey: 'search.chipHasFile', labelKey: 'search.filterHasFile', icon: Paperclip },
 ]
-const HAS_VALUES: Array<{ value: string; label: string; icon: typeof User }> = [
-    { value: 'link', label: 'a link', icon: LinkIcon },
-    { value: 'image', label: 'an image', icon: Image },
-    { value: 'file', label: 'a file', icon: Paperclip },
+const HAS_VALUES: Array<{ value: string; labelKey: MessageKey; icon: typeof User }> = [
+    { value: 'link', labelKey: 'search.hasLink', icon: LinkIcon },
+    { value: 'image', labelKey: 'search.hasImage', icon: Image },
+    { value: 'file', labelKey: 'search.hasFile', icon: Paperclip },
 ]
 
 /**
@@ -198,6 +199,7 @@ function Tile({ icon: Icon, size = 'lg' }: { icon: ComponentType<{ className?: s
 }
 
 export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top', className }: Props) {
+    const { t: tr, intlLocale } = useI18n()
     const places = useMemo<Place[]>(() => [
         ...org.spaces.map((s) => ({ id: s.id, name: s.name, direct: false, archived: !!s.archived, private: s.visibility !== 'open' })),
         ...org.directs.map((d) => ({ id: d.id, name: org.directLabels[d.id] ?? d.name, direct: true, archived: !!d.archived, private: true })),
@@ -383,7 +385,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             {placeVisual(place)}
             <span className={LABEL}>{mark(place.name)}</span>
             {kind && <span className={META}>{kind}</span>}
-            {place.archived && <Badge>archived</Badge>}
+            {place.archived && <Badge>{tr('search.archived')}</Badge>}
             {badgeOf(place)}
         </>
     )
@@ -395,11 +397,21 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         if (!place) return null
         // A DM says so, and names the other person unless they wrote it.
         const label = !place.direct ? placeLabel(place)
-            : author && author === directWith.get(id) ? 'Direct message' : `Direct message with ${place.name}`
+            : author && author === directWith.get(id) ? tr('direct.fallbackName') : tr('search.directWith', { name: place.name })
         return <span className={cn(META, 'truncate')}>{label}</span>
     }
+    const formatHitDay = (iso: string): string => {
+        const date = new Date(iso)
+        if (Number.isNaN(date.getTime())) return ''
+        const now = new Date()
+        if (date.toDateString() === now.toDateString()) return tr('search.dayToday')
+        const yesterday = new Date(now)
+        yesterday.setDate(now.getDate() - 1)
+        if (date.toDateString() === yesterday.toDateString()) return tr('search.dayYesterday')
+        return date.toLocaleDateString(intlLocale, { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+    }
     const when = (iso: string) => (
-        <span className={cn(META, 'ml-auto pl-3 tabular-nums')} title={new Date(iso).toLocaleString()}>{hitDay(iso)}</span>
+        <span className={cn(META, 'ml-auto pl-3 tabular-nums')} title={new Date(iso).toLocaleString(intlLocale)}>{formatHitDay(iso)}</span>
     )
 
     const sections: Section[] = []
@@ -416,7 +428,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             .slice(0, RECENT_THREADS)
         if (threads.length > 0) {
             sections.push({
-                label: 'Recent threads',
+                label: tr('search.recentThreads'),
                 items: threads.map((t): Item => {
                     const isUnread = hasUnread(org.id, t)
                     const title = threadTitleOf(t.topic, { ...t.root, body: searchText(t.root.body, names, spaceNames) })
@@ -428,7 +440,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                                 <Tile size="md" icon={MessagesSquare} />
                                 <span className={cn(LABEL, isUnread && 'font-semibold')}>{title}</span>
                                 {whereLabel(t.spaceId)}
-                                {isUnread && <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-label="unread" />}
+                                {isUnread && <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-label={tr('search.unread')} />}
                                 {when(t.lastActivityAt)}
                             </>
                         ),
@@ -444,13 +456,13 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             .map((v) => v.p)
         if (visited.length > 0) {
             sections.push({
-                label: 'Recently opened',
+                label: tr('search.recentlyOpened'),
                 items: visited.map((p) => ({ key: `v:${p.id}`, pick: () => go(p.id), row: placeRow(p, null) })),
             })
         }
         if (recent.length > 0) {
             sections.push({
-                label: 'Recent searches',
+                label: tr('search.recentSearches'),
                 items: recent.map((q) => ({
                     key: `r:${q}`,
                     pick: () => setQuery(q),
@@ -480,7 +492,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                     <>
                         {personAvatar(org.memberId, names.get(org.memberId) ?? 'me', 'sm')}
                         <span className={LABEL}>me</span>
-                        <span className={META}>{key === 'from' ? 'messages you wrote' : 'messages that mention you'}</span>
+                        <span className={META}>{key === 'from' ? tr('search.messagesYouWrote') : tr('search.messagesMentionYou')}</span>
                     </>
                 ),
             })
@@ -498,7 +510,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                 ),
             })
         }
-        if (items.length > 0) sections.push({ label: key === 'from' ? 'From' : 'Mentions', items })
+        if (items.length > 0) sections.push({ label: key === 'from' ? tr('search.from') : tr('search.mentions'), items })
     } else if (pendingFilter && pendingFilter[1] === 'in') {
         const typed = pendingFilter[2]!.replace(/^#/, '')
         const items = rankItems(typed, places, {
@@ -518,7 +530,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         const all = typed === '' ? places.slice(0, 6).map((p): Item => ({
             key: `in:${p.id}`, suggestion: true, pick: () => scopeTo(p.id), row: placeRow(p, null),
         })) : items
-        if (all.length > 0) sections.push({ label: 'Search in', items: all })
+        if (all.length > 0) sections.push({ label: tr('search.searchIn'), items: all })
     } else if (pendingFilter && pendingFilter[1] === 'has') {
         const typed = pendingFilter[2]!
         const items = HAS_VALUES.filter((h) => h.value.startsWith(typed) && h.value !== typed).map((h): Item => ({
@@ -529,11 +541,11 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                 <>
                     <Tile size="md" icon={h.icon} />
                     <span className="w-24 shrink-0 font-mono text-sm text-foreground">has:{h.value}</span>
-                    <span className={META}>Messages with {h.label}</span>
+                    <span className={META}>{tr('search.messagesWith', { item: tr(h.labelKey) })}</span>
                 </>
             ),
         }))
-        if (items.length > 0) sections.push({ label: 'Has', items })
+        if (items.length > 0) sections.push({ label: tr('search.has'), items })
     }
 
     // Go to: spaces, DMs and people by name, instant and local. Only for
@@ -582,11 +594,11 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                     <>
                         {personAvatar(t.member.id, t.member.displayName)}
                         <span className={LABEL}>{mark(t.member.displayName)}</span>
-                        <span className={META}>Person</span>
+                        <span className={META}>{tr('search.person')}</span>
                     </>
                 ),
             })
-        if (items.length > 0) sections.push({ label: 'Go to', items })
+        if (items.length > 0) sections.push({ label: tr('search.goTo'), items })
     }
 
     // Below the search threshold the last fetched page is stale by definition:
@@ -604,13 +616,13 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             row: (
                 <>
                     <ChevronDown className="size-4 shrink-0 text-ink-secondary" />
-                    <span className="text-sm font-medium text-ink-secondary">Show more {noun}</span>
+                    <span className="text-sm font-medium text-ink-secondary">{tr('search.showMore', { noun })}</span>
                 </>
             ),
         }]
     }
     const cappedNote = (kind: spaces.SearchKind) =>
-        shown.truncated[kind] && more === kind ? `newest ${MORE_PAGE} — add a word or filter to narrow` : undefined
+        shown.truncated[kind] && more === kind ? tr('search.cappedNote', { count: MORE_PAGE }) : undefined
 
     // Conversations (2026-12-11, "search" in rowboat): one result per thread.
     // Drawn as the Activity page draws a conversation since 2026-12-17 (Arjun
@@ -621,7 +633,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     // over up to two lines. Only a name match, with no message to show, keeps
     // the conversation tile.
     const threadName = (t: spaces.ThreadSearchHit) => nameOfThread(t, names, spaceNames)
-    const replies = (n: number) => `${n} ${n === 1 ? 'reply' : 'replies'}`
+    const replies = (n: number) => (n === 1 ? tr('search.replyOne', { count: n }) : tr('search.replies', { count: n }))
     // Who else is in the thread (2026-12-17, "search2" in rowboat): the stream's
     // reply faces lead the counts line, as under a thread in the stream, less
     // the face the row already leads with; past three, "+N".
@@ -662,7 +674,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                                 {whereLabel(t.spaceId)}
                                 {when(t.at)}
                             </span>
-                            {facts(['Name matches', t.replyCount > 0 ? replies(t.replyCount) : 'No replies yet'], othersIn(t))}
+                            {facts([tr('search.nameMatches'), t.replyCount > 0 ? replies(t.replyCount) : tr('search.noRepliesYet')], othersIn(t))}
                         </span>
                     </>
                 ),
@@ -693,7 +705,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                             {whereLabel(m.spaceId, lone ? m.author.memberId : undefined)}
                             {when(m.postedAt)}
                         </span>
-                        {!lone && facts([t.matches > 1 && `${t.matches} matches`, t.replyCount > 0 && replies(t.replyCount)], othersIn(t, m.author.memberId))}
+                        {!lone && facts([t.matches > 1 && tr('search.matchesCount', { count: t.matches }), t.replyCount > 0 && replies(t.replyCount)], othersIn(t, m.author.memberId))}
                         <span className={EXCERPT}>
                             {!lone && <span className="text-muted-foreground">{byline}: </span>}
                             {mark(m.snippet)}
@@ -720,14 +732,14 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                             {whereLabel(a.spaceId)}
                             {when(a.updatedAt)}
                         </span>
-                        <span className={LINE}>{a.snippet ? mark(a.snippet) : board ? 'Whiteboard' : 'File'}</span>
+                        <span className={LINE}>{a.snippet ? mark(a.snippet) : board ? tr('spacesView.whiteboard') : tr('search.file')}</span>
                     </span>
                 </>
             ),
         }
     })
-    if (conversations.length > 0) sections.push({ label: 'Messages', note: cappedNote('threads'), items: [...conversations, ...moreItem('threads', 'messages')] })
-    if (assets.length > 0) sections.push({ label: 'Files', note: cappedNote('assets'), items: [...assets, ...moreItem('assets', 'files')] })
+    if (conversations.length > 0) sections.push({ label: tr('tabs.messages'), note: cappedNote('threads'), items: [...conversations, ...moreItem('threads', tr('search.moreMessages'))] })
+    if (assets.length > 0) sections.push({ label: tr('tabs.files'), note: cappedNote('assets'), items: [...assets, ...moreItem('assets', tr('search.moreFiles'))] })
 
     const items = sections.flatMap((s) => s.items)
     const hasResults = conversations.length + assets.length > 0
@@ -743,7 +755,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     }
 
     // The scope's choices: the whole org, and the space on screen or the one in:# picked.
-    const scopeChoices: Array<{ id: string | null; label: string }> = [{ id: null, label: `all of ${org.name}` }]
+    const scopeChoices: Array<{ id: string | null; label: string }> = [{ id: null, label: tr('search.allOfOrg', { org: org.name }) }]
     const offered = scoped ?? (spaceId ? placeOf.get(spaceId) ?? null : null)
     if (offered) scopeChoices.push({ id: offered.id, label: placeLabel(offered) })
     const switchScope = () => {
@@ -778,23 +790,23 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
     }
 
     // What the panel says when it has no results to show.
-    const goTo = sections.some((sec) => sec.label === 'Go to')
+    const goTo = sections.some((sec) => sec.label === tr('search.goTo'))
     const status = !canSearch
         ? null
         : goTo && !hasResults
           // A place to go answers the query; "no matches" under it would read as wrong.
-          ? (searching ? 'Searching…' : null)
+          ? (searching ? tr('search.searching') : null)
         : searching && !hasResults
-          ? 'Searching…'
+          ? tr('search.searching')
           : !hasResults
             ? parsed.filtered
-                ? 'No messages match — try fewer words or filters'
+                ? tr('search.noMessagesMatch')
                 : scoped
-                  ? `No matches in ${placeLabel(scoped)} — try fewer words, or search all of ${org.name}`
-                  : 'No matches — try fewer or shorter words'
+                  ? tr('search.noMatchesInScope', { place: placeLabel(scoped), org: org.name })
+                  : tr('search.noMatchesTryFewer')
             : null
 
-    const placeholder = scoped ? `Search ${placeLabel(scoped)}` : `Search ${org.name}`
+    const placeholder = tr('search.placeholder', { target: scoped ? placeLabel(scoped) : org.name })
 
     // The scope (2026-12-11): one chip in the field, the search it runs; Tab or a click switches.
     const scopeChip = scopeChoices.length > 1 && (
@@ -802,14 +814,14 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
             variant="outline"
             size="xs"
             pill
-            aria-label={`Searching ${scoped ? placeLabel(scoped) : `all of ${org.name}`} — switch`}
-            tooltip="Tab to switch"
+            aria-label={tr('search.scopeSwitchAria', { target: scoped ? placeLabel(scoped) : tr('search.allOfOrg', { org: org.name }) })}
+            tooltip={tr('search.tabToSwitch')}
             onMouseDown={(e) => e.preventDefault()}
             onClick={switchScope}
             className="shrink-0"
         >
             {scoped ? (scoped.direct ? <User /> : scoped.private ? <Lock /> : <Hash />) : <Search />}
-            <span className="max-w-[12rem] truncate">{scoped ? placeLabel(scoped) : `All of ${org.name}`}</span>
+            <span className="max-w-[12rem] truncate">{scoped ? placeLabel(scoped) : tr('search.allOfOrgTitle', { org: org.name })}</span>
             <Keys keys={['Tab']} />
         </Button>
     )
@@ -858,21 +870,21 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                 {query.trim() === '' && (
                     // The filters, as chips that type themselves: what narrows a search, one click away.
                     <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2 pt-1" onMouseDown={(e) => e.preventDefault()}>
-                        <SectionTitle as="h3" size="label">Narrow with</SectionTitle>
+                        <SectionTitle as="h3" size="label">{tr('search.narrowWith')}</SectionTitle>
                         {FILTER_HINTS.map((f) => (
-                            <Button key={f.token} variant="outline" size="xs" pill tooltip={f.label} onClick={() => complete(f.token, f.token.startsWith('has:'))}>
+                            <Button key={f.token} variant="outline" size="xs" pill tooltip={`${f.token} — ${tr(f.labelKey)}`} onClick={() => complete(f.token, f.token.startsWith('has:'))}>
                                 <f.icon className="size-3" />
-                                <span className="font-mono">{f.token}</span>
+                                <span>{tr(f.chipKey)}</span>
                             </Button>
                         ))}
                     </div>
                 )}
             </div>
             <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1"><Keys keys={['↑', '↓']} /> Select</span>
-                <span className="flex items-center gap-1"><Keys keys={['Enter']} /> Open</span>
-                {scopeChoices.length > 1 && <span className="flex items-center gap-1"><Keys keys={['Tab']} /> Scope</span>}
-                <span className="flex items-center gap-1"><Keys keys={['Esc']} /> {query ? 'Clear' : 'Close'}</span>
+                <span className="flex items-center gap-1"><Keys keys={['↑', '↓']} /> {tr('search.keySelect')}</span>
+                <span className="flex items-center gap-1"><Keys keys={['Enter']} /> {tr('common.open')}</span>
+                {scopeChoices.length > 1 && <span className="flex items-center gap-1"><Keys keys={['Tab']} /> {tr('search.keyScope')}</span>}
+                <span className="flex items-center gap-1"><Keys keys={['Esc']} /> {query ? tr('search.keyClear') : tr('common.close')}</span>
             </div>
         </Card>
     )
@@ -895,9 +907,9 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
                         onMouseDown={() => { if (!focused) setScope(null) }}
                         onKeyDown={onKeyDown}
                         placeholder={placeholder}
-                        aria-label="Search"
+                        aria-label={tr('common.search')}
                         spellCheck={false}
-                        title={`Search (${chord('K')})`}
+                        title={tr('search.titleWithShortcut', { shortcut: chord('K') })}
                         className="relative"
                         trailing={!focused ? <Keys keys={SHORTCUTS.search} /> : scopeChip}
                     />

@@ -7,6 +7,7 @@ import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { noteCalendarEntries, useCalendarEntry, viewerTimeZone, withoutEnd } from '@/lib/spaces-calendar'
 import { cn } from '@/lib/utils'
+import { getIntlLocale, useI18n } from '@/i18n'
 
 // A calendar event as people read it (2026-11-28, harbor spec §7 The space
 // calendar): its day as a tile, its title, when, how it repeats, who it is
@@ -32,7 +33,7 @@ function DayTile({ entry, muted }: { entry: Entry; muted: boolean }) {
     const day = firstDay(entry)
     return (
         <div aria-hidden="true" className={cn('flex h-11 w-11 shrink-0 flex-col items-center justify-center overflow-hidden rounded-lg border border-border bg-background', muted && 'opacity-60')}>
-            <span className="text-2xs font-semibold uppercase leading-none tracking-wide text-link">{day.toLocaleDateString(undefined, { month: 'short' })}</span>
+            <span className="text-2xs font-semibold uppercase leading-none tracking-wide text-link">{day.toLocaleDateString(getIntlLocale(), { month: 'short' })}</span>
             <span className="mt-0.5 text-lg font-semibold leading-none tabular-nums">{day.getDate()}</span>
         </div>
     )
@@ -47,6 +48,7 @@ export function EventSummary({ entry: whole, occurrence }: { entry: Entry; occur
     const names = useMemberNames()
     // One turn of a repeat has the entry's own shape: no end when the entry has none.
     const entry: Entry = occurrence ? { ...withoutEnd(whole), start: occurrence.start, ...(occurrence.end ? { end: occurrence.end } : {}) } : whole
+    const { t } = useI18n()
     const cancelled = entry.deletedAt !== undefined
     const repeats = spaces.describeRecurrence(whole)
     return (
@@ -55,17 +57,17 @@ export function EventSummary({ entry: whole, occurrence }: { entry: Entry; occur
             <div className="min-w-0 flex-1">
                 <div className={cn('text-base font-semibold leading-snug [overflow-wrap:anywhere]', cancelled && 'text-muted-foreground line-through')}>{entry.title}</div>
                 <div className="mt-0.5 text-sm leading-snug text-muted-foreground">
-                    {cancelled ? <span className="font-medium text-ink-secondary">Cancelled · </span> : null}
+                    {cancelled ? <span className="font-medium text-ink-secondary">{t('calendar.cancelledPrefix')}</span> : null}
                     {eventWhen(entry)}
                 </div>
                 {repeats && !cancelled && (
-                    <div className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground"><Repeat aria-hidden="true" className="size-3 shrink-0" />Repeats {repeats}</div>
+                    <div className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground"><Repeat aria-hidden="true" className="size-3 shrink-0" />{t('calendar.repeatsPrefix', { rule: repeats })}</div>
                 )}
                 {entry.description && !cancelled && (
                     <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">{entry.description}</p>
                 )}
                 {entry.attendees.length > 0 && (
-                    <ul aria-label="For" className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                    <ul aria-label={t('calendar.forAria')} className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                         {entry.attendees.map((id) => (
                             <li key={id} className="flex min-w-0 items-center gap-1.5 text-sm">
                                 <MemberAvatar id={id} name={names.get(id) ?? id} size="sm" />
@@ -82,6 +84,7 @@ export function EventSummary({ entry: whole, occurrence }: { entry: Entry; occur
 /** The card on the message Harbor posted for an event. It replaces the body, which is the card's text for agents and older clients. */
 export function CalendarCard({ entry: posted }: { entry: Entry }) {
     const refs = useSpaceRefs()
+    const { t } = useI18n()
     const nav = useSpaceNav()
     // The entry as it stands: a card posted last week shows today's time.
     const entry = useCalendarEntry(refs?.orgId, posted)
@@ -95,7 +98,7 @@ export function CalendarCard({ entry: posted }: { entry: Entry }) {
                     nav.onOpenCalendar?.(entry.id)
                 }}
                     className="mt-2.5 inline-flex min-h-7 items-center gap-1.5 text-sm font-medium">
-                    <CalendarDays aria-hidden="true" className="size-3.5" />Open in calendar
+                    <CalendarDays aria-hidden="true" className="size-3.5" />{t('calendar.openInCalendar')}
                 </TextButton>
             )}
         </Card>

@@ -2,9 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Bell, ChevronRight } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/kit/dropdown-menu'
 import { RowButton } from '@/components/kit/button'
+import { useI18n } from '@/i18n'
 
 /** Pointer grace bridges the portal gap without trapping focus (2026-11-09). */
 export function NotificationMenu({ children, paused }: { children: ReactNode; paused: boolean }) {
+    const { t } = useI18n()
     const [open, setOpen] = useState(false)
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
     const keyboard = useRef(false)
@@ -26,8 +28,8 @@ export function NotificationMenu({ children, paused }: { children: ReactNode; pa
                 onPointerLeave={event => { if (event.pointerType === 'mouse') closeSoon() }}
                 onPointerDown={event => { if (event.pointerType === 'mouse' && open) event.preventDefault(); keyboard.current = false }}
                 onKeyDown={() => { keyboard.current = true; cancelClose() }}>
-                <Bell className="size-4 text-muted-foreground" /><span className="flex-1">Notifications</span>
-                {paused && <span className="text-sm text-muted-foreground">Paused</span>}<ChevronRight className="size-3.5 text-muted-foreground" />
+                <Bell className="size-4 text-muted-foreground" /><span className="flex-1">{t('availability.notifications')}</span>
+                {paused && <span className="text-sm text-muted-foreground">{t('availability.paused')}</span>}<ChevronRight className="size-3.5 text-muted-foreground" />
             </RowButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="start" sideOffset={4} className="w-64 rounded-xl border border-border/60 data-[state=open]:animate-none data-[state=closed]:animate-none"

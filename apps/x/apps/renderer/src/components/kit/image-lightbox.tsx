@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ChevronLeft, ChevronRight, Download, ExternalLink, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 const ZOOM_MAX = 8
 /** What a click on the fitted image zooms to. */
@@ -167,6 +168,7 @@ export function ImageLightbox({
   navigation,
   actions,
 }: ImageLightboxProps) {
+  const { t } = useI18n()
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -198,7 +200,7 @@ export function ImageLightbox({
             <>
               <button
                 type="button"
-                aria-label="Previous image"
+                aria-label={t('lightbox.previousImage')}
                 disabled={navigation.index === 0}
                 onClick={(event) => { event.stopPropagation(); navigation.onPrevious() }}
                 className="absolute left-4 flex size-10 items-center justify-center rounded-full bg-scrim text-foreground hover:bg-scrim-strong disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -207,7 +209,7 @@ export function ImageLightbox({
               </button>
               <button
                 type="button"
-                aria-label="Next image"
+                aria-label={t('lightbox.nextImage')}
                 disabled={navigation.index === navigation.count - 1}
                 onClick={(event) => { event.stopPropagation(); navigation.onNext() }}
                 className="absolute right-4 flex size-10 items-center justify-center rounded-full bg-scrim text-foreground hover:bg-scrim-strong disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -215,20 +217,20 @@ export function ImageLightbox({
                 <ChevronRight className="size-6" />
               </button>
               <div role="status" className="pointer-events-none absolute bottom-4 rounded-full bg-scrim px-3 py-1.5 text-base text-foreground">
-                {navigation.index + 1} of {navigation.count}
+                {navigation.index + 1} / {navigation.count}
               </div>
             </>
           )}
           {/* Keep controls below Electron's 40px titlebar hit region. */}
           <div className="titlebar-no-drag absolute right-4 top-14 flex items-center gap-1.5">
             {actions && <div className="flex items-center gap-3 text-sm" onClick={(event) => event.stopPropagation()}>{actions}</div>}
-            {onDownload && <ImageOverlayButton label={`Download ${name}`} onClick={onDownload}>
+            {onDownload && <ImageOverlayButton label={t('lightbox.downloadFile', { name })} onClick={onDownload}>
               <Download className="h-3.5 w-3.5" />
             </ImageOverlayButton>}
-            {onOpenInSystem && <ImageOverlayButton label={`Open ${name} in the system viewer`} onClick={onOpenInSystem}>
+            {onOpenInSystem && <ImageOverlayButton label={t('lightbox.openInSystem', { name })} onClick={onOpenInSystem}>
               <ExternalLink className="h-3.5 w-3.5" />
             </ImageOverlayButton>}
-            <ImageOverlayButton label="Close image preview" onClick={() => onOpenChange(false)}>
+            <ImageOverlayButton label={t('lightbox.closePreview')} onClick={() => onOpenChange(false)}>
               <X className="h-3.5 w-3.5" />
             </ImageOverlayButton>
           </div>

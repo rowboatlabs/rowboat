@@ -3,6 +3,7 @@ import { File, FileText, Folder, Image as ImageIcon, ListTodo, PenTool } from 'l
 import { spaces } from '@x/shared'
 import { isTodoListPath, todoListDisplayName } from '@/lib/todo-list'
 import { isImageMime } from '@/lib/spaces-presentation'
+import { t } from '@/i18n'
 
 // One fixed icon per kind of file (2026-12-17, Ramnique in spaces-ux: "file
 // icons should be locked down and consistent - not random emojis"). The tree,
@@ -43,7 +44,14 @@ export function spaceFileIcon(kind: SpaceFileKind): Icon {
 }
 
 export function spaceFileKindLabel(kind: SpaceFileKind): string {
-    return LABELS[kind]
+    switch (kind) {
+        case 'folder': return t('fileKind.folder')
+        case 'page': return t('fileKind.page')
+        case 'todo': return t('fileKind.todo')
+        case 'board': return t('fileKind.board')
+        case 'image': return t('fileKind.image')
+        case 'file': return t('fileKind.file')
+    }
 }
 
 /**

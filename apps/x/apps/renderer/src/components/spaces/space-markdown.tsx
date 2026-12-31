@@ -50,6 +50,7 @@ import {
 } from '@/lib/spaces-presentation'
 import { isInviteUrl, openServerDialog } from '@/lib/server-dialog'
 import { PaneHeader, Spinner } from '@/components/kit/page'
+import { t } from '@/i18n'
 
 // The one markdown renderer for space bodies (messages, thread parents).
 // Three responsibilities layered over Streamdown, all space-specific:
@@ -147,17 +148,17 @@ function BlobFileActions({ href, suggestedName }: { href: string; suggestedName?
                 hash: parsed.hash,
                 ...(suggestedName ? { suggestedName } : {}),
             })
-            if (res.saved) toast.success('Saved')
+            if (res.saved) toast.success(t('files.saved'))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not download')
+            toast.error(err instanceof Error ? err.message : t('files.couldNotDownload'))
         } finally {
             setSaving(false)
         }
     }
     return (
         <>
-            <IconButton type="button" disabled={!writable} onClick={() => setSaveOpen(true)} tooltip="Save to space files" label="Save to space files"><FilePlus2 className="size-3.5" /></IconButton>
-            <IconButton type="button" disabled={saving} onClick={() => void save()} tooltip="Download" label="Download">
+            <IconButton type="button" disabled={!writable} onClick={() => setSaveOpen(true)} tooltip={t('markdown.saveToSpaceFiles')} label={t('markdown.saveToSpaceFiles')}><FilePlus2 className="size-3.5" /></IconButton>
+            <IconButton type="button" disabled={saving} onClick={() => void save()} tooltip={t('files.download')} label={t('files.download')}>
                 {saving ? <Spinner size="sm" /> : <FileDown className="size-3.5" />}
             </IconButton>
             {writable && saveOpen && <SaveToSpaceDialog src={href} suggestedName={suggestedName} onClose={() => setSaveOpen(false)} />}
@@ -173,7 +174,7 @@ function BlobLinkCard({ href, children }: { href: string; children?: ReactNode }
     const suggestedName = suggestedBlobName(href, children)
     return (
         <span className="my-0.5 inline-flex max-w-full items-center rounded-lg border border-border bg-background text-sm font-medium text-foreground">
-            <Button type="button" variant="ghost" size="sm" onClick={() => openAttachment?.(href, suggestedName || 'Attachment')} tooltip="Preview file" className="min-w-0">
+            <Button type="button" variant="ghost" size="sm" onClick={() => openAttachment?.(href, suggestedName || t('markdown.attachment'))} tooltip={t('markdown.previewFile')} className="min-w-0">
                 <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="truncate">{children}</span>
             </Button>
@@ -244,7 +245,7 @@ function BlobPdf({ src, name }: { src: string; name: string }) {
         <span className="my-1 block w-full max-w-[420px] overflow-hidden rounded-lg border border-border bg-background">
             <span className="flex items-center gap-1 py-1.5 pl-3 pr-1.5">
                 {/* Exception (kit/button): the card's header is the control, like a file row. */}
-                <Pressable type="button" onClick={open} aria-label={`Preview ${name}`} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left">
+                <Pressable type="button" onClick={open} aria-label={t('markdown.previewItem', { name })} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left">
                     <FileGlyph kind="file" path={name} size={32} />
                     <span className="min-w-0">
                         <span className="block truncate text-sm font-medium text-foreground">{name}</span>
@@ -313,9 +314,9 @@ function SpaceImageActions({ src }: { src: string }) {
                     suggestedName: new URL(src).searchParams.get('name') ?? undefined,
                 })
                 : await window.ipc.invoke('spaces:saveImageUrl', { url: src })
-            if (res.saved) toast.success('Saved')
+            if (res.saved) toast.success(t('files.saved'))
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Could not download')
+            setError(err instanceof Error ? err.message : t('files.couldNotDownload'))
         } finally {
             setSaving(false)
         }
@@ -323,12 +324,12 @@ function SpaceImageActions({ src }: { src: string }) {
     return (
         <>
             <TextButton type="button" variant="inherit" disabled={saving} onClick={() => void save()}>
-                {saving ? 'Saving…' : 'Download'}
+                {saving ? t('common.saving') : t('files.download')}
             </TextButton>
             {parsed ? (
-                <TextButton type="button" variant="inherit" disabled={!writable} onClick={() => setSaveOpen(true)}>Save to space files</TextButton>
+                <TextButton type="button" variant="inherit" disabled={!writable} onClick={() => setSaveOpen(true)}>{t('markdown.saveToSpaceFiles')}</TextButton>
             ) : (
-                <a href={src} target="_blank" rel="noreferrer" className={LIGHTBOX_ACTION}>Open original</a>
+                <a href={src} target="_blank" rel="noreferrer" className={LIGHTBOX_ACTION}>{t('markdown.openOriginal')}</a>
             )}
             {error && <Card asChild variant="floating" size="sm" className="absolute right-0 top-full mt-2 w-72 text-sm text-destructive"><p role="alert">{error}</p></Card>}
             {writable && saveOpen && <SaveToSpaceDialog src={src} onClose={() => setSaveOpen(false)} />}
@@ -417,7 +418,7 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
         try {
             const saved = await fileSave.save({ path: cleaned, getBlob: async () => parsed.hash, reason: 'saved from chat' })
             if (!saved) { onClose(); return }
-            toast.success('Saved to space files')
+            toast.success(t('markdown.savedToSpaceFiles'))
             onSaved?.(saved)
             onClose()
         } catch (err) {
@@ -429,9 +430,9 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
     return (
         <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose() }}>
             <DialogContent>
-                <DialogTitle>Save to space files</DialogTitle>
+                <DialogTitle>{t('markdown.saveToSpaceFiles')}</DialogTitle>
                 <div className="text-base text-muted-foreground">
-                    Save this attachment in Files for everyone in the space. It will still be available in this message.
+                    {t('markdown.saveToSpaceDesc')}
                 </div>
                 <Input
                     autoFocus
@@ -440,18 +441,18 @@ function SaveToSpaceDialog({ src, suggestedName, onSaved, onClose }: { src: stri
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') void save()
                     }}
-                    aria-label="File name"
+                    aria-label={t('markdown.fileName')}
                     disabled={saving}
-                    placeholder="File name"
+                    placeholder={t('markdown.fileName')}
                     size="md"
                     className="font-mono"
                 />
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 {fileSave.conflict && <FileConflictNotice conflict={fileSave.conflict} onChoose={fileSave.choose} />}
                 {!fileSave.conflict && <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" size="sm" disabled={saving} onClick={onClose}>{t('common.cancel')}</Button>
                     <Button size="sm" disabled={saving} onClick={() => void save()}>
-                        {saving ? <Spinner size="sm" className="mr-1" /> : null} Save
+                        {saving ? <Spinner size="sm" className="mr-1" /> : null} {t('common.save')}
                     </Button>
                 </div>}
             </DialogContent>
@@ -496,9 +497,9 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                 hash: parsed.hash,
                 ...(name ? { suggestedName: name } : {}),
             })
-            if (res.saved) toast.success('Saved')
+            if (res.saved) toast.success(t('files.saved'))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not download')
+            toast.error(err instanceof Error ? err.message : t('files.couldNotDownload'))
         } finally {
             setSaving(false)
         }
@@ -514,7 +515,7 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                         data-message-image
                         role="button"
                         tabIndex={0}
-                        aria-label={`Preview ${alt || 'image'}`}
+                        aria-label={t('markdown.previewItem', { name: alt || t('message.imageFallback') })}
                         onKeyDown={(event) => {
                             if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); preview() }
                         }}
@@ -530,21 +531,21 @@ export function BlobImage({ src, alt }: { src: string; alt: string }) {
                 </ContextMenuTrigger>
                 <ContextMenuContent>
                     <ContextMenuItem onSelect={preview}>
-                        <Eye className="size-3.5 mr-2" /> View
+                        <Eye className="size-3.5 mr-2" /> {t('markdown.view')}
                     </ContextMenuItem>
                     {parsed && (
                         <>
                             <ContextMenuItem disabled={!writable} onSelect={() => setSaveOpen(true)}>
-                                <FilePlus2 className="size-3.5 mr-2" /> Save to space files…
+                                <FilePlus2 className="size-3.5 mr-2" /> {t('markdown.saveToSpaceFilesEllipsis')}
                             </ContextMenuItem>
                             <ContextMenuItem onSelect={() => void save()}>
-                                <FileDown className="size-3.5 mr-2" /> Download…
+                                <FileDown className="size-3.5 mr-2" /> {t('markdown.downloadEllipsis')}
                             </ContextMenuItem>
                         </>
                     )}
                 </ContextMenuContent>
             </ContextMenu>
-            {writable && parsed && <IconButton type="button" variant="overlay" tooltip="Save to space files" label={`Save ${alt || 'image'} to space files`} onClick={() => setSaveOpen(true)} className="absolute bottom-3 right-3"><FilePlus2 className="size-3.5" /></IconButton>}
+            {writable && parsed && <IconButton type="button" variant="overlay" tooltip={t('markdown.saveToSpaceFiles')} label={t('markdown.saveItemToSpaceFiles', { name: alt || t('message.imageFallback') })} onClick={() => setSaveOpen(true)} className="absolute bottom-3 right-3"><FilePlus2 className="size-3.5" /></IconButton>}
             </span>
             <ImageLightbox src={src} alt={alt} open={open} onOpenChange={setOpen}>
                 <SpaceImageActions src={src} />
@@ -591,9 +592,9 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
         setSaving(true)
         try {
             const res = await window.ipc.invoke('spaces:saveImageUrl', { url: src })
-            if (res.saved) toast.success('Saved')
+            if (res.saved) toast.success(t('files.saved'))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not download')
+            toast.error(err instanceof Error ? err.message : t('files.couldNotDownload'))
         } finally {
             setSaving(false)
         }
@@ -609,7 +610,7 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
                 data-message-image
                 role="button"
                 tabIndex={0}
-                aria-label={`Preview ${alt || 'image'}`}
+                aria-label={t('markdown.previewItem', { name: alt || t('message.imageFallback') })}
                 onKeyDown={(event) => {
                     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); preview() }
                 }}
@@ -623,10 +624,10 @@ function ExternalImage({ src, alt }: { src: string; alt: string }) {
             />
             <ImageLightbox src={src} alt={alt} open={open} onOpenChange={setOpen}>
                 <TextButton type="button" variant="inherit" onClick={() => void save()}>
-                    {saving ? 'Saving…' : 'Download'}
+                    {saving ? t('common.saving') : t('files.download')}
                 </TextButton>
                 <a href={src} target="_blank" rel="noreferrer" className={LIGHTBOX_ACTION}>
-                    Open original
+                    {t('markdown.openOriginal')}
                 </a>
             </ImageLightbox>
         </>
@@ -760,13 +761,13 @@ function SpaceChip({ spaceId, orgAddress, fallback }: { spaceId: string; orgAddr
     if (!org || !space) {
         // A bare canonical URL is its own label; anything else reads as a #name.
         const muted = /^https:\/\//.test(fallback) ? fallback : `#${fallback.replace(/^#/, '')}`
-        return <span title="Not available to you" className="text-muted-foreground">{muted}</span>
+        return <span title={t('messageLink.unavailable')} className="text-muted-foreground">{muted}</span>
     }
     const label = `#${org.directLabels[space.id] ?? space.name}`
     if (!nav?.onOpenSpace) return <strong className={CHIP_CLASS}>{label}</strong>
     return (
         // Exception (kit/button): a #space token, drawn as the mention chip it sits among.
-        <Pressable type="button" onClick={() => nav.onOpenSpace?.(org.id, space.id)} title="Open space" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
+        <Pressable type="button" onClick={() => nav.onOpenSpace?.(org.id, space.id)} title={t('markdown.openSpace')} className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
             {label}
         </Pressable>
     )
@@ -785,12 +786,12 @@ function PersonLinkChip({ orgAddress, memberId, fallback }: { orgAddress: string
     // A bare pasted URL is its own label — never a name; the id stands in.
     const hint = /^https:\/\//.test(fallback) ? memberId : fallback.replace(/^@/, '')
     const orgId = refs && onServer(orgAddress, refs.orgAddress) ? refs.orgId : (nav?.resolveOrg?.(orgAddress) ?? null)
-    if (!orgId) return <span title="Not available to you" className="text-muted-foreground">{`@${hint}`}</span>
+    if (!orgId) return <span title={t('messageLink.unavailable')} className="text-muted-foreground">{`@${hint}`}</span>
     const name = `@${names.get(memberId) ?? hint}`
     if (!nav?.onOpenDirect) return <strong className={CHIP_CLASS}>{name}</strong>
     return (
         // Exception (kit/button): a person link, drawn as the mention chip it sits among.
-        <Pressable type="button" onClick={() => nav.onOpenDirect?.(orgId, memberId)} title="Message them" className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
+        <Pressable type="button" onClick={() => nav.onOpenDirect?.(orgId, memberId)} title={t('markdown.messageThem')} className={cn(CHIP_CLASS, 'cursor-pointer hover:brightness-95 dark:hover:brightness-110')}>
             {name}
         </Pressable>
     )
@@ -904,7 +905,7 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
     // round trip through the org's landing page.
     if (isInviteUrl(url)) {
         return (
-            <TextButton type="button" variant="link" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} tooltip="Join with this invite" className="inline-flex max-w-full items-baseline gap-1 align-baseline">
+            <TextButton type="button" variant="link" onClick={() => openServerDialog({ kind: 'join', inviteUrl: url })} tooltip={t('markdown.joinWithInvite')} className="inline-flex max-w-full items-baseline gap-1 align-baseline">
                 <span className="truncate">{children}</span>
             </TextButton>
         )
@@ -952,7 +953,7 @@ function SpaceAnchor({ href, title, children }: ComponentProps<'a'>) {
                 variant="outline"
                 size="xs"
                 onClick={open}
-                tooltip={target.kind === 'open' ? target.title : 'Open in its space'}
+                tooltip={target.kind === 'open' ? target.title : t('markdown.openInItsSpace')}
                 className="max-w-full align-middle"
             >
                 <FileText className="size-4 shrink-0 text-muted-foreground" />
@@ -1009,16 +1010,16 @@ export function AttachmentColumn({ src, onDismiss, onSaved }: { src: string; onD
         try {
             await window.ipc.invoke('spaces:saveBlob', { ...parsed, suggestedName: name })
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not download')
+            toast.error(err instanceof Error ? err.message : t('files.couldNotDownload'))
         } finally { setDownloading(false) }
     }
     return (
-        <section aria-label="Attachment preview" className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <section aria-label={t('markdown.attachmentPreview')} className="flex min-h-0 min-w-0 flex-1 flex-col">
             <PaneHeader size="split" className="gap-2 px-3 text-sm text-muted-foreground">
                 <span className="min-w-0 flex-1 truncate font-mono text-ink-secondary" title={name}>{name}</span>
-                <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={() => setSaveOpen(true)} className="shrink-0"><FilePlus2 /> Save to space files</Button>
-                <Button type="button" variant="ghost" size="xs" disabled={downloading} onClick={() => void download()} className="shrink-0"><FileDown /> Download</Button>
-                <IconButton type="button" label="Close attachment preview" size="sm" onClick={onDismiss}><X /></IconButton>
+                <Button type="button" variant="ghost" size="xs" disabled={!writable} onClick={() => setSaveOpen(true)} className="shrink-0"><FilePlus2 /> {t('markdown.saveToSpaceFiles')}</Button>
+                <Button type="button" variant="ghost" size="xs" disabled={downloading} onClick={() => void download()} className="shrink-0"><FileDown /> {t('files.download')}</Button>
+                <IconButton type="button" label={t('markdown.closeAttachmentPreview')} size="sm" onClick={onDismiss}><X /></IconButton>
             </PaneHeader>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"><BlobPreview src={src} name={name} /></div>
             {writable && saveOpen && <SaveToSpaceDialog src={src} suggestedName={name} onSaved={onSaved} onClose={() => setSaveOpen(false)} />}

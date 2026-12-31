@@ -6,6 +6,7 @@ import { threadLabelOf } from '@/lib/spaces-conventions'
 import { formatFeedTime } from '@/lib/spaces-presentation'
 import { SearchField } from '@/components/kit/search-field'
 import { RowButton } from '@/components/kit/button'
+import { useI18n } from '@/i18n'
 
 // "Pick a thread" on a held stream verdict (2026-09-23): the same candidates
 // Auto sees, newest activity first, for the person to choose from when Jev
@@ -31,6 +32,7 @@ export function ThreadPickerDialog({ candidates, onPick, onClose }: {
         [candidates],
     )
     const q = query.trim().toLowerCase()
+    const { t } = useI18n()
     const shown = q ? rows.filter((r) => r.haystack.includes(q)) : rows
 
     return (
@@ -38,11 +40,11 @@ export function ThreadPickerDialog({ candidates, onPick, onClose }: {
             <DialogContent>
                 <DialogTitle className="flex items-center gap-2">
                     <MessagesSquare className="size-4" />
-                    Reply in a thread
+                    {t('threadPicker.title')}
                 </DialogTitle>
-                <SearchField value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Find a message or thread" autoFocus />
+                <SearchField value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder={t('threadPicker.placeholder')} autoFocus />
                 <div className="-mx-2 max-h-80 overflow-y-auto">
-                    {shown.length === 0 && <div className="px-3 py-6 text-center text-base text-muted-foreground">Nothing matches</div>}
+                    {shown.length === 0 && <div className="px-3 py-6 text-center text-base text-muted-foreground">{t('threadPicker.noMatch')}</div>}
                     {shown.map((r) => (
                         <RowButton
                             key={r.id}

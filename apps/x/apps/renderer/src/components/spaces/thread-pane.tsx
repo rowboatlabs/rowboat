@@ -63,6 +63,7 @@ import { containsRowboatAddress } from '@/lib/spaces-mentions'
 import { LoadingState, PaneHeader, Spinner } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { useMessageActions } from './use-message-actions'
+import { useI18n } from '@/i18n'
 
 // One flat thread (annotation model): the root on top, the artifacts it
 // produced, the replies, a reply composer. A Discussion is the same pane with
@@ -134,6 +135,7 @@ export function ThreadPane({
      */
     taskId?: string
 }) {
+    const { t } = useI18n()
     const { confirm, dialog: confirmDialog } = useConfirm()
     const { member, writable } = useSpaceAccess()
     // The cached copy from the last open — plus any replies that streamed in
@@ -461,7 +463,7 @@ export function ThreadPane({
             oldestLoadedRef.current = res.messages[0]?.offset ?? oldestLoadedRef.current
             setHasMore(res.hasMore)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not load earlier replies')
+            toast.error(err instanceof Error ? err.message : t('thread.loadEarlierFailed'))
         } finally {
             setLoadingOlder(false)
         }
@@ -511,7 +513,7 @@ export function ThreadPane({
                 parkedTopRef.current = null
             }
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not load the latest replies')
+            toast.error(err instanceof Error ? err.message : t('thread.loadLatestFailed'))
         } finally {
             setSnapping(false)
         }
@@ -840,7 +842,7 @@ export function ThreadPane({
             noteThreadFollowState(org.id, space.id, rootMessageId, res.state ?? (res.following ? 'notify' : 'followed'), res.readOffset)
         } catch (err) {
             noteThreadFollowState(org.id, space.id, rootMessageId, previous, current?.readOffset ?? null)
-            toast.error(err instanceof Error ? err.message : 'Could not update following')
+            toast.error(err instanceof Error ? err.message : t('thread.updateFollowFailed'))
         }
     }
 
@@ -894,7 +896,7 @@ export function ThreadPane({
                     // A jump swept the row away meanwhile: say so rather than lose the words.
                     if (!prev.some((m) => m.id === pending.id)) {
                         const flat = body.replace(/\s+/g, ' ').trim()
-                        toast.error(`Could not send: “${flat.length > 60 ? `${flat.slice(0, 59)}…` : flat}”`)
+                        toast.error(t('thread.sendFailedText', { text: flat.length > 60 ? `${flat.slice(0, 59)}…` : flat }))
                         return prev
                     }
                     return prev.map((m) => (m.id === pending.id ? { ...m, pending: false, failed: true } : m))
@@ -920,7 +922,7 @@ export function ThreadPane({
             analytics.spacesFoldRequested()
             maybeInvokeRowboat(org, space, { rootMessageId, label: threadLabel }, result.message.id, body)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not ask Rowboat')
+            toast.error(err instanceof Error ? err.message : t('thread.askRowboatFailed'))
         } finally {
             setFolding(false)
             onFolding?.(false)
@@ -952,7 +954,7 @@ export function ThreadPane({
             noteThread(org.id, space.id, rootMessageId, { following: true, readOffset: posted.offset, lastReplyOffset: posted.offset })
             analytics.spacesMessagePosted({ kind: 'topic', mentionsRowboat: false })
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not post the poll')
+            toast.error(err instanceof Error ? err.message : t('thread.postPollFailed'))
             throw err
         }
     }
@@ -977,7 +979,7 @@ export function ThreadPane({
                 ingestTopic(org.id, space.id, res.topic)
             }
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not update the discussion')
+            toast.error(err instanceof Error ? err.message : t('thread.updateDiscussionFailed'))
         }
     }
 
@@ -993,7 +995,7 @@ export function ThreadPane({
             ingestTopic(org.id, space.id, res.topic)
             analytics.spacesTopicStarted()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not create the discussion')
+            toast.error(err instanceof Error ? err.message : t('thread.createDiscussionFailed'))
         }
     }
 
@@ -1006,7 +1008,7 @@ export function ThreadPane({
             updateStreamMessage(org.id, space.id, res.root)
             if (res.root.session) void refreshMyThreads(org.id)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not archive the thread')
+            toast.error(err instanceof Error ? err.message : t('thread.archiveFailed'))
         }
     }
 
@@ -1019,7 +1021,7 @@ export function ThreadPane({
             updateStreamMessage(org.id, space.id, res.root)
             void refreshMyThreads(org.id)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not update the session')
+            toast.error(err instanceof Error ? err.message : t('thread.updateSessionFailed'))
         }
     }
     const mySessions = sessionsOf(useMyThreads(org.id).threads)
@@ -1063,7 +1065,7 @@ export function ThreadPane({
             if (sessionId && onOpenSession) onOpenSession(sessionId)
             else if (!sessionId) toast('No agent session for this thread yet')
         } catch {
-            toast.error('Could not open the agent session')
+            toast.error(t('thread.openSessionFailed'))
         }
     }
 
@@ -1112,7 +1114,7 @@ export function ThreadPane({
             const { stopped } = await invokeSpace('spaces:stopRowboat', { orgId: org.id, spaceId: space.id, threadRootId: rootMessageId })
             if (!stopped) toast('Nothing to stop — the run already finished')
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not stop the run')
+            toast.error(err instanceof Error ? err.message : t('thread.stopRunFailed'))
         } finally {
             setStopping(false)
         }
@@ -1140,7 +1142,7 @@ export function ThreadPane({
         const isTasks = message.id === huddleTasks?.message.id
         const more = huddleTasks && !isTasks && message.offset > huddleTasks.message.offset && message.author.memberId !== huddleTasks.agentId && !openDone.has(message.id) && !message.pending && !message.failed && !message.reactions?.length ? parseHuddleMore(message.body) : null
         if (more && more.agentId === huddleTasks?.agentId) {
-            rows.push(<HuddleMoreLine key={message.id} message={message} title={more.task.title} name={message.author.memberId === org.memberId ? 'You' : memberNames.get(message.author.memberId) ?? 'Someone'} onOpen={() => setOpenDone(new Set([...openDone, message.id]))} />)
+            rows.push(<HuddleMoreLine key={message.id} message={message} title={more.task.title} name={message.author.memberId === org.memberId ? t('common.you') : memberNames.get(message.author.memberId) ?? t('team.someone')} onOpen={() => setOpenDone(new Set([...openDone, message.id]))} />)
             prev = undefined
             continue
         }
@@ -1186,8 +1188,8 @@ export function ThreadPane({
     // first line as the title (2026-12-07) repeated the message right below it.
     // Under a task the root is hidden, so there its first line still names it.
     const plainThread = !topic && !session && !taskId
-    const paneTitle = topic ? topic.title : session ? session.title : root && taskId ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : 'Thread'
-    const kindLabel = topic ? 'Discussion' : session ? 'Session' : taskId ? 'Task' : null
+    const paneTitle = topic ? topic.title : session ? session.title : root && taskId ? resolveMentions(threadLabelOf(root.body), memberNames, spaceNames) : t('activityConv.threadFallback')
+    const kindLabel = topic ? t('activityConv.kindDiscussion') : session ? t('activityConv.kindSession') : taskId ? t('thread.kindTask') : null
 
     return (
         // Spaces redesign (2026-10-21): spaces-thread-pane slides the pane in from the right on mount.
@@ -1204,8 +1206,8 @@ export function ThreadPane({
                     it as a breadcrumb squeezed the title out of a narrow pane. */}
                 {showBack && (
                     <IconButton size="sm" className="shrink-0" onClick={onBack}
-                        label={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`}`}
-                        tooltip={`Back to ${space.kind === 'direct' ? 'the conversation' : `#${space.name}`} (Esc)`}>
+                        label={t('thread.backTo', { target: space.kind === 'direct' ? t('thread.theConversation') : `#${space.name}` })}
+                        tooltip={t('thread.backToEsc', { target: space.kind === 'direct' ? t('thread.theConversation') : `#${space.name}` })}>
                         <ArrowLeft />
                     </IconButton>
                 )}
@@ -1222,7 +1224,7 @@ export function ThreadPane({
                                 if (e.key === 'Escape') setEditingTitle(null)
                             }}
                             onBlur={() => setEditingTitle(null)}
-                            placeholder={titleFor === 'session' ? 'Session title' : topic ? 'Discussion goal' : 'What needs to get resolved?'}
+                            placeholder={titleFor === 'session' ? t('thread.sessionTitlePlaceholder') : topic ? t('thread.discussionGoalPlaceholder') : t('thread.whatNeedsResolved')}
                             className={cn('w-72 min-w-0', showBack || expanded ? 'text-lg' : 'text-base')}
                         />
                     ) : (
@@ -1230,8 +1232,8 @@ export function ThreadPane({
                         {/* Standing alone the pane fills the window where the channel
                             was, so the title says it is a thread (2026-12-17, Arjun in
                             rowboat). An untitled thread's title already is "Thread". */}
-                        {(showBack || expanded) && paneTitle !== 'Thread' && (
-                            <span className="shrink-0 text-lg text-muted-foreground">Thread</span>
+                        {(showBack || expanded) && !plainThread && (
+                            <span className="shrink-0 text-lg text-muted-foreground">{t('activityConv.threadFallback')}</span>
                         )}
                         <span className={cn('min-w-0 truncate font-semibold text-foreground', showBack || expanded ? 'text-lg' : 'text-base')} title={paneTitle}>
                             {topic ? <MemberText text={topic.title} /> : session ? <MemberText text={session.title} /> : paneTitle}
@@ -1240,7 +1242,7 @@ export function ThreadPane({
                     )}
                     {plainThread && space.kind !== 'direct' && <span className="min-w-0 truncate text-sm text-muted-foreground">#{space.name}</span>}
                     {kindLabel && <Badge size="md" pill className="shrink-0">{kindLabel}</Badge>}
-                    {groups.length > 0 && <span className="shrink-0 text-sm text-muted-foreground">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed</span>}
+                    {groups.length > 0 && <span className="shrink-0 text-sm text-muted-foreground">{groups.length === 1 ? t('thread.filesChangedOne') : t('thread.filesChangedMany', { count: groups.length })}</span>}
                 </span>
                 {topic?.documentAssetId && (() => {
                     // The org projects the link as an id even while the file is
@@ -1253,11 +1255,11 @@ export function ThreadPane({
                             size="xs"
                             disabled={!linked}
                             onClick={() => onOpenFile(topic.documentAssetId!)}
-                            tooltip={linked ? `Open ${linked.path} beside this discussion` : 'The linked file is in Trash'}
+                            tooltip={linked ? t('thread.openFileBeside', { path: linked.path }) : t('thread.linkedFileInTrash')}
                             className="max-w-[12rem] shrink-0"
                         >
                             <FileText className="size-3 shrink-0" />
-                            <span className="truncate font-mono">{linked ? linked.path.split('/').pop() : 'linked file'}</span>
+                            <span className="truncate font-mono">{linked ? linked.path.split('/').pop() : t('thread.linkedFileFallback')}</span>
                         </Button>
                     )
                 })()}
@@ -1266,8 +1268,8 @@ export function ThreadPane({
                     // Persistent, unlike the working chip: the conversation the
                     // agent had about this thread stays one click away after
                     // the run ends.
-                    <Button variant="ghost" size="xs" onClick={() => void openTopicSession()} tooltip="Open the agent chat for this thread">
-                        <Bot className="size-3.5" /> Chat
+                    <Button variant="ghost" size="xs" onClick={() => void openTopicSession()} tooltip={t('thread.openAgentChat')}>
+                        <Bot className="size-3.5" /> {t('thread.chatBtn')}
                     </Button>
                 )}
                 {root && (
@@ -1278,51 +1280,51 @@ export function ThreadPane({
                             disabled={!member} onClick={() => void setFollowState(followState === 'unfollowed' ? 'followed' : 'unfollowed')}
                             aria-pressed={followState !== 'unfollowed'}
                             tooltip={followState === 'unfollowed'
-                                ? 'Follow: show this thread in your messages and sidebar again'
-                                : 'Following: this thread shows in your messages and sidebar. Unfollow to hide it, and its notifications, from you'}
+                                ? t('thread.followTooltip')
+                                : t('thread.followingTooltip')}
                         >
                             {/* The button's gap spaces icon and word; no text space beside it (2026-12-07, "alignments are off" in rowboat). */}
                             {followState === 'unfollowed' ? <Plus className="size-3.5" /> : <Check className="size-3.5" />}
-                            <span>{followState === 'unfollowed' ? 'Follow' : 'Following'}</span>
+                            <span>{followState === 'unfollowed' ? t('thread.follow') : t('thread.following')}</span>
                         </Button>
                         {/* The bell lives in the menu (2026-12-11, "calm session view" in rowboat):
                             Following, the bell and End session sat side by side, and in a split
                             pane they left the title three letters. */}
                     </>
                 )}
-                {(topic ? topic.archived : root?.archived) && <Badge size="md">{session ? 'ended' : 'archived'}</Badge>}
+                {(topic ? topic.archived : root?.archived) && <Badge size="md">{session ? t('thread.ended') : t('message.archivedLower')}</Badge>}
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <IconButton size="lg" label="Thread options" className="shrink-0"><MoreHorizontal /></IconButton>
+                        <IconButton size="lg" label={t('thread.options')} className="shrink-0"><MoreHorizontal /></IconButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                         {/* In the menu, not the header (2026-12-17, "opening thread" in rowboat): the header stays calm. */}
                         {onShowInChannel && (
                             <DropdownMenuItem onSelect={onShowInChannel}>
-                                <LocateFixed className="size-3.5 mr-2" /> Show in channel
+                                <LocateFixed className="size-3.5 mr-2" /> {t('thread.showInChannel')}
                             </DropdownMenuItem>
                         )}
                         <DropdownMenuItem onSelect={() => void copySpacesLink(messageUrl(org.address, space.id, rootMessageId))}>
-                            <LinkIcon className="size-3.5 mr-2" /> Copy link
+                            <LinkIcon className="size-3.5 mr-2" /> {t('common.copyLink')}
                         </DropdownMenuItem>
                         {/* In the menu, not the header (2026-12-14, Arjun in rowboat): a header icon left a split pane's title three letters. */}
                         {hasLong && (
                             <DropdownMenuItem onSelect={toggleExpandLong}>
                                 {expandLong ? <ChevronsDownUp className="size-3.5 mr-2" /> : <ChevronsUpDown className="size-3.5 mr-2" />}
-                                {expandLong ? 'Collapse long messages' : 'Expand long messages'}
+                                {expandLong ? t('thread.collapseLong') : t('thread.expandLong')}
                             </DropdownMenuItem>
                         )}
                         {root && (
                             <DropdownMenuItem disabled={!member} onSelect={() => void setFollowState(following ? 'followed' : 'notify')}>
-                                {following ? <><BellOff className="size-3.5 mr-2" /> Turn off notifications</> : <><BellRing className="size-3.5 mr-2" /> Notify me of every reply</>}
+                                {following ? <><BellOff className="size-3.5 mr-2" /> {t('thread.turnOffNotif')}</> : <><BellRing className="size-3.5 mr-2" /> {t('thread.notifyEveryReply')}</>}
                             </DropdownMenuItem>
                         )}
                         <DropdownMenuSub>
                             <DropdownMenuSubTrigger disabled={!writable || folding}>
-                                <Bot className="size-3.5 mr-2" /> Fold into a file
+                                <Bot className="size-3.5 mr-2" /> {t('thread.foldIntoFile')}
                             </DropdownMenuSubTrigger>
                             <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
-                                {entries.length === 0 && <DropdownMenuItem disabled>No files in this space yet</DropdownMenuItem>}
+                                {entries.length === 0 && <DropdownMenuItem disabled>{t('thread.noFilesInSpace')}</DropdownMenuItem>}
                                 {entries.map((e) => (
                                     <DropdownMenuItem key={e.id} onSelect={() => void fold({ assetId: e.id, path: e.path })}>
                                         <FileText className="size-3.5 mr-2 text-muted-foreground" /> <code className="text-sm">{e.path}</code>
@@ -1334,46 +1336,46 @@ export function ThreadPane({
                         {topic ? (
                             <>
                                 <DropdownMenuItem disabled={!writable} onClick={() => editTitle('discussion', topic.title)}>
-                                    <Pencil className="size-3.5 mr-2" /> Rename
+                                    <Pencil className="size-3.5 mr-2" /> {t('common.rename')}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem disabled={!writable} onClick={() => setAttaching(true)}>
-                                    <Paperclip className="size-3.5 mr-2" /> {topic.documentAssetId ? 'Change linked file…' : 'Link a file…'}
+                                    <Paperclip className="size-3.5 mr-2" /> {topic.documentAssetId ? t('thread.changeLinkedFile') : t('thread.linkFile')}
                                 </DropdownMenuItem>
                                 {topic.documentAssetId && (
                                     <DropdownMenuItem disabled={!writable} onClick={() => void manage({ action: 'detach_document' })}>
-                                        <Unlink className="size-3.5 mr-2" /> Unlink file
+                                        <Unlink className="size-3.5 mr-2" /> {t('thread.unlinkFile')}
                                     </DropdownMenuItem>
                                 )}
                                 {topic.archived ? (
-                                    <DropdownMenuItem disabled={!writable} onClick={() => void manage({ action: 'unarchive' })}><ArchiveRestore className="size-3.5 mr-2" /> Unarchive</DropdownMenuItem>
+                                    <DropdownMenuItem disabled={!writable} onClick={() => void manage({ action: 'unarchive' })}><ArchiveRestore className="size-3.5 mr-2" /> {t('common.unarchive')}</DropdownMenuItem>
                                 ) : (
-                                    <DropdownMenuItem disabled={!writable} onClick={() => void manage({ action: 'archive' })}><Archive className="size-3.5 mr-2" /> Archive</DropdownMenuItem>
+                                    <DropdownMenuItem disabled={!writable} onClick={() => void manage({ action: 'archive' })}><Archive className="size-3.5 mr-2" /> {t('common.archive')}</DropdownMenuItem>
                                 )}
                                 <DropdownMenuItem disabled={!writable} onClick={() => void manage({ action: 'remove' })}>
-                                    <MessageSquareOff className="size-3.5 mr-2" /> Convert back to thread
+                                    <MessageSquareOff className="size-3.5 mr-2" /> {t('thread.convertBackToThread')}
                                 </DropdownMenuItem>
                             </>
                         ) : (
                             <>
                                 {session ? <>
                                     <DropdownMenuItem disabled={!writable} onClick={() => editTitle('session', session.title)}>
-                                        <Pencil className="size-3.5 mr-2" /> Rename session
+                                        <Pencil className="size-3.5 mr-2" /> {t('thread.renameSession')}
                                     </DropdownMenuItem>
                                     <DropdownMenuItem disabled={!writable} onClick={() => void setSession(null)}>
-                                        <MessageSquareOff className="size-3.5 mr-2" /> Make it a plain thread
+                                        <MessageSquareOff className="size-3.5 mr-2" /> {t('thread.makePlainThread')}
                                     </DropdownMenuItem>
                                 </> : <>
                                     <DropdownMenuItem disabled={!writable} onClick={() => editTitle('session', root ? threadLabelOf(root.body) : '')}>
-                                        <THREAD_KIND_ICON.session className="size-3.5 mr-2" /> Make this a session…
+                                        <THREAD_KIND_ICON.session className="size-3.5 mr-2" /> {t('thread.makeSession')}
                                     </DropdownMenuItem>
                                     <DropdownMenuItem disabled={!writable} onClick={() => editTitle('discussion', '')}>
-                                        <Tag className="size-3.5 mr-2" /> Make this a discussion…
+                                        <Tag className="size-3.5 mr-2" /> {t('thread.makeDiscussion')}
                                     </DropdownMenuItem>
                                 </>}
                                 {root?.archived ? (
                                     <DropdownMenuItem disabled={!writable} onClick={() => void archiveThread(false)}><ArchiveRestore className="size-3.5 mr-2" /> {root && sessionArchiveLabel(root)}</DropdownMenuItem>
                                 ) : (
-                                    <DropdownMenuItem disabled={!writable} onClick={() => void archiveThread(true)}>{session ? <CircleCheck className="size-3.5 mr-2" /> : <Archive className="size-3.5 mr-2" />} {root ? sessionArchiveLabel(root) : 'Archive'}</DropdownMenuItem>
+                                    <DropdownMenuItem disabled={!writable} onClick={() => void archiveThread(true)}>{session ? <CircleCheck className="size-3.5 mr-2" /> : <Archive className="size-3.5 mr-2" />} {root ? sessionArchiveLabel(root) : t('common.archive')}</DropdownMenuItem>
                                 )}
                             </>
                         )}
@@ -1381,7 +1383,7 @@ export function ThreadPane({
                         {!showBack && !taskId && (
                             <>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem onClick={onBack}><X className="size-3.5 mr-2" /> Close</DropdownMenuItem>
+                                <DropdownMenuItem onClick={onBack}><X className="size-3.5 mr-2" /> {t('common.close')}</DropdownMenuItem>
                             </>
                         )}
                     </DropdownMenuContent>
@@ -1391,19 +1393,19 @@ export function ThreadPane({
                         size="lg"
                         className="shrink-0"
                         onClick={onToggleExpanded}
-                        label={expanded ? 'Show alongside Messages' : 'Expand thread'}
-                        tooltip={expanded ? 'Show alongside Messages' : 'Expand thread'}
+                        label={expanded ? t('thread.showAlongsideMessages') : t('thread.expandThread')}
+                        tooltip={expanded ? t('thread.showAlongsideMessages') : t('thread.expandThread')}
                     >
                         {expanded ? <Minimize2 /> : <Maximize2 />}
                     </IconButton>
                 )}
                 {!showBack && !taskId && (
-                    <IconButton onClick={onBack} label="Close thread">
+                    <IconButton onClick={onBack} label={t('thread.closeThread')}>
                         <X />
                     </IconButton>
                 )}
                 {onCloseColumn && (
-                    <IconButton onClick={onCloseColumn} tooltip="Close the chat — the file takes the width" label="Close chat">
+                    <IconButton onClick={onCloseColumn} tooltip={t('thread.closeChatTooltip')} label={t('thread.closeChat')}>
                         <X />
                     </IconButton>
                 )}
@@ -1498,7 +1500,7 @@ export function ThreadPane({
                 {(replyCountLabel > 0 || hasMore) && (
                     <div className="spaces-thread-count">
                         <span className="text-xs font-semibold text-ink-secondary">
-                            {replyCountLabel} {replyCountLabel === 1 ? 'reply' : 'replies'}
+                            {replyCountLabel === 1 ? t('message.replyOne', { count: replyCountLabel }) : t('message.repliesCount', { count: replyCountLabel })}
                         </span>
                         {hasMore && (
                             <Button
@@ -1509,7 +1511,7 @@ export function ThreadPane({
                                 onClick={() => void loadOlderReplies()}
                                 className="order-last"
                             >
-                                {loadingOlder ? <Spinner size="xs" /> : null} {earlierReplies > 0 ? `Show ${earlierReplies} earlier ${earlierReplies === 1 ? 'reply' : 'replies'}` : 'Show earlier replies'}
+                                {loadingOlder ? <Spinner size="xs" /> : null} {earlierReplies > 0 ? (earlierReplies === 1 ? t('thread.showEarlierOne') : t('thread.showEarlierCount', { count: earlierReplies })) : t('thread.showEarlier')}
                             </Button>
                         )}
                     </div>
@@ -1525,11 +1527,11 @@ export function ThreadPane({
                             size="xs"
                             pill
                             onClick={() => void openTopicSession()}
-                            tooltip="Open the agent session to review the request"
+                            tooltip={t('thread.reviewRequestTooltip')}
                         >
                             <ShieldAlert className="text-warning" />
-                            Your Rowboat needs permission — {permissionWait[0]}
-                            {permissionWait.length > 1 ? ` +${permissionWait.length - 1} more` : ''} · Review
+                            {t('thread.needsPermission', { item: permissionWait[0]! })}
+                            {permissionWait.length > 1 ? t('thread.moreCount', { count: permissionWait.length - 1 }) : ''}{t('thread.reviewSuffix')}
                         </Button>
                     </div>
                 )}
@@ -1539,22 +1541,22 @@ export function ThreadPane({
                     <div className="flex flex-wrap items-center gap-2 pl-10 pt-1">
                         {spinningAgents.map((memberId) => {
                             const own = memberId === org.memberId
-                            const label = own ? 'Your Rowboat is working…' : <><MemberName id={memberId} />’s Rowboat is working…</>
+                            const label = own ? t('message.yourRowboatWorking') : <><MemberName id={memberId} />{t('thread.rowboatWorkingSuffix')}</>
                             return own ? (
                                 <span key={memberId} className="flex items-center gap-1">
-                                    <Button variant="outline" size="xs" pill tooltip="Open the agent chat for this thread" onClick={() => void openTopicSession()}>
+                                    <Button variant="outline" size="xs" pill tooltip={t('thread.openAgentChat')} onClick={() => void openTopicSession()}>
                                         <Spinner size="xs" />{label}
-                                        <span className="font-medium text-link">Open chat</span>
+                                        <span className="font-medium text-link">{t('message.openChat')}</span>
                                     </Button>
                                     <Button
                                         variant="destructive-ghost"
                                         size="xs"
                                         pill
-                                        tooltip="Stop your Rowboat"
+                                        tooltip={t('message.stopYourRowboat')}
                                         disabled={!writable || stopping}
                                         onClick={() => void stopRowboat()}
                                     >
-                                        {stopping ? <Spinner size="xs" /> : <Square className="size-2.5 fill-current" />} Stop
+                                        {stopping ? <Spinner size="xs" /> : <Square className="size-2.5 fill-current" />} {t('common.stop')}
                                     </Button>
                                 </span>
                             ) : (
@@ -1576,18 +1578,18 @@ export function ThreadPane({
                     className="absolute top-2 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-top-2"
                 >
                     <ArrowUp className="size-3 text-warning" />
-                    {newCount} new — jump to unread
+                    {t('thread.newJumpUnread', { count: newCount })}
                 </Button>
             )}
             {(edges.farFromTop || (edges.farFromBottom && !hasMoreAfter)) && (
                 <div className="absolute right-3 bottom-3 z-20 flex flex-col gap-1 animate-in fade-in">
                     {edges.farFromTop && (
-                        <IconButton variant="overlay" size="sm" round label="Jump to oldest" tooltip="Jump to oldest" onClick={scrollToOldest}>
+                        <IconButton variant="overlay" size="sm" round label={t('thread.jumpOldest')} tooltip={t('thread.jumpOldest')} onClick={scrollToOldest}>
                             <ArrowUp />
                         </IconButton>
                     )}
                     {edges.farFromBottom && !hasMoreAfter && (
-                        <IconButton variant="overlay" size="sm" round label="Jump to latest" tooltip="Jump to latest" onClick={scrollToNewest}>
+                        <IconButton variant="overlay" size="sm" round label={t('thread.jumpLatest')} tooltip={t('thread.jumpLatest')} onClick={scrollToNewest}>
                             <ArrowDown />
                         </IconButton>
                     )}
@@ -1605,7 +1607,7 @@ export function ThreadPane({
                     disabled={snapping}
                     className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2"
                 >
-                    {newerCount ? `Jump to latest · ${newerCount} new` : 'Jump to latest'}
+                    {newerCount ? t('thread.jumpLatestNew', { count: newerCount }) : t('thread.jumpLatest')}
                     <ArrowDown className="size-3" />
                 </Button>
             )}
@@ -1649,7 +1651,7 @@ export function ThreadPane({
                     ? <FollowUpLine agentId={followUp.id} agentName={followUp.displayName} peopleOnly={peopleOnly} onPeopleOnly={setPeopleOnly} />
                     : undefined}
                 threadRootId={rootMessageId}
-                placeholder="Reply…"
+                placeholder={t('thread.replyPlaceholder')}
                 busy={false}
                 onSend={post}
                 onDraftChange={(draft) => setDraftMentions(mentionsAnyone(draft))}
@@ -1659,7 +1661,7 @@ export function ThreadPane({
                     await invokeSpace('spaces:schedule', {
                         orgId: org.id, spaceId: space.id, threadRootId: rootMessageId, body, at: at.toISOString(), kind: 'message',
                     })
-                    toast.success(`Scheduled — sends ${formatScheduleTime(at)}`)
+                    toast.success(t('thread.scheduledToast', { time: formatScheduleTime(at) }))
                 }}
                 onCreatePoll={() => openPollRef.current?.()}
                 onType={onType}
@@ -1675,7 +1677,7 @@ export function ThreadPane({
                             const name = args.trim()
                             const file = entries.find((e) => e.state !== 'deleted' && (e.path === name || e.path.endsWith(`/${name}`)))
                             if (!file) {
-                                toast.error(`No file named ${name} in this space`)
+                                toast.error(t('thread.noFileNamed', { name }))
                                 return
                             }
                             void fold({ assetId: file.id, path: file.path })
@@ -1735,9 +1737,9 @@ export function ThreadPane({
                                 await invokeSpace('spaces:schedule', {
                                     orgId: org.id, spaceId: space.id, threadRootId: rootMessageId, body: parsed.text, at: parsed.at.toISOString(), kind: 'reminder',
                                 })
-                                toast.success(`Reminder set for ${formatScheduleTime(parsed.at)}`)
+                                toast.success(t('thread.reminderSetToast', { time: formatScheduleTime(parsed.at) }))
                             } catch (err) {
-                                toast.error(err instanceof Error ? err.message : 'Could not set the reminder')
+                                toast.error(err instanceof Error ? err.message : t('thread.reminderFailed'))
                             }
                         },
                     }] : []),
@@ -1749,9 +1751,9 @@ export function ThreadPane({
                                 const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
                                 await navigator.clipboard.writeText(result.link)
                                 analytics.spacesInviteLinkCopied()
-                                toast.success('Invite link copied to clipboard')
+                                toast.success(t('thread.inviteCopied'))
                             } catch (err) {
-                                toast.error(err instanceof Error ? err.message : 'Could not create an invite')
+                                toast.error(err instanceof Error ? err.message : t('spacesView.couldNotCreateInvite'))
                             }
                         },
                     },

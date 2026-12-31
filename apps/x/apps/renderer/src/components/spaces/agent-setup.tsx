@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { Spinner } from '@/components/kit/page'
 import { WakeUrlForm } from '@/components/spaces/agent-wake-url'
 import { WATCH_CONNECTION } from '@/lib/agent-signal'
+import { t, useI18n } from '@/i18n'
 
 // How to connect an agent with a new key (Harbor spec §8 Connectors,
 // 2026-09-30): the body of the Agents dialog's Connect screen. It renders the
@@ -58,7 +59,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
                         setCopied(true)
                         setTimeout(() => setCopied(false), 1500)
                     },
-                    () => toast.error('Could not copy'),
+                    () => toast.error(t('agentSetup.copyFailed')),
                 )
             }
         >
@@ -99,7 +100,7 @@ export function CopyField({ value }: { value: SetupValue }) {
         <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-muted/50 py-1 pr-1 pl-3">
             {value.label && <span className="shrink-0 font-mono text-xs text-muted-foreground">{value.label}</span>}
             <code className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{value.secret ? shortened(value.text) : value.text}</code>
-            <CopyButton text={value.text} label={`Copy ${value.label ?? value.text}`} />
+            <CopyButton text={value.text} label={t('agentSetup.copyItem', { item: value.label ?? value.text })} />
         </div>
     )
 }
@@ -146,7 +147,7 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
         // eslint-disable-next-line react-hooks/exhaustive-deps -- the space list's ids, not its identity
     }, [org.id, agentId, spaceIds])
 
-    if (org.spaces.length === 0) return <div className="text-sm text-muted-foreground">No spaces yet. Create one, then add {agentName} from its Add people.</div>
+    if (org.spaces.length === 0) return <div className="text-sm text-muted-foreground">{t('agentSetup.noSpacesYet', { name: agentName })}</div>
     const known = inSpaces?.agentId === agentId ? inSpaces.ids : null
 
     const add = async (spaceId: string, spaceName: string) => {
@@ -155,16 +156,16 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
             await window.ipc.invoke('spaces:addMembers', { orgId: org.id, spaceId, memberIds: [agentId] })
             refreshMembers(org.id, spaceId, { force: true })
             setInSpaces((prev) => ({ agentId, ids: new Set([...(prev?.agentId === agentId ? prev.ids : []), spaceId]) }))
-            toast.success(`Added ${agentName} to #${spaceName}`)
+            toast.success(t('agentSetup.addedToSpace', { name: agentName, space: spaceName }))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : `Could not add ${agentName}`)
+            toast.error(err instanceof Error ? err.message : t('agentSetup.addFailed', { name: agentName }))
         } finally {
             setAdding(null)
         }
     }
 
     return (
-        <ul aria-label="Spaces" className="flex max-h-48 flex-col overflow-y-auto rounded-md border border-border">
+        <ul aria-label={t('sidebar.spaces')} className="flex max-h-48 flex-col overflow-y-auto rounded-md border border-border">
             {org.spaces.map((space) => {
                 const added = known?.has(space.id) ?? false
                 return (
@@ -172,17 +173,17 @@ function AddToSpaces({ org, agentId, agentName }: { org: OrgWithSpaces; agentId:
                         <Hash className="size-3.5 shrink-0 text-muted-foreground" />
                         <span className="min-w-0 flex-1 truncate text-sm text-foreground">{space.name}</span>
                         {added ? (
-                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" /> Added</span>
+                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" /> {t('agentSetup.added')}</span>
                         ) : (
                             <Button
                                 type="button"
                                 variant="outline"
                                 size="xs"
-                                aria-label={`Add ${agentName} to #${space.name}`}
+                                aria-label={t('agentSetup.addToSpaceAria', { name: agentName, space: space.name })}
                                 disabled={!known || adding !== null}
                                 onClick={() => void add(space.id, space.name)}
                             >
-                                {adding === space.id ? <Spinner size="xs" /> : <Plus />} Add
+                                {adding === space.id ? <Spinner size="xs" /> : <Plus />} {t('common.add')}
                             </Button>
                         )}
                     </li>
@@ -200,7 +201,7 @@ function StepBody({ step }: { step: SetupStep }) {
                     text={step.code.text}
                     caption={step.code.caption}
                     {...(step.code.secret ? { secret: true } : {})}
-                    label={step.code.copyLabel ?? (step.code.text.includes('\n') ? 'Copy the commands' : `Copy ${step.code.text}`)}
+                    label={step.code.copyLabel ?? (step.code.text.includes('\n') ? t('agentSetup.copyCommands') : t('agentSetup.copyItem', { item: step.code.text }))}
                 />
             )}
             {step.valuesNote && <div className="pt-1 text-sm text-muted-foreground">{step.valuesNote}</div>}
@@ -260,7 +261,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
     if (!homeReady || !signalReady) {
         return (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-                <Spinner size="sm" /> Preparing the {kind.label} setup…
+                <Spinner size="sm" /> {t('agentSetup.preparing', { label: kind.label })}
             </div>
         )
     }
@@ -270,7 +271,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
     return (
         <div className="flex min-w-0 flex-col gap-3">
             {routes.length > 1 && (
-                <Segmented className="self-start" label="How to set it up" value={route.id} onChange={setRouteId}
+                <Segmented className="self-start" label={t('agentSetup.howToSetupAria')} value={route.id} onChange={setRouteId}
                     options={routes.map((r) => ({ value: r.id, label: r.label }))} />
             )}
             <ol className="flex min-w-0 flex-col gap-4">
@@ -282,13 +283,13 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
                     </Step>
                 ))}
                 {canAddToSpaces && (
-                    <Step n={route.steps.length + 1} title="Add it to spaces" note={`Add ${agentName} to the spaces it should work in, then mention it there.`}>
+                    <Step n={route.steps.length + 1} title={t('agentSetup.addToSpacesTitle')} note={t('agentSetup.addToSpacesNote', { name: agentName })}>
                         <AddToSpaces org={org} agentId={agentId} agentName={agentName} />
                     </Step>
                 )}
             </ol>
             <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>Long values are shortened on screen; Copy copies them in full.</span>
+                <span>{t('agentSetup.shortenedNote')}</span>
                 {kind.docsUrl && (
                     <TextButton
                         type="button"
@@ -296,7 +297,7 @@ export function ConnectAgent({ org, setup: kind, agentKind, agentInstance, agent
                         onClick={() => window.open(kind.docsUrl, '_blank')}
                         className="inline-flex shrink-0 items-center gap-1"
                     >
-                        {kind.label} setup docs <ExternalLink className="size-3" />
+                        {t('agentSetup.setupDocs', { label: kind.label })} <ExternalLink className="size-3" />
                     </TextButton>
                 )}
             </div>

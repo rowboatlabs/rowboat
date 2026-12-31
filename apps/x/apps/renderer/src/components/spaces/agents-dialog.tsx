@@ -26,6 +26,7 @@ import { AGENT_SETUPS, LLM_PROVIDERS_FOR_KIND, LLM_PROVIDER_INFO, MANAGED_KINDS,
 import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { EmptyState, LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
+import { t, useI18n, type MessageKey } from '@/i18n'
 
 // Agents (Harbor spec §4 Agent members, 2026-09-29): add an agent you own,
 // connect whatever runs it, rotate and revoke keys. A key's secret is shown
@@ -90,9 +91,9 @@ type Screen =
 
 /** Who pays for a managed agent of each kind on a Harbor that bills (2026-11-04): the machine is always the owner's plan, at cost. */
 function billingNote(kind: string): string {
-    if (kind === 'hermes') return 'Runs on your Rowboat credits: its model calls and its machine (at cost) come from the same plan as the desktop app.'
-    if (kind === 'codex') return 'Runs on your ChatGPT plan or OpenAI key, which you add on its page once it is ready. Its machine bills to your Rowboat plan, at cost.'
-    return 'Runs on your Anthropic key. Its machine bills to your Rowboat plan, at cost.'
+    if (kind === 'hermes') return t('agentsDialog.billingHermes')
+    if (kind === 'codex') return t('agentsDialog.billingCodex')
+    return t('agentsDialog.billingClaude')
 }
 function Header({ title, description, icon, onBack, large = false }: { title: string; description: string; icon?: ReactNode; onBack?: () => void; large?: boolean }) {
     return (
@@ -102,7 +103,7 @@ function Header({ title, description, icon, onBack, large = false }: { title: st
             <div className="flex min-w-0 items-center gap-2.5 pr-8">
                 {onBack && (
                     <IconButton
-                        label="Back"
+                        label={t('common.back')}
                         onClick={onBack}
                         className="-ml-1.5"
                     >
@@ -136,31 +137,63 @@ function PlaceMark({ id }: { id: string }) {
     return <AgentLogo logo={agentSetup(id).logo} className="size-4 rounded-xs" />
 }
 
+const CHOICE_BLURB_KEYS: Partial<Record<string, MessageKey>> = {
+    hermes: 'agentsDialog.choiceBlurb.hermes',
+    'claude-code': 'agentsDialog.choiceBlurb.claude-code',
+    codex: 'agentsDialog.choiceBlurb.codex',
+    openclaw: 'agentsDialog.choiceBlurb.openclaw',
+    cursor: 'agentsDialog.choiceBlurb.cursor',
+    opencode: 'agentsDialog.choiceBlurb.opencode',
+    pi: 'agentsDialog.choiceBlurb.pi',
+    'muse-code': 'agentsDialog.choiceBlurb.muse-code',
+    grok: 'agentsDialog.choiceBlurb.grok',
+    muse: 'agentsDialog.choiceBlurb.muse',
+    custom: 'agentsDialog.choiceBlurb.custom',
+}
+
+const PLACE_LABEL_KEYS: Partial<Record<string, MessageKey>> = {
+    [ROWBOAT_RUNS_IT]: 'agentsDialog.placeLabel.rowboat',
+    local: 'agentsDialog.placeLabel.local',
+    hermes: 'agentsDialog.placeLabel.hermes',
+    grok: 'agentsDialog.placeLabel.grok',
+    muse: 'agentsDialog.placeLabel.muse',
+    custom: 'agentsDialog.placeLabel.custom',
+}
+
 /** One agent on the New agent list (2026-12-07): its mark, what it is, and a chip for each place it runs. */
 function AgentChoiceRow({ choice, onPick }: { choice: AgentChoice; onPick: (place: string) => void }) {
+    const { t: tr } = useI18n()
+    const label = choice.kind === 'custom' ? tr('agentsDialog.choiceLabel.custom') : choice.label
+    const blurbKey = CHOICE_BLURB_KEYS[choice.kind]
+    const blurb = blurbKey ? tr(blurbKey) : choice.blurb
+    const tag = choice.tag === 'Bring your own subscription' ? tr('agentsDialog.choiceTag.byo') : choice.tag
     return (
         <Card asChild variant="soft" size="sm" className="flex items-start gap-3">
             <li>
                 <AgentLogo logo={choice.kind === 'custom' ? undefined : kindInfo(choice.kind).logo} className="size-7" />
                 <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium text-foreground">
-                        {choice.label}
-                        {choice.tag && <ChoiceTag>{choice.tag}</ChoiceTag>}
-                        <span className="ml-2 font-normal text-muted-foreground">{choice.blurb}</span>
+                        {label}
+                        {tag && <ChoiceTag>{tag}</ChoiceTag>}
+                        <span className="ml-2 font-normal text-muted-foreground">{blurb}</span>
                     </div>
-                    <div role="group" aria-label={`Where ${choice.label} runs`} className="mt-1.5 flex flex-wrap gap-1.5">
-                        {choice.places.map((place) => (
-                            <Button
-                                key={place.id}
-                                variant="outline"
-                                size="xs"
-                                aria-label={`${choice.label} on ${place.label}`}
-                                onClick={() => onPick(place.id)}
-                            >
-                                <span className="flex size-4 items-center justify-center text-ink-secondary"><PlaceMark id={place.id} /></span>
-                                {place.label}
-                            </Button>
-                        ))}
+                    <div role="group" aria-label={tr('agentsDialog.whereRunsAria', { label })} className="mt-1.5 flex flex-wrap gap-1.5">
+                        {choice.places.map((place) => {
+                            const placeKey = PLACE_LABEL_KEYS[place.id]
+                            const placeLabel = placeKey ? tr(placeKey) : place.label
+                            return (
+                                <Button
+                                    key={place.id}
+                                    variant="outline"
+                                    size="xs"
+                                    aria-label={tr('agentsDialog.labelOnPlaceAria', { label, place: placeLabel })}
+                                    onClick={() => onPick(place.id)}
+                                >
+                                    <span className="flex size-4 items-center justify-center text-ink-secondary"><PlaceMark id={place.id} /></span>
+                                    {placeLabel}
+                                </Button>
+                            )
+                        })}
                     </div>
                 </div>
             </li>
@@ -248,18 +281,18 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
     return (
         <div className="mt-4 flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-foreground">Add it to</span>
+                <span className="text-sm font-medium text-foreground">{t('agentsDialog.addItTo')}</span>
                 {list.length > 1 && <TextButton
                     variant="muted"
                     onClick={() => onChange(allIn ? new Set(list.map((space) => space.id)) : new Set())}
                 >
-                    {allIn ? 'None' : 'All spaces'}
+                    {allIn ? t('common.none') : t('agentsDialog.allSpaces')}
                 </TextButton>}
             </div>
-            <ul aria-label="Add it to" className="flex max-h-40 flex-col overflow-y-auto rounded-md border border-border">
+            <ul aria-label={t('agentsDialog.addItTo')} className="flex max-h-40 flex-col overflow-y-auto rounded-md border border-border">
                 {direct !== null && (
                     <li className="border-b border-border last:border-b-0">
-                        <PickRow on={direct} label="Direct message" icon={<MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />} onClick={() => onDirectChange(!direct)} />
+                        <PickRow on={direct} label={t('direct.fallbackName')} icon={<MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />} onClick={() => onDirectChange(!direct)} />
                     </li>
                 )}
                 {list.map((space) => {
@@ -273,9 +306,9 @@ function SpacePicker({ spaces: list, skipped, onChange, direct, onDirectChange, 
             </ul>
             <span className="text-xs text-muted-foreground">
                 {personal
-                    ? 'Everyone in these spaces sees it and its replies; only you can mention it or DM it.'
-                    : 'Anyone in these spaces can mention it, or DM it.'}
-                {' '}You can add it to more later from its page.
+                    ? t('agentsDialog.pickerPersonalNote')
+                    : t('agentsDialog.pickerChannelNote')}
+                {t('agentsDialog.pickerAddMoreLater')}
             </span>
         </div>
     )
@@ -333,6 +366,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
     onOpenChange: (open: boolean) => void
     start?: AgentsDialogStart
 }) {
+    useI18n()
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
     const names = useMemo(() => new Map(roster.map((m) => [m.id, m.displayName])), [roster])
@@ -412,7 +446,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
             }
         } catch (err) {
             setAgents([])
-            toast.error(err instanceof Error ? err.message : 'Could not load agents')
+            toast.error(err instanceof Error ? err.message : t('agentsDialog.loadFailed'))
         }
     }, [org.id])
 
@@ -555,11 +589,11 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
         // Your DM with it, in the sidebar like any DM (Hermes's setup opens it as its home channel anyway).
         // DMs are off while the server is one group chat (2026-10-07): no DM to open then.
         if (withDirect && !homeChannel) {
-            await window.ipc.invoke('spaces:openDirect', { orgId: org.id, memberId: agent.id }).catch(() => missed.push('your direct messages'))
+            await window.ipc.invoke('spaces:openDirect', { orgId: org.id, memberId: agent.id }).catch(() => missed.push(t('agentsDialog.yourDirectMessages')))
         }
-        if (missed.length > 0) toast.error(`Couldn't add ${agent.displayName} to ${missed.join(', ')}`)
+        if (missed.length > 0) toast.error(t('agentsDialog.couldNotAddTo', { name: agent.displayName, targets: missed.join(', ') }))
         // A short confirmation (2026-10-28): the screen moves on, so say it worked.
-        else toast.success(`${agent.displayName} added`, { duration: 2000 })
+        else toast.success(t('agentsDialog.agentAddedToast', { name: agent.displayName }), { duration: 2000 })
         // Your new agent is on your roster (and so in Add people) right away.
         refreshOrgRoster(org.id)
         await load()
@@ -571,7 +605,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
         setBusy(true)
         setAddError(null)
         try {
-            setProgress(`Creating ${createName.trim()} on Maritime…`)
+            setProgress(t('agentsDialog.creatingOnMaritime', { name: createName.trim() }))
             const { agent } = await window.ipc.invoke('spaces:createManagedAgent', {
                 orgId: org.id,
                 displayName: createName.trim(),
@@ -593,7 +627,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                 setScreen({ name: 'ready', agentId: agent.id, funding: runsOn, spaceNames: org.spaces.filter((space) => !skippedSpaces.has(space.id)).map((space) => space.name) })
             } else setScreen({ name: 'agent', agentId: agent.id })
         } catch (err) {
-            setAddError(err instanceof Error ? err.message : 'Could not create the agent')
+            setAddError(err instanceof Error ? err.message : t('agentsDialog.createFailed'))
         } finally {
             setBusy(false)
             setProgress(null)
@@ -609,7 +643,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
             // On this computer: main adds it and keeps its key; nothing to connect by hand.
             if (setup.local) {
                 if (!localEngine.status?.installed) {
-                    setProgress(`Enabling ${localEngine.label} on this computer…`)
+                    setProgress(t('agentsDialog.enablingLocal', { label: localEngine.label }))
                     await localEngine.install()
                     setProgress(null)
                 }
@@ -628,7 +662,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
             // A new instance is created first, with the key being pasted; Harbor then checks it like any other.
             let instanceId: string | undefined
             if (setup.id === 'agent37' && instance?.type === 'new') {
-                setProgress('Creating the Agent37 instance… this can take a few minutes.')
+                setProgress(t('agentsDialog.creatingAgent37'))
                 const { instance: created } = await window.ipc.invoke('spaces:createSetupInstance', {
                     orgId: org.id,
                     connection: 'agent37',
@@ -641,7 +675,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                 // If adding fails after this, the instance exists: keep it picked so a retry doesn't create another.
                 setInstance({ type: 'existing', id: created.id, kind: created.kind ?? instance.kind, name: created.name })
                 instanceId = created.id
-                setProgress(`Created ${instanceLabel(created)}. Adding the agent…`)
+                setProgress(t('agentsDialog.createdInstanceAdding', { label: instanceLabel(created) }))
             } else if (setup.bindsInstance && instance?.type === 'existing') {
                 instanceId = instance.id
             }
@@ -661,7 +695,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
             await settle(agent, setup.wantsHomeChannel === true)
             setScreen({ name: 'connect', agentId: agent.id, agentName: agent.displayName, secret: key.secret, setupId: setup.id, kind, ...(agent.agentInstance ? { instance: agent.agentInstance } : {}) })
         } catch (err) {
-            setAddError(err instanceof Error ? err.message : `Could not add the ${addingBot ? 'bot' : 'agent'}`)
+            setAddError(err instanceof Error ? err.message : addingBot ? t('agentsDialog.addBotFailed') : t('agentsDialog.addAgentFailed'))
         } finally {
             setBusy(false)
             setProgress(null)
@@ -675,20 +709,20 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                 {screen.name === 'list' && (
                     <>
                         <Header
-                            title={`Agents and bots in ${org.name}`}
-                            description="Agents work things out for themselves; bots run a service's commands. Each is a member with its own key: add one, connect it, then add it to spaces."
+                            title={t('agentsDialog.listTitle', { org: org.name })}
+                            description={t('agentsDialog.listDesc')}
                         />
                         <Body>
                             {activeAgents === null ? (
-                                <LoadingState size="sm" label="Loading agents…" />
+                                <LoadingState size="sm" label={t('agentsDialog.loadingAgents')} />
                             ) : activeAgents.length === 0 ? (
-                                <EmptyState align="center" icon={<Bot />} title={isAdmin ? 'No agents or bots in this server yet' : 'You have no agents or bots yet'}>
-                                    {offeredKinds.length > 0 ? 'Create an agent and Rowboat runs it for you, or add one you run: ' : 'Add an agent to connect '}
+                                <EmptyState align="center" icon={<Bot />} title={isAdmin ? t('agentsDialog.emptyAdmin') : t('agentsDialog.emptyUser')}>
+                                    {offeredKinds.length > 0 ? t('agentsDialog.emptyManagedHint') : t('agentsDialog.emptyConnectHint')}
                                     Hermes, a coding agent in Replicas or Conductor, or anything that speaks the agent contract, or a bot for PostHog or Cal.com.
                                 </EmptyState>
                             ) : (
                                 <div className="flex flex-col gap-3">
-                                    {([['Agents', activeAgents.filter((a) => !isBot(a.agent.agentKind))], ['Bots', activeAgents.filter((a) => isBot(a.agent.agentKind))]] as const).map(([heading, group]) =>
+                                    {([[t('sidebar.agents'), activeAgents.filter((a) => !isBot(a.agent.agentKind))], [t('agentsDialog.botsHeading'), activeAgents.filter((a) => isBot(a.agent.agentKind))]] as const).map(([heading, group]) =>
                                         group.length === 0 ? null : (
                                             <section key={heading} aria-label={heading}>
                                                 <SectionTitle as="h3" size="label" className="mb-1">{heading}</SectionTitle>
@@ -709,12 +743,12 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                                             {agentLabel(agent.agentKind, agent.agentConnection)}
                                                                             {accessLabel(agent) && ` · ${accessLabel(agent)}`}
                                                                             {' · '}
-                                                                            {agent.ownerId ? (mine ? 'Yours' : `Owned by ${names.get(agent.ownerId) ?? 'another member'}`) : 'Managed by admins'}
+                                                                            {agent.ownerId ? (mine ? t('agents.yours') : t('agentsDialog.ownedBy', { name: names.get(agent.ownerId) ?? t('agentsDialog.anotherMember') })) : t('agentsDialog.managedByAdmins')}
                                                                             {' · '}
-                                                                            {live.length === 0 ? 'no active keys' : live.length === 1 ? '1 key' : `${live.length} keys`}
-                                                                            {credential?.rejectedAt && <span className="text-destructive">{' · '}Key rejected</span>}
-                                                                            {needsWakeUrl({ agent, credential }) && <span className="text-warning">{' · '}Setup not finished</span>}
-                                                                            {hosting?.funding === 'trial' && (hosting.trial?.closedAt ? <span className="text-destructive">{' · '}trial over</span> : <span>{' · '}trial credit</span>)}
+                                                                            {live.length === 0 ? t('agentsDialog.noActiveKeysLower') : live.length === 1 ? t('agentsDialog.oneKey') : t('agentsDialog.manyKeys', { count: live.length })}
+                                                                            {credential?.rejectedAt && <span className="text-destructive">{' · '}{t('agentsDialog.keyRejected')}</span>}
+                                                                            {needsWakeUrl({ agent, credential }) && <span className="text-warning">{' · '}{t('agentsDialog.setupNotFinished')}</span>}
+                                                                            {hosting?.funding === 'trial' && (hosting.trial?.closedAt ? <span className="text-destructive">{' · '}{t('agentsDialog.trialOver')}</span> : <span>{' · '}{t('agentsDialog.trialCredit')}</span>)}
                                                                         </div>
                                                                     </div>
                                                                     <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -731,10 +765,10 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         </Body>
                         <Footer>
                             <Button size="sm" variant="outline" onClick={() => startAdding(true)}>
-                                <Plus className="size-3.5" /> Add bot
+                                <Plus className="size-3.5" /> {t('agentsDialog.addBot')}
                             </Button>
                             <Button size="sm" onClick={() => setScreen({ name: 'start' })}>
-                                <Plus className="size-3.5" /> New agent
+                                <Plus className="size-3.5" /> {t('agents.newAgent')}
                             </Button>
                         </Footer>
                     </>
@@ -742,9 +776,9 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
 
                 {screen.name === 'start' && (
                     <>
-                        <Header large title="Add an agent" description="Pick an agent, then where it runs." {...(start?.name === 'choose' ? {} : { onBack: back })} />
+                        <Header large title={t('agentsDialog.startTitle')} description={t('agentsDialog.startDesc')} {...(start?.name === 'choose' ? {} : { onBack: back })} />
                         <Body>
-                            <ul aria-label="Agents" className="flex flex-col gap-2">
+                            <ul aria-label={t('sidebar.agents')} className="flex flex-col gap-2">
                                 {choices.map((choice) => (
                                     <AgentChoiceRow key={choice.kind} choice={choice} onPick={(place) => pick(choice.kind, place)} />
                                 ))}
@@ -763,19 +797,19 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                     >
                         <Header
                             large
-                            title={`${createLabel} on Rowboat cloud`}
-                            description="What should it run on?"
+                            title={t('agentsDialog.onRowboatCloud', { label: createLabel })}
+                            description={t('agentsDialog.fundingDesc')}
                             onBack={back}
                         />
                         <Body>
-                            <div role="radiogroup" aria-label="What it runs on" className="flex flex-col gap-2">
+                            <div role="radiogroup" aria-label={t('agentsDialog.fundingAria')} className="flex flex-col gap-2">
                                 {/* A Hermes signs in to ChatGPT too (2026-12-22, #1837). */}
                                 {(chosenManaged === 'codex' || chosenManaged === 'hermes') && (
                                     <ChoiceRow
                                         icon={<UserRound className="size-5" />}
-                                        title="My ChatGPT subscription"
+                                        title={t('agentsDialog.myChatgptSub')}
                                         tag="No API key"
-                                        note="Sign in with ChatGPT in the last step. Your plan covers the model."
+                                        note={t('agentsDialog.myChatgptSubNote')}
                                         selected={funding === 'chatgpt'}
                                         onClick={() => setFunding('chatgpt')}
                                     />
@@ -783,41 +817,41 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 {chosenManaged === 'hermes' && (
                                     <ChoiceRow
                                         icon={<Zap className="size-5" />}
-                                        title={managedBilling ? 'Rowboat credits' : 'Free trial credit'}
+                                        title={managedBilling ? t('agentsDialog.rowboatCredits') : t('agentsDialog.freeTrialCredit')}
                                         note={
                                             managedBilling
-                                                ? 'Nothing to set up. Uses the credits on your Rowboat plan, the same ones as the desktop app.'
-                                                : 'Nothing to set up. Rowboat covers it while you try it out; add your own key on its page any time.'
+                                                ? t('agentsDialog.creditsNote')
+                                                : t('agentsDialog.trialHermesNote')
                                         }
                                         selected={funding === 'default'}
                                         onClick={() => setFunding('default')}
                                     />
                                 )}
                                 {chosenManaged === 'claude-code' ? (
-                                    <ChoiceRow icon={<KeyRound className="size-5" />} title="An Anthropic API key" note="You pay Anthropic for what it uses." selected onClick={() => undefined}>
+                                    <ChoiceRow icon={<KeyRound className="size-5" />} title={t('agentsDialog.anthropicKeyTitle')} note={t('agentsDialog.anthropicKeyNote')} selected onClick={() => undefined}>
                                         <Input
                                             type="password"
                                             value={anthropicKey}
                                             onChange={(e) => setAnthropicKey(e.target.value)}
                                             placeholder="sk-ant-…"
-                                            aria-label="Anthropic API key"
+                                            aria-label={t('agentsDialog.anthropicKeyAria')}
                                             size="lg"
                                             autoComplete="off"
                                             autoFocus
                                         />
-                                        <span className="text-xs text-muted-foreground">It goes to the agent’s machine and nowhere else; Rowboat keeps no copy.</span>
+                                        <span className="text-xs text-muted-foreground">{t('agentsDialog.keyNoCopyNote')}</span>
                                     </ChoiceRow>
                                 ) : (
                                     <ChoiceRow
                                         icon={<KeyRound className="size-5" />}
-                                        title={chosenManaged === 'codex' ? 'An OpenAI API key' : 'My own API key'}
-                                        note={chosenManaged === 'codex' ? 'You pay OpenAI for what it uses.' : 'OpenAI, Anthropic or OpenRouter. You pay the provider directly.'}
+                                        title={chosenManaged === 'codex' ? t('agentsDialog.openaiKeyTitle') : t('agentsDialog.myOwnApiKey')}
+                                        note={chosenManaged === 'codex' ? t('agentsDialog.openaiKeyNote') : t('agentsDialog.multiProviderNote')}
                                         selected={funding === 'key'}
                                         onClick={() => setFunding('key')}
                                     >
                                         <div className="flex gap-1.5">
                                             {keyProviders.length > 1 && (
-                                                <NativeSelect size="lg" aria-label="Provider" value={keyProvider} onChange={(e) => setLlmProvider(e.target.value as spaces.LlmProvider)} className="shrink-0">
+                                                <NativeSelect size="lg" aria-label={t('agentPage.providerAria')} value={keyProvider} onChange={(e) => setLlmProvider(e.target.value as spaces.LlmProvider)} className="shrink-0">
                                                     {keyProviders.map((p) => (
                                                         <option key={p} value={p}>{LLM_PROVIDER_INFO[p].label}</option>
                                                     ))}
@@ -828,21 +862,21 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                 value={llmKey}
                                                 onChange={(e) => setLlmKey(e.target.value)}
                                                 placeholder={LLM_PROVIDER_INFO[keyProvider].keyPlaceholder}
-                                                aria-label="API key"
+                                                aria-label={t('agentPage.apiKeyAria')}
                                                 size="lg"
                                                 className="min-w-0 flex-1"
                                                 autoComplete="off"
                                                 autoFocus
                                             />
                                         </div>
-                                        <span className="text-xs text-muted-foreground">Added as soon as its machine is up. It goes to the agent’s machine and nowhere else; Rowboat keeps its last characters.</span>
+                                        <span className="text-xs text-muted-foreground">{t('agentsDialog.keyAddedOnReadyNote')}</span>
                                     </ChoiceRow>
                                 )}
                                 {chosenManaged === 'codex' && !managedBilling && (
                                     <ChoiceRow
                                         icon={<Zap className="size-5" />}
-                                        title="Free trial credit"
-                                        note="Nothing to set up. Rowboat covers it while you try it out; sign in or add a key on its page later."
+                                        title={t('agentsDialog.freeTrialCredit')}
+                                        note={t('agentsDialog.trialGenericNote')}
                                         selected={funding === 'default'}
                                         onClick={() => setFunding('default')}
                                     />
@@ -850,8 +884,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             </div>
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
-                            <Button type="submit" size="sm" disabled={!fundingReady}>Continue</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>{t('common.cancel')}</Button>
+                            <Button type="submit" size="sm" disabled={!fundingReady}>{t('agentsDialog.continue')}</Button>
                         </Footer>
                     </form>
                 )}
@@ -864,40 +898,40 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             if (createReady) void create()
                         }}
                     >
-                        <Header large title={`${createLabel} on Rowboat cloud`} description="Give it a name and a place to work." onBack={back} />
+                        <Header large title={t('agentsDialog.onRowboatCloud', { label: createLabel })} description={t('agentsDialog.nameAndPlaceDesc')} onBack={back} />
                         <Body>
                             <label className="flex flex-col gap-1.5">
-                                <span className="text-sm font-medium text-foreground">Name</span>
+                                <span className="text-sm font-medium text-foreground">{t('newSpace.nameLabel')}</span>
                                 <Input
                                     value={createName}
                                     onChange={(e) => {
                                         setNameEdited(true)
                                         setName(e.target.value)
                                     }}
-                                    placeholder="e.g. Scout"
-                                    aria-label="Agent name"
+                                    placeholder={t('agentsDialog.namePlaceholder')}
+                                    aria-label={t('agents.agentName')}
                                     size="lg"
                                     maxLength={128}
                                     autoFocus
                                 />
-                                <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
+                                <span className="text-xs text-muted-foreground">{t('agentsDialog.nameHint')}</span>
                             </label>
-                            <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note="You can change this later from its page." />
+                            <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note={t('agentsDialog.changeLaterNote')} />
                             <SpacePicker spaces={org.spaces} skipped={skippedSpaces} onChange={setSkippedSpaces} direct={withDirect} onDirectChange={setWithDirect} personal={personal} />
-                            {managedBilling && <p className="mt-3 text-xs text-muted-foreground">Its machine bills to your Rowboat plan, at cost.</p>}
+                            {managedBilling && <p className="mt-3 text-xs text-muted-foreground">{t('agentsDialog.machineBilledAtCost')}</p>}
                             {progress && <div className="mt-3 text-sm text-muted-foreground">{progress}</div>}
                             {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>{t('common.cancel')}</Button>
                             {managedBilling?.upgradeUrl && addError?.startsWith('Your Rowboat plan includes') && (
                                 <Button type="button" size="sm" variant="outline" onClick={() => window.open(managedBilling.upgradeUrl)}>
-                                    Upgrade
+                                    {t('hosting.upgrade')}
                                 </Button>
                             )}
                             <Button type="submit" size="sm" disabled={!createReady || busy}>
                                 {busy && <Spinner size="sm" />}
-                                Create agent
+                                {t('agents.createAgent')}
                             </Button>
                         </Footer>
                     </form>
@@ -913,13 +947,13 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             <>
                                 <Header
                                     large
-                                    title={state === 'ready' ? `${agentName} is ready` : state === 'sign-in' ? `${agentName} is almost ready` : state === 'failed' ? `${agentName} could not be set up` : `${agentName} is getting ready`}
+                                    title={state === 'ready' ? t('agentsDialog.readyTitle', { name: agentName }) : state === 'sign-in' ? t('agentsDialog.almostReadyTitle', { name: agentName }) : state === 'failed' ? t('agentsDialog.failedTitle', { name: agentName }) : t('agentsDialog.gettingReadyTitle', { name: agentName })}
                                     description={
                                         state === 'ready'
-                                            ? screen.funding === 'chatgpt' ? 'Signed in with ChatGPT. Your plan covers the model.' : screen.funding === 'key' ? 'Running on your API key.' : managedBilling ? 'Running on your Rowboat credits.' : 'Running on Rowboat’s trial credit.'
-                                            : state === 'sign-in' ? 'One step left: sign in with ChatGPT.'
-                                            : state === 'failed' ? 'Something went wrong on the way.'
-                                            : 'A minute or two. You can close this; it keeps going.'
+                                            ? screen.funding === 'chatgpt' ? t('agentsDialog.readyChatgptDesc') : screen.funding === 'key' ? t('agentsDialog.readyKeyDesc') : managedBilling ? t('agentsDialog.readyCreditsDesc') : t('agentsDialog.readyTrialDesc')
+                                            : state === 'sign-in' ? t('agentsDialog.signInOneStepDesc')
+                                            : state === 'failed' ? t('agentsDialog.failedDesc')
+                                            : t('agentsDialog.gettingReadyDesc')
                                     }
                                 />
                                 <Body>
@@ -936,8 +970,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     />
                                 </Body>
                                 <Footer>
-                                    <Button type="button" size="sm" variant="ghost" onClick={() => setScreen({ name: 'agent', agentId: screen.agentId })}>Open {agentName}’s page</Button>
-                                    <Button type="button" size="sm" variant={state === 'ready' ? 'default' : 'outline'} onClick={() => onOpenChange(false)}>{state === 'ready' ? 'Done' : 'Close'}</Button>
+                                    <Button type="button" size="sm" variant="ghost" onClick={() => setScreen({ name: 'agent', agentId: screen.agentId })}>{t('agentsDialog.openAgentPage', { name: agentName })}</Button>
+                                    <Button type="button" size="sm" variant={state === 'ready' ? 'default' : 'outline'} onClick={() => onOpenChange(false)}>{state === 'ready' ? t('common.done') : t('common.close')}</Button>
                                 </Footer>
                             </>
                         )
@@ -952,20 +986,20 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         }}
                     >
                         <Header
-                            title={addingBot ? 'Add a bot' : picked ? setup.id === 'muse' ? 'Your Muse' : `${setup.id === 'custom' ? 'Custom agent' : kindInfo(chosenKind ?? kind).label} on ${setup.local ? 'this computer' : setup.id === 'hermes' ? 'your own server' : setup.id === 'custom' ? 'the agent contract' : setup.label}` : addingLocal ? 'Run an agent on this computer' : 'Connect an agent you run'}
+                            title={addingBot ? t('agentsDialog.addABotTitle') : picked ? setup.id === 'muse' ? t('agentsDialog.yourMuseTitle') : t('agentsDialog.labelOnPlaceAria', { label: setup.id === 'custom' ? t('agentsDialog.customAgentLabel') : kindInfo(chosenKind ?? kind).label, place: setup.local ? t('agentsDialog.thisComputerPlace') : setup.id === 'hermes' ? t('agentsDialog.ownServerPlace') : setup.id === 'custom' ? t('agentsDialog.agentContractPlace') : setup.label }) : addingLocal ? t('agentsDialog.runLocalTitle') : t('agentsDialog.connectOwnTitle')}
                             description={
                                 addingBot
-                                    ? 'Choose the service. It answers commands with your key for it.'
+                                    ? t('agentsDialog.addBotDesc')
                                     : picked && !setup.local
                                       ? setup.description
                                       : addingLocal
-                                      ? 'Runs locally on your login. Only you can use it.'
-                                      : 'Choose where it runs. The steps to connect it come next.'
+                                      ? t('agentsDialog.addLocalDesc')
+                                      : t('agentsDialog.addRemoteDesc')
                             }
                             onBack={back}
                         />
                         <Body>
-                            {!picked && <div role="radiogroup" aria-label={addingBot ? 'Which service' : 'How it connects'} className={cn('grid grid-cols-2 gap-2', offered.length === 1 && 'hidden')}>
+                            {!picked && <div role="radiogroup" aria-label={addingBot ? t('agentsDialog.whichServiceAria') : t('agentsDialog.howItConnectsAria')} className={cn('grid grid-cols-2 gap-2', offered.length === 1 && 'hidden')}>
                                 {offered.map((k) => (
                                     <SetupTile
                                         key={k.id}
@@ -978,7 +1012,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     />
                                 ))}
                             </div>}
-                            {setup.kinds.length > 1 && !setup.bindsInstance && !picked && <KindChoice label={setup.kindChoice ?? 'Agent'} kinds={setup.kinds} selected={kind} onSelect={setChosenKind} first={offered.length === 1} />}
+                            {setup.kinds.length > 1 && !setup.bindsInstance && !picked && <KindChoice label={setup.kindChoice ?? t('graph.oneAgent')} kinds={setup.kinds} selected={kind} onSelect={setChosenKind} first={offered.length === 1} />}
                             {setup.local && (
                                 <div className="mt-4">
                                     <EngineCard engine={localEngine} />
@@ -986,26 +1020,26 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             )}
                             {setup.local ? (
                                 <p className="mt-4 text-xs leading-snug text-muted-foreground">
-                                    Personal: it runs on your computer, so only you can mention it or DM it. Others see it and its replies. It answers while Rowboat is open here.
+                                    {t('agentsDialog.localPersonalFullNote')}
                                 </p>
                             ) : (
-                                <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note="You can change this later from its page." />
+                                <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note={t('agentsDialog.changeLaterNote')} />
                             )}
                             <label className="mt-4 flex flex-col gap-1.5">
-                                <span className="text-sm font-medium text-foreground">Name</span>
+                                <span className="text-sm font-medium text-foreground">{t('newSpace.nameLabel')}</span>
                                 <Input
                                     value={shownName}
                                     onChange={(e) => {
                                         setNameEdited(true)
                                         setName(e.target.value)
                                     }}
-                                    placeholder="e.g. Scout"
-                                    aria-label={addingBot ? 'Bot name' : 'Agent name'}
+                                    placeholder={t('agentsDialog.namePlaceholder')}
+                                    aria-label={addingBot ? t('agentsDialog.botNameAria') : t('agents.agentName')}
                                     size="lg"
                                     maxLength={128}
                                     autoFocus
                                 />
-                                <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
+                                <span className="text-xs text-muted-foreground">{t('agentsDialog.nameHint')}</span>
                             </label>
                             {!addingBot && (
                                 <div className="mt-4">
@@ -1045,10 +1079,10 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>{t('common.cancel')}</Button>
                             <Button type="submit" size="sm" disabled={!ready || busy}>
                                 {busy && <Spinner size="sm" />}
-                                {addingBot ? 'Add bot' : setup.local && localEngine.status && !localEngine.status.installed ? `Enable ${localEngine.label} and add` : 'Add agent'}
+                                {addingBot ? t('agentsDialog.addBot') : setup.local && localEngine.status && !localEngine.status.installed ? t('agentsDialog.enableAndAdd', { label: localEngine.label }) : t('agentsDialog.addAgentBtn')}
                             </Button>
                         </Footer>
                     </form>
@@ -1063,16 +1097,16 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                         }}
                     >
                         <Header
-                            title="Create an agent"
+                            title={t('agentsDialog.createAgentTitle')}
                             description={
                                 managedBilling
-                                    ? "Rowboat runs it for you, on Maritime. Pick what it runs and a name; it's ready in a minute or two, with nothing to connect. It bills to your Rowboat plan."
-                                    : "Rowboat runs it for you, on Maritime. Pick what it runs and a name; it's ready in a minute or two, with nothing to connect. Hermes and Codex start on Rowboat's trial credit; add your own key on the agent's page any time, and the trial ends then."
+                                    ? t('agentsDialog.createBilledDesc')
+                                    : t('agentsDialog.createTrialDesc')
                             }
                             onBack={back}
                         />
                         <Body>
-                            <div role="radiogroup" aria-label="Agent" className="grid grid-cols-2 gap-2">
+                            <div role="radiogroup" aria-label={t('graph.oneAgent')} className="grid grid-cols-2 gap-2">
                                 {offeredKinds.map((m) => (
                                     <KindTile
                                         key={m.kind}
@@ -1087,29 +1121,29 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 ))}
                             </div>
                             {managedBilling && <p className="mt-2 text-xs text-muted-foreground">{billingNote(chosenManaged)}</p>}
-                            <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note="You can change this later from its page." />
+                            <AccessChoice className="mt-4" personal={personal} onChange={setPersonal} note={t('agentsDialog.changeLaterNote')} />
                             <label className="mt-4 flex flex-col gap-1.5">
-                                <span className="text-sm font-medium text-foreground">Name</span>
+                                <span className="text-sm font-medium text-foreground">{t('newSpace.nameLabel')}</span>
                                 <Input
                                     value={createName}
                                     onChange={(e) => {
                                         setNameEdited(true)
                                         setName(e.target.value)
                                     }}
-                                    placeholder="e.g. Scout"
-                                    aria-label="Agent name"
+                                    placeholder={t('agentsDialog.namePlaceholder')}
+                                    aria-label={t('agents.agentName')}
                                     size="lg"
                                     maxLength={128}
                                     autoFocus
                                 />
-                                <span className="text-xs text-muted-foreground">How it appears in Spaces, and what people type to mention it.</span>
+                                <span className="text-xs text-muted-foreground">{t('agentsDialog.nameHint')}</span>
                             </label>
                             <div className="mt-4">
                                 <PersonalityFields name={createName} kind={kindInfo(chosenManaged).label} title={profileTitle} onTitle={setProfileTitle} instructions={profileInstructions} onInstructions={setProfileInstructions} />
                             </div>
                             {chosenManaged === 'claude-code' && (
                                 <label className="mt-4 flex flex-col gap-1.5">
-                                    <span className="text-sm font-medium text-foreground">Anthropic API key</span>
+                                    <span className="text-sm font-medium text-foreground">{t('agentsDialog.anthropicKeyAria')}</span>
                                     <Input
                                         type="password"
                                         value={anthropicKey}
@@ -1118,11 +1152,11 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                             setAddError(null)
                                         }}
                                         placeholder="sk-ant-…"
-                                        aria-label="Anthropic API key"
+                                        aria-label={t('agentsDialog.anthropicKeyAria')}
                                         size="lg"
                                         autoComplete="off"
                                     />
-                                    <span className="text-xs text-muted-foreground">Claude Code runs on it. It goes to the agent's environment on Maritime and nowhere else; Rowboat keeps no copy.</span>
+                                    <span className="text-xs text-muted-foreground">{t('agentsDialog.claudeKeyNote')}</span>
                                 </label>
                             )}
                             <div className="mt-4 flex flex-col gap-1.5">
@@ -1134,7 +1168,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                     className="-ml-2.5 self-start"
                                 >
                                     <ChevronDown className={cn('size-3.5 text-muted-foreground transition-transform', !envOpen && '-rotate-90')} />
-                                    Environment variables
+                                    {t('hosting.envVarsAria')}
                                 </Button>
                                 {envOpen && (
                                     <>
@@ -1145,15 +1179,15 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                                 setAddError(null)
                                             }}
                                             placeholder={'GH_TOKEN=ghp_…\nONE_PER_LINE=value'}
-                                            aria-label="Environment variables"
+                                            aria-label={t('hosting.envVarsAria')}
                                             size="sm"
                                             className="min-h-20 font-mono"
                                             spellCheck={false}
                                         />
                                         <span className="text-xs text-muted-foreground">
                                             {'bad' in parsedEnv
-                                                ? `Not a KEY=value line: ${parsedEnv.bad}`
-                                                : 'Tokens the agent needs in its VM, one KEY=value per line. Maritime keeps them as secrets; Rowboat keeps no copy.'}
+                                                ? t('agentsDialog.badEnvLine', { line: parsedEnv.bad })
+                                                : t('agentsDialog.envHint')}
                                         </span>
                                     </>
                                 )}
@@ -1170,16 +1204,16 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             {addError && <div role="alert" className="mt-3 text-sm text-destructive">{addError}</div>}
                         </Body>
                         <Footer>
-                            <Button type="button" size="sm" variant="outline" onClick={cancel}>Cancel</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={cancel}>{t('common.cancel')}</Button>
                             {/* Past the plan's agents (2026-11-04): Harbor says so, and the way out is the upgrade. */}
                             {managedBilling?.upgradeUrl && addError?.startsWith('Your Rowboat plan includes') && (
                                 <Button type="button" size="sm" variant="outline" onClick={() => window.open(managedBilling.upgradeUrl)}>
-                                    Upgrade
+                                    {t('hosting.upgrade')}
                                 </Button>
                             )}
                             <Button type="submit" size="sm" disabled={!createReady || busy}>
                                 {busy && <Spinner size="sm" />}
-                                Create agent
+                                {t('agents.createAgent')}
                             </Button>
                         </Footer>
                     </form>
@@ -1188,8 +1222,8 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                 {screen.name === 'connect' && (
                     <>
                         <Header
-                            title={`Connect ${screen.agentName}`}
-                            description="This is the only time its key is shown. Finish these steps before you close this."
+                            title={t('agentsDialog.connectTitle', { name: screen.agentName })}
+                            description={t('agentsDialog.connectDesc')}
                             icon={<AgentLogo logo={kindInfo(screen.kind).logo ?? agentSetup(screen.setupId).logo} className="size-5" />}
                         />
                         <Body>
@@ -1204,7 +1238,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                             />
                         </Body>
                         <Footer>
-                            <Button size="sm" onClick={back}>Done</Button>
+                            <Button size="sm" onClick={back}>{t('common.done')}</Button>
                         </Footer>
                     </>
                 )}
@@ -1213,7 +1247,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                     const listing = agents?.find((a) => a.agent.id === screen.agentId)
                     if (!listing) return null
                     const { agent } = listing
-                    const owner = agent.ownerId === org.memberId ? 'Yours' : agent.ownerId ? `Owned by ${names.get(agent.ownerId) ?? 'another member'}` : 'Managed by admins'
+                    const owner = agent.ownerId === org.memberId ? t('agents.yours') : agent.ownerId ? t('agentsDialog.ownedBy', { name: names.get(agent.ownerId) ?? t('agentsDialog.anotherMember') }) : t('agentsDialog.managedByAdmins')
                     return (
                         <>
                             <Header
@@ -1226,7 +1260,7 @@ export function AgentsDialog({ org, open, onOpenChange, start }: {
                                 <AgentPage org={org} listing={listing} isAdmin={isAdmin} onChanged={load} />
                             </Body>
                             <Footer>
-                                <Button size="sm" onClick={back}>Done</Button>
+                                <Button size="sm" onClick={back}>{t('common.done')}</Button>
                             </Footer>
                         </>
                     )

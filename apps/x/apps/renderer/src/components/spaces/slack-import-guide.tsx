@@ -3,9 +3,11 @@ import { ArrowUpRight, BookOpen, Check, ChevronDown, ChevronUp, Minus } from 'lu
 import { RowButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { SectionTitle } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // 2026-11-18: keep preparation and v1 boundaries beside the upload, in plain language.
 export function SlackImportGuide() {
+    const { t } = useI18n()
     const [open, setOpen] = useState(false)
     const contentId = useId()
     const toggle = useRef<HTMLButtonElement>(null)
@@ -15,74 +17,74 @@ export function SlackImportGuide() {
             onClick={() => setOpen(current => !current)}
             className="flex w-full items-center gap-2 p-4 text-left text-sm font-medium">
             <BookOpen className="size-4 text-muted-foreground" aria-hidden />
-            Slack import guide
+            {t('slackGuide.toggle')}
             <ChevronDown className={`ml-auto size-4 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden />
         </RowButton>
         <div id={contentId} className="spaces-collapse" data-open={open} aria-hidden={!open} inert={!open}>
             <div>
                 <div className="max-h-[min(30dvh,18rem)] space-y-5 overflow-y-auto overscroll-contain border-t border-border p-4 text-sm leading-relaxed">
                     <section className="space-y-2">
-                        <SectionTitle as="h3" size="sm">1. Download your Slack export</SectionTitle>
-                        <p>You need permission to export the Slack workspace. If the export option is missing, ask your workspace owner.</p>
+                        <SectionTitle as="h3" size="sm">{t('slackGuide.s1Title')}</SectionTitle>
+                        <p>{t('slackGuide.s1Intro')}</p>
                         <ol className="list-decimal space-y-2 pl-5">
-                            <li>On Slack desktop, open <strong>Admin → Workspace settings → Security → Import &amp; export data</strong>.</li>
-                            <li>Open the <strong>Export</strong> tab, choose a date range, and start the export. Choose JSON if Slack offers a format choice.</li>
-                            <li>Wait for Slack’s email, return to the export page, and download the ZIP. Keep it zipped.</li>
+                            <li>{t('slackGuide.s1Step1')}</li>
+                            <li>{t('slackGuide.s1Step2')}</li>
+                            <li>{t('slackGuide.s1Step3')}</li>
                         </ol>
-                        <p className="text-muted-foreground">Enterprise: open your organization menu → Tools &amp; settings → Organization settings → Security → Exports. Choose a JSON export for a specific workspace. Nested multi-workspace archives and TXT exports are not supported here.</p>
-                        <p className="text-muted-foreground">Public-channel exports are available on all Slack plans. Private-channel exports depend on your plan and approved export permissions. Only history included in your export can be imported.</p>
-                        <a href="https://slack.com/help/articles/201658943-Export-your-workspace-data" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">Slack’s export instructions<ArrowUpRight className="size-3.5" aria-hidden /></a>
+                        <p className="text-muted-foreground">{t('slackGuide.s1Enterprise')}</p>
+                        <p className="text-muted-foreground">{t('slackGuide.s1Plans')}</p>
+                        <a href="https://slack.com/help/articles/201658943-Export-your-workspace-data" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">{t('slackGuide.s1Link')}<ArrowUpRight className="size-3.5" aria-hidden /></a>
                     </section>
                     <section className="space-y-2">
-                        <SectionTitle as="h3" size="sm">2. Review and import in Rowboat</SectionTitle>
+                        <SectionTitle as="h3" size="sm">{t('slackGuide.s2Title')}</SectionTitle>
                         <ol className="list-decimal space-y-2 pl-5">
-                            <li>Open <strong>New space → Import from Slack</strong>, or <strong>Space settings → Imports</strong> to import later.</li>
-                            <li>Drop the ZIP into the upload area or select Browse files to preview it.</li>
-                            <li>Select Choose channels. Enter your Slack workspace domain and select the channels you want. Each selected channel becomes its own space, even when you start from an existing space’s settings.</li>
-                            <li>Select Next: People, then choose Keep Slack profiles or Link Rowboat profiles to review senders. Choose the Rowboat member for each link you approve, then select Start import. You can leave this screen while it runs.</li>
-                            <li>Return to Recent imports to check progress, open imported spaces, or retry unfinished channels after a failure.</li>
+                            <li>{t('slackGuide.s2Step1')}</li>
+                            <li>{t('slackGuide.s2Step2')}</li>
+                            <li>{t('slackGuide.s2Step3')}</li>
+                            <li>{t('slackGuide.s2Step4')}</li>
+                            <li>{t('slackGuide.s2Step5')}</li>
                         </ol>
                     </section>
                     <section className="space-y-2">
-                        <SectionTitle as="h3" size="sm">What comes across?</SectionTitle>
+                        <SectionTitle as="h3" size="sm">{t('slackGuide.whatComesAcross')}</SectionTitle>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <Card size="sm">
-                                <SectionTitle as="h4" size="sm" className="mb-2 flex items-center gap-2"><Check className="size-4" aria-hidden />Included when present</SectionTitle>
+                                <SectionTitle as="h4" size="sm" className="mb-2 flex items-center gap-2"><Check className="size-4" aria-hidden />{t('slackGuide.includedTitle')}</SectionTitle>
                                 <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
-                                    <li>Public and private channel message history</li>
-                                    <li>Threads, timestamps, and original sender names</li>
-                                    <li>Basic formatting and readable mentions</li>
-                                    <li>Available message text from app cards and attachment previews</li>
-                                    <li>Historical reactions and file links</li>
-                                    <li>Archived-channel state and exported edit/deletion markers</li>
+                                    <li>{t('slackGuide.inc1')}</li>
+                                    <li>{t('slackGuide.inc2')}</li>
+                                    <li>{t('slackGuide.inc3')}</li>
+                                    <li>{t('slackGuide.inc4')}</li>
+                                    <li>{t('slackGuide.inc5')}</li>
+                                    <li>{t('slackGuide.inc6')}</li>
                                 </ul>
                             </Card>
                             <Card size="sm">
-                                <SectionTitle as="h4" size="sm" className="mb-2 flex items-center gap-2"><Minus className="size-4" aria-hidden />Not included in v1</SectionTitle>
+                                <SectionTitle as="h4" size="sm" className="mb-2 flex items-center gap-2"><Minus className="size-4" aria-hidden />{t('slackGuide.notIncludedTitle')}</SectionTitle>
                                 <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
-                                    <li>Downloaded attachments: links may still require Slack access</li>
-                                    <li>Direct messages, group DMs, and canvases</li>
-                                    <li>New Rowboat accounts and Slack roles</li>
-                                    <li>Interactive card layouts, Slack apps, workflows, or custom emoji images</li>
-                                    <li>History missing from the export or a full edit history</li>
+                                    <li>{t('slackGuide.not1')}</li>
+                                    <li>{t('slackGuide.not2')}</li>
+                                    <li>{t('slackGuide.not3')}</li>
+                                    <li>{t('slackGuide.not4')}</li>
+                                    <li>{t('slackGuide.not5')}</li>
                                 </ul>
                             </Card>
                         </div>
                     </section>
                     <section className="space-y-2">
-                        <SectionTitle as="h3" size="sm">3. Review people and map senders</SectionTitle>
-                        <p>Rowboat suggests an active organization member when their email matches the Slack export. Check the Slack account status and choose which links to approve. You can also select a member manually. A linked person joins the space only if the exported channel roster includes them. Later email matches appear in Space settings → Imports for an admin to approve or dismiss.</p>
-                        <p className="text-muted-foreground">The original Slack sender ID stays saved. Use Sender mapping on an imported message to change or remove its profile link. Unlinking leaves existing memberships in place. Historical mentions and reactions do not send new notifications.</p>
+                        <SectionTitle as="h3" size="sm">{t('slackGuide.s3Title')}</SectionTitle>
+                        <p>{t('slackGuide.s3P1')}</p>
+                        <p className="text-muted-foreground">{t('slackGuide.s3P2')}</p>
                     </section>
                     <section className="space-y-2">
-                        <SectionTitle as="h3" size="sm">Importing more history later</SectionTitle>
-                        <p>Upload another export using the same workspace domain. Previously imported channels are skipped by default. Choose “Append new messages” to add unseen messages to your previous destinations; you must belong to the destination and administer the organization. Existing messages, edits, and deletions are not synchronized.</p>
-                        <p className="text-muted-foreground">Up to 100 channels per import. ZIP files can be up to 100 MiB; the export must also stay within 100 MiB unpacked, 10 MiB per file, and 100,000 records. If a limit is reached, export a smaller date range and import in batches. A smaller ZIP alone may not reduce the unpacked size.</p>
+                        <SectionTitle as="h3" size="sm">{t('slackGuide.s4Title')}</SectionTitle>
+                        <p>{t('slackGuide.s4P1')}</p>
+                        <p className="text-muted-foreground">{t('slackGuide.s4P2')}</p>
                     </section>
                     <TextButton variant="inherit" className="inline-flex items-center gap-1 text-sm font-medium" onClick={() => {
                         toggle.current?.focus()
                         setOpen(false)
-                    }}>Collapse guide <ChevronUp className="size-4" aria-hidden /></TextButton>
+                    }}>{t('slackGuide.collapse')} <ChevronUp className="size-4" aria-hidden /></TextButton>
                 </div>
             </div>
         </div>

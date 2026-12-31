@@ -54,6 +54,7 @@ import {
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
 import { Reveal } from '@/components/kit/reveal'
+import { getIntlLocale, useI18n } from '@/i18n'
 
 // One message in a stream (general or a thread). Consecutive messages by the
 // same author compact to a time gutter; hover reveals the action bar.
@@ -69,7 +70,7 @@ const MENU_HIGHLIGHT =
 
 function joinNames(names: string[]): string {
     if (names.length <= 1) return names[0] ?? ''
-    return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+    return new Intl.ListFormat(getIntlLocale(), { type: 'conjunction' }).format(names)
 }
 
 /** How many reactor avatars the hover card shows before collapsing to +N. */
@@ -86,6 +87,7 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
 }) {
     // The 📌 group is the pin's storage, not a reaction to show: the Bookmarks
     // panel's Pinned section is its only surface.
+    const { t } = useI18n()
     const groups = (message.reactions ?? []).filter((g) => g.emoji !== PIN_EMOJI)
     const readRef = useReactionReadMark({ orgId, spaceId: message.spaceId, threadRootId: message.threadRoot,
         offset: Math.max(0, ...groups.map((g) => g.lastOffset ?? 0)),
@@ -95,7 +97,7 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
         <div ref={readRef} className="mt-1 flex flex-wrap items-center gap-1">
             {groups.map((group) => {
                 const mine = !!selfMemberId && group.memberIds.includes(selfMemberId)
-                const nameOf = (id: string) => (id === selfMemberId ? 'You' : memberNames.get(id) ?? id)
+                const nameOf = (id: string) => (id === selfMemberId ? t('common.you') : memberNames.get(id) ?? id)
                 return (
                     <HoverCard key={group.emoji} openDelay={250} closeDelay={100}>
                         <HoverCardTrigger asChild>
@@ -104,7 +106,7 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                             <Pressable
                                 disabled={!onReact} onClick={() => onReact?.(message, group.emoji)}
                                 aria-pressed={mine}
-                                aria-label={`${group.emoji}, ${group.memberIds.length} reactions, ${joinNames(group.memberIds.map(nameOf))}${mine ? ", including you" : ""}`}
+                                aria-label={mine ? t('message.reactionAriaMine', { emoji: group.emoji, count: group.memberIds.length, names: joinNames(group.memberIds.map(nameOf)) }) : t('message.reactionAria', { emoji: group.emoji, count: group.memberIds.length, names: joinNames(group.memberIds.map(nameOf)) })}
                                 className={cn(
                                     'spaces-reaction inline-flex items-center gap-1 rounded-full border',
                                     mine ? 'border-[var(--stream-link)] bg-[var(--stream-mention-wash)]' : 'border-border bg-background hover:border-foreground/30 hover:bg-accent',
@@ -129,7 +131,7 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                                     )}
                                 </div>
                                 <p className="text-sm leading-snug text-muted-foreground">
-                                    <span className="font-medium text-foreground">{joinNames(group.memberIds.map(nameOf))}</span> reacted with {group.emoji}
+                                    <span className="font-medium text-foreground">{joinNames(group.memberIds.map(nameOf))}</span>{t('message.reactedWith', { emoji: group.emoji })}
                                 </p>
                             </div>
                         </HoverCardContent>
@@ -138,8 +140,8 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
             })}
             {onReact && <ReactionPicker onPick={(emoji) => onReact?.(message, emoji)} onOpenChange={onPickerOpenChange}>
                 <IconButton
-                    label="Add reaction"
-                    tooltip="Add reaction"
+                    label={t('message.addReaction')}
+                    tooltip={t('message.addReaction')}
                     variant="outline"
                     round
                     className="spaces-reaction spaces-reaction-add"
@@ -337,6 +339,7 @@ function MessageRowImpl({
     // While the emoji picker or the ⋯ menu is open the hover-revealed chrome
     // must stay put — unmounting it collapses the popper anchor and the menu
     // would jump to the viewport edge.
+    const { t } = useI18n()
     const [pickerOpen, setPickerOpen] = useState(false)
     const [menuOpen, setMenuOpen] = useState(false)
     // The entrance class comes off once it has played: a row hidden and shown
@@ -351,8 +354,8 @@ function MessageRowImpl({
     const [selectionText, setSelectionText] = useState('')
     const copyToClipboard = (text: string) => {
         void navigator.clipboard.writeText(text).then(
-            () => toast.success('Copied'),
-            () => toast.error('Could not copy'),
+            () => toast.success(t('common.copied')),
+            () => toast.error(t('message.couldNotCopy')),
         )
     }
 
@@ -386,10 +389,10 @@ function MessageRowImpl({
                 <span title={formatFullTimestamp(message.postedAt)} className={cn('shrink-0 pt-1 text-right text-xs leading-[22px] tabular-nums text-transparent group-hover/msg:text-muted-foreground', gutter)}>
                     {!timeAside && formatFeedTime(message.postedAt).replace(/^Yesterday /, '')}
                 </span>
-            ) : message.author.slack && !mappedSender ? <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm" title={message.slackSource ? 'Slack profile' : 'Imported Slack profile'}>{name.slice(0, 1)}</span> : (
+            ) : message.author.slack && !mappedSender ? <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-sm" title={message.slackSource ? t('message.slackProfile') : t('message.importedSlackProfile')}>{name.slice(0, 1)}</span> : (
                 <MemberProfilePopover id={displayMemberId}>
                     {/* Exception (kit/button): the author's avatar, the picture is the button. */}
-                    <Pressable aria-label={`${name}’s profile`} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
+                    <Pressable aria-label={t('message.memberProfileAria', { name })} className="mt-0.5 shrink-0 cursor-pointer rounded-full">
                         <MemberAvatar id={displayMemberId} name={name} size={avatarSize} orgId={orgId} />
                     </Pressable>
                 </MemberProfilePopover>
@@ -408,7 +411,7 @@ function MessageRowImpl({
                                 <TextButton
                                     variant="muted"
                                     onClick={() => onOpenResponseChat!(message)}
-                                    tooltip="Open the agent chat that wrote this"
+                                    tooltip={t('message.openAgentChatWrote')}
                                     className="cursor-pointer"
                                 >
                                     via {message.author.agentName ?? 'agent'}{message.author.actingMode === 'scheduled' ? ', scheduled' : ''}
@@ -439,7 +442,7 @@ function MessageRowImpl({
                                             <img src={editThumbSrc(img.url)} alt={img.alt} title={img.alt} className="size-16 rounded-lg border border-border object-cover" />
                                             <Reveal asChild>
                                                 <IconButton
-                                                    label={`Remove ${img.alt || 'image'}`}
+                                                    label={t('picker.removeItem', { title: img.alt || t('message.imageFallback') })}
                                                     variant="overlay"
                                                     size="xs"
                                                     round
@@ -454,14 +457,14 @@ function MessageRowImpl({
                                 </div>
                             )}
                             <div className="flex items-center gap-2 px-2 pb-2 pt-1 text-sm">
-                                <span className="text-muted-foreground">Enter to save · Esc to cancel</span>
-                                <Button variant="outline" size="sm" className="ml-auto" onClick={() => setEdit(null)}>Cancel</Button>
-                                <Button size="sm" disabled={!edit.text.trim() && edit.images.length === 0} onClick={commitEdit}>Save</Button>
+                                <span className="text-muted-foreground">{t('message.editShortcutHint')}</span>
+                                <Button variant="outline" size="sm" className="ml-auto" onClick={() => setEdit(null)}>{t('common.cancel')}</Button>
+                                <Button size="sm" disabled={!edit.text.trim() && edit.images.length === 0} onClick={commitEdit}>{t('common.save')}</Button>
                             </div>
                         </MessageEditBox>
                     </div>
                 ) : deleted ? (
-                    <div className="text-base italic leading-relaxed text-muted-foreground">This message was deleted</div>
+                    <div className="text-base italic leading-relaxed text-muted-foreground">{t('message.deleted')}</div>
                 ) : message.approval ? (
                     // An agent's approval card (spec §8 part 4) replaces the body,
                     // which is its text rendering for card-blind clients.
@@ -516,11 +519,11 @@ function MessageRowImpl({
                         {long && (
                             <TextButton variant="link" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}
                                 className="mt-0.5 text-sm font-medium">
-                                {expanded ? 'Show less' : 'Show more'}
+                                {expanded ? t('message.showLess') : t('message.showMore')}
                             </TextButton>
                         )}
                         {message.editedAt && (
-                            <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-xs text-muted-foreground">(edited)</span>
+                            <span title={formatFullTimestamp(message.editedAt)} className="ml-1 text-xs text-muted-foreground">{t('message.edited')}</span>
                         )}
                         {!collapsed && !message.author.slack && <MessageLinkCards body={message.body} messageId={message.id} />}
                         {!collapsed && !message.author.slack && <MessageLinkPreview body={message.body} messageId={message.id} previews={message.linkPreviews} />}
@@ -529,15 +532,15 @@ function MessageRowImpl({
                 {!deleted && <MessageSecretsCard orgId={orgId} message={message} memberNames={memberNames} selfMemberId={selfMemberId} />}
                 {message.failed && (
                     <div className="mt-0.5 flex items-center gap-2 text-sm text-destructive">
-                        <span>Failed to send</span>
+                        <span>{t('message.failedToSend')}</span>
                         {onRetryFailed && (
                             <TextButton variant="inherit" onClick={() => onRetryFailed(message)} className="font-medium">
-                                Retry
+                                {t('common.retry')}
                             </TextButton>
                         )}
                         {onDiscardFailed && (
                             <TextButton variant="inherit" onClick={() => onDiscardFailed(message)}>
-                                Discard
+                                {t('common.discard')}
                             </TextButton>
                         )}
                     </div>
@@ -573,23 +576,23 @@ function MessageRowImpl({
                         {/* New replies are a red dot before the count, as iMessage, Linear and Discord mark unread (2026-12-12, Gagan in
                             rowboat); a count pill and, before it, a red "New replies" read loud. The words stay for a screen reader. */}
                         <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--stream-link)]">
-                            {thread.unreadCount > 0 && <span className="spaces-reply-new" role="img" aria-label={`${thread.unreadCount} new`} />}
-                            {thread.replyCount} {thread.replyCount === 1 ? 'reply' : 'replies'}
+                            {thread.unreadCount > 0 && <span className="spaces-reply-new" role="img" aria-label={t('message.newCountAria', { count: thread.unreadCount })} />}
+                            {thread.replyCount === 1 ? t('message.replyOne', { count: thread.replyCount }) : t('message.repliesCount', { count: thread.replyCount })}
                         </span>
                         {/* While an agent works in the thread, its status takes Last reply's place (2026-12-12, C2a in rowboat): one line, the message keeps its height. */}
                         {atWork.length > 0
-                            ? <><span aria-hidden="true" className="-mx-0.5 text-ink-faint">·</span><AgentStatus invocation={atWork[0]!} name={memberNames.get(atWork[0]!.agentId) ?? 'The agent'} more={atWork.length - 1} /></>
+                            ? <><span aria-hidden="true" className="-mx-0.5 text-ink-faint">·</span><AgentStatus invocation={atWork[0]!} name={memberNames.get(atWork[0]!.agentId) ?? t('message.theAgent')} more={atWork.length - 1} /></>
                             // Last reply only under the pointer, as Slack shows it (2026-12-12).
-                            : <span title={formatFullTimestamp(thread.lastActivityAt)} className="spaces-reply-last text-muted-foreground">Last reply {formatFeedTime(thread.lastActivityAt)}</span>}
-                        {thread.archived && <span className="text-muted-foreground">archived</span>}
+                            : <span title={formatFullTimestamp(thread.lastActivityAt)} className="spaces-reply-last text-muted-foreground">{t('message.lastReplyAt', { time: formatFeedTime(thread.lastActivityAt) })}</span>}
+                        {thread.archived && <span className="text-muted-foreground">{t('message.archivedLower')}</span>}
                         {thread.workingAgents.length > 0 && (
                             <span className="inline-flex items-center gap-1 text-muted-foreground">
                                 <Bot className="size-3" />
                                 {thread.workingAgents.length === 1
                                     ? thread.workingAgents[0] === selfMemberId
-                                        ? 'Your Rowboat is working…'
-                                        : `${memberNames.get(thread.workingAgents[0]!) ?? thread.workingAgents[0]}’s Rowboat is working…`
-                                    : `${thread.workingAgents.length} agents working…`}
+                                        ? t('message.yourRowboatWorking')
+                                        : t('message.memberRowboatWorking', { name: memberNames.get(thread.workingAgents[0]!) ?? thread.workingAgents[0] })
+                                    : t('message.agentsWorkingCount', { count: thread.workingAgents.length })}
                             </span>
                         )}
                         <span className="flex-1" />
@@ -602,18 +605,18 @@ function MessageRowImpl({
                             variant="outline"
                             size="sm"
                             onClick={() => onOpenThread(thread.rootMessageId)}
-                            tooltip="Open the thread"
+                            tooltip={t('team.openTheThread')}
                         >
-                            <Spinner size="xs" /> Rowboat is working on a reply…
+                            <Spinner size="xs" /> {t('message.rowboatWorkingReply')}
                         </Button>
                         {onOpenAgentChat && (
                             <Button
                                 variant="outline"
                                 size="sm"
                                 onClick={() => onOpenAgentChat(thread.rootMessageId)}
-                                tooltip="Open the agent chat for this run"
+                                tooltip={t('message.openAgentChatRun')}
                             >
-                                <MessageSquareText className="size-3" /> Open chat
+                                <MessageSquareText className="size-3" /> {t('message.openChat')}
                             </Button>
                         )}
                         {onStopAgent && !!selfMemberId && thread.workingAgents.includes(selfMemberId) && (
@@ -621,9 +624,9 @@ function MessageRowImpl({
                                 variant="destructive-ghost"
                                 size="sm"
                                 onClick={() => onStopAgent(thread.rootMessageId)}
-                                tooltip="Stop your Rowboat"
+                                tooltip={t('message.stopYourRowboat')}
                             >
-                                <Square className="size-2.5 fill-current" /> Stop
+                                <Square className="size-2.5 fill-current" /> {t('common.stop')}
                             </Button>
                         )}
                     </div>
@@ -639,7 +642,7 @@ function MessageRowImpl({
                 <Card variant="toolbar" size="none" className={cn('spaces-message-actions absolute right-4 flex items-center gap-0.5 p-[3px]', (pickerOpen || menuOpen) && 'spaces-message-actions--open')}>
                     {onReact && (
                         <ReactionPicker onPick={(emoji) => onReact?.(message, emoji)} onOpenChange={setPickerOpen}>
-                            <IconButton label="Add reaction" tooltip="Add reaction" size="md">
+                            <IconButton label={t('message.addReaction')} tooltip={t('message.addReaction')} size="md">
                                 <Smiley />
                             </IconButton>
                         </ReactionPicker>
@@ -648,8 +651,8 @@ function MessageRowImpl({
                         forward, save, more, each a glyph with its tooltip. Until then Reply carried its label. */}
                     {onReplyInThread && (
                         <IconButton
-                            label={inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
-                            tooltip={inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
+                            label={inline ? t('message.reply') : thread && thread.replyCount > 0 ? t('calendar.openThread') : t('message.replyInThread')}
+                            tooltip={inline ? t('message.reply') : thread && thread.replyCount > 0 ? t('calendar.openThread') : t('message.replyInThread')}
                             size="md"
                             onClick={() => (thread && thread.replyCount > 0 && onOpenThread ? onOpenThread(thread.rootMessageId) : onReplyInThread(message))}
                         >
@@ -657,63 +660,63 @@ function MessageRowImpl({
                         </IconButton>
                     )}
                     {canForward && (
-                        <IconButton label="Forward message" tooltip="Forward message" size="md" onClick={() => onForward!(message)}>
+                        <IconButton label={t('message.forwardMessage')} tooltip={t('message.forwardMessage')} size="md" onClick={() => onForward!(message)}>
                             <ArrowBendUpRight />
                         </IconButton>
                     )}
                     {canSave && (
-                        <IconButton label={saved ? 'Remove from saved' : 'Save for later'} tooltip={saved ? 'Remove from saved' : 'Save for later'} size="md" onClick={() => onToggleSave!(message)}>
+                        <IconButton label={saved ? t('message.removeFromSaved') : t('message.saveForLater')} tooltip={saved ? t('message.removeFromSaved') : t('message.saveForLater')} size="md" onClick={() => onToggleSave!(message)}>
                             {saved ? <BookmarkSimpleFill className="text-[var(--stream-link)]" /> : <BookmarkSimple />}
                         </IconButton>
                     )}
                     {(onCopyLink || canDelete || canEdit || canQuote || canPin || canOpenResponseChat || !!messageText || slackLink) && (
                         <DropdownMenu onOpenChange={setMenuOpen}>
                             <DropdownMenuTrigger asChild>
-                                <IconButton label="More" tooltip="More" size="md">
+                                <IconButton label={t('common.more')} tooltip={t('common.more')} size="md">
                                     <DotsThreeVertical />
                                 </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className={MENU_HIGHLIGHT}>
                                 {canOpenResponseChat && (
                                     <DropdownMenuItem onClick={() => onOpenResponseChat!(message)}>
-                                        <Robot className="size-4 mr-2" /> Open agent chat
+                                        <Robot className="size-4 mr-2" /> {t('message.openAgentChat')}
                                     </DropdownMenuItem>
                                 )}
                                 {canQuote && (
                                     <DropdownMenuItem onClick={() => onQuoteReply!(message)}>
-                                        <Quotes className="size-4 mr-2" /> Quote reply
+                                        <Quotes className="size-4 mr-2" /> {t('message.quoteReply')}
                                     </DropdownMenuItem>
                                 )}
                                 {canPin && (
                                     <DropdownMenuItem onClick={() => onReact!(message, PIN_EMOJI)}>
                                         {pinnedByMe ? <PushPinSlash className="size-4 mr-2" /> : <PushPin className="size-4 mr-2" />}
-                                        {pinnedByMe ? 'Unpin message' : 'Pin message'}
+                                        {pinnedByMe ? t('message.unpinMessage') : t('message.pinMessage')}
                                     </DropdownMenuItem>
                                 )}
                                 {canEdit && (
                                     <DropdownMenuItem onClick={beginEdit}>
-                                        <PencilSimple className="size-4 mr-2" /> Edit message
+                                        <PencilSimple className="size-4 mr-2" /> {t('message.editMessage')}
                                     </DropdownMenuItem>
                                 )}
                                 {messageText && (
                                     <DropdownMenuItem onClick={() => copyToClipboard(messageText)}>
-                                        <Copy className="size-4 mr-2" /> Copy message
+                                        <Copy className="size-4 mr-2" /> {t('message.copyMessage')}
                                     </DropdownMenuItem>
                                 )}
                                 {onCopyLink && (
                                     <DropdownMenuItem onClick={() => onCopyLink(message)}>
-                                        <LinkSimple className="size-4 mr-2" /> Copy link
+                                        <LinkSimple className="size-4 mr-2" /> {t('common.copyLink')}
                                     </DropdownMenuItem>
                                 )}
                                 {slackLink && (
                                     <DropdownMenuItem onClick={() => openSlackPage(slackLink)}>
-                                        <SlackIcon className="size-3.5 mr-2" /> Open in Slack
+                                        <SlackIcon className="size-3.5 mr-2" /> {t('message.openInSlack')}
                                     </DropdownMenuItem>
                                 )}
                                 {!deleted && !unconfirmed && <CancelRequestItems messageId={message.id} />}
                                 {canDelete && (
                                     <DropdownMenuItem variant="destructive" onClick={() => onDelete!(message)}>
-                                        <Trash className="size-4 mr-2" /> Delete message
+                                        <Trash className="size-4 mr-2" /> {t('message.deleteMessage')}
                                     </DropdownMenuItem>
                                 )}
                             </DropdownMenuContent>
@@ -736,13 +739,13 @@ function MessageRowImpl({
             <ContextMenuContent className={cn('w-56', MENU_HIGHLIGHT)}>
                 {selectionText && (
                     <ContextMenuItem onSelect={() => copyToClipboard(selectionText)}>
-                        <Copy className="size-4 mr-2" /> Copy
+                        <Copy className="size-4 mr-2" /> {t('common.copy')}
                     </ContextMenuItem>
                 )}
                 {onReact && (
                     <ContextMenuSub>
                         <ContextMenuSubTrigger>
-                            <Smiley className="size-4 mr-2" /> Add reaction
+                            <Smiley className="size-4 mr-2" /> {t('message.addReaction')}
                         </ContextMenuSubTrigger>
                         <ContextMenuSubContent className={cn('w-auto p-1.5', MENU_HIGHLIGHT)}>
                             <div className="grid grid-cols-6 gap-0.5">
@@ -766,61 +769,61 @@ function MessageRowImpl({
                     <ContextMenuItem
                         onSelect={() => (thread && thread.replyCount > 0 && onOpenThread ? onOpenThread(thread.rootMessageId) : onReplyInThread(message))}
                     >
-                        <ChatCircleText className="size-4 mr-2" /> {inline ? 'Reply' : thread && thread.replyCount > 0 ? 'Open thread' : 'Reply in thread'}
+                        <ChatCircleText className="size-4 mr-2" /> {inline ? t('message.reply') : thread && thread.replyCount > 0 ? t('calendar.openThread') : t('message.replyInThread')}
                     </ContextMenuItem>
                 )}
                 {canQuote && (
                     <ContextMenuItem onSelect={() => onQuoteReply!(message)}>
-                        <Quotes className="size-4 mr-2" /> Quote reply
+                        <Quotes className="size-4 mr-2" /> {t('message.quoteReply')}
                     </ContextMenuItem>
                 )}
                 {canForward && (
                     <ContextMenuItem onSelect={() => onForward!(message)}>
-                        <ArrowBendUpRight className="size-4 mr-2" /> Forward message
+                        <ArrowBendUpRight className="size-4 mr-2" /> {t('message.forwardMessage')}
                     </ContextMenuItem>
                 )}
                 {onAskRowboat && (
                     <ContextMenuItem onSelect={() => onAskRowboat(message)}>
-                        <Robot className="size-4 mr-2" /> Ask @rowboat-local about this
+                        <Robot className="size-4 mr-2" /> {t('message.askRowboatLocal')}
                     </ContextMenuItem>
                 )}
                 {canEdit && (
                     <ContextMenuItem onSelect={beginEdit}>
-                        <PencilSimple className="size-4 mr-2" /> Edit message
+                        <PencilSimple className="size-4 mr-2" /> {t('message.editMessage')}
                     </ContextMenuItem>
                 )}
                 {messageText && (
                     <ContextMenuItem onSelect={() => copyToClipboard(messageText)}>
-                        <Copy className="size-4 mr-2" /> Copy message
+                        <Copy className="size-4 mr-2" /> {t('message.copyMessage')}
                     </ContextMenuItem>
                 )}
                 {onCopyLink && (
                     <ContextMenuItem onSelect={() => onCopyLink(message)}>
-                        <LinkSimple className="size-4 mr-2" /> Copy link
+                        <LinkSimple className="size-4 mr-2" /> {t('common.copyLink')}
                     </ContextMenuItem>
                 )}
                 {slackLink && (
                     <ContextMenuItem onSelect={() => openSlackPage(slackLink)}>
-                        <SlackIcon className="size-3.5 mr-2" /> Open in Slack
+                        <SlackIcon className="size-3.5 mr-2" /> {t('message.openInSlack')}
                     </ContextMenuItem>
                 )}
                 {canPin && (
                     <ContextMenuItem onSelect={() => onReact!(message, PIN_EMOJI)}>
                         {pinnedByMe ? <PushPinSlash className="size-4 mr-2" /> : <PushPin className="size-4 mr-2" />}
-                        {pinnedByMe ? 'Unpin message' : 'Pin message'}
+                        {pinnedByMe ? t('message.unpinMessage') : t('message.pinMessage')}
                     </ContextMenuItem>
                 )}
                 {canSave && (
                     <ContextMenuItem onSelect={() => onToggleSave!(message)}>
                         {saved ? <BookmarkSimpleFill className="size-4 mr-2" /> : <BookmarkSimple className="size-4 mr-2" />}
-                        {saved ? 'Remove from saved' : 'Save for later'}
+                        {saved ? t('message.removeFromSaved') : t('message.saveForLater')}
                     </ContextMenuItem>
                 )}
                 {canDelete && (
                     <>
                         {hasTopItems && <ContextMenuSeparator />}
                         <ContextMenuItem variant="destructive" onSelect={() => onDelete!(message)}>
-                            <Trash className="size-4 mr-2" /> Delete message
+                            <Trash className="size-4 mr-2" /> {t('message.deleteMessage')}
                         </ContextMenuItem>
                     </>
                 )}
@@ -894,11 +897,12 @@ export const MessageRow = memo(MessageRowImpl, (prev: MessageRowProps, next: Mes
  * opens the thread beside the stream; the space's general card has no thread.
  */
 export function InlineCardHeader({ label, general, day, onClick }: { label: string; general: boolean; day: string; onClick?: () => void }) {
+    const { t } = useI18n()
     const name = <span className={cn('truncate text-base font-semibold text-foreground', general && 'font-medium italic')}>{label}</span>
     return (
         <div className="spaces-inline-card-header flex items-center gap-3">
             {onClick ? (
-                <TextButton variant="inherit" tooltip="Open this thread" onClick={onClick} className="min-w-0 truncate">
+                <TextButton variant="inherit" tooltip={t('message.openThisThread')} onClick={onClick} className="min-w-0 truncate">
                     {name}
                 </TextButton>
             ) : (
@@ -972,18 +976,20 @@ export function FloatingDay({ scrollRef, hidden = false }: { scrollRef: RefObjec
 
 /** The line has been seen: fade over 700ms; the pane drops it after. */
 export function NewDivider({ fading = false }: { fading?: boolean }) {
+    const { t } = useI18n()
     return (
         // data-new-divider: the jump-to-unread pill scrolls to this element.
         <div data-new-divider className={cn('flex items-center gap-2.5 px-2 py-1 transition-opacity duration-700', fading && 'opacity-0')}>
             <span className="h-px flex-1 bg-destructive" />
-            <span className="text-xs font-medium text-destructive">New</span>
+            <span className="text-xs font-medium text-destructive">{t('message.newDivider')}</span>
         </div>
     )
 }
 
 export function TypingIndicator({ names }: { names: string[] }) {
+    const { t } = useI18n()
     if (names.length === 0) return null
-    const label = names.length === 1 ? `${names[0]} is typing…` : names.length === 2 ? `${names[0]} and ${names[1]} are typing…` : `${names.length} people are typing…`
+    const label = names.length === 1 ? t('message.typingOne', { name: names[0]! }) : names.length === 2 ? t('message.typingTwo', { a: names[0]!, b: names[1]! }) : t('message.typingMany', { count: names.length })
     return (
         <div className="flex items-center gap-1.5 px-2 pl-12 text-sm text-muted-foreground">
             <span className="inline-flex gap-0.5">

@@ -11,6 +11,7 @@ import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { SearchField } from '@/components/kit/search-field'
 import { EmptyState, LoadingState, Spinner } from '@/components/kit/page'
+import { t as tr, useI18n } from '@/i18n'
 
 // Managing a managed agent's VM from its page (2026-10-27, Harbor spec §8
 // Maritime, the management area). The owner has no login on the platform,
@@ -27,14 +28,15 @@ const COMMAND_POLL_MS = 1_000
 /** The machine as Maritime sees it, with a lamp, and its power: wake or sleep, restart, reload the environment. */
 export function MachineBlock({ orgId, agentId, state }: { orgId: string; agentId: string; state: HostingState }) {
     const { machine, setMachine } = state
+    useI18n()
     const [busy, setBusy] = useState<string | null>(null)
     const act = async (action: spaces.HostingPowerAction) => {
         setBusy(action)
         try {
             setMachine((await window.ipc.invoke('spaces:hostingPower', { orgId, agentId, action })).machine)
-            toast.success(action === 'wake' ? 'Awake' : action === 'sleep' ? 'Asleep' : action === 'restart' ? 'Restarting' : 'Environment reloaded')
+            toast.success(action === 'wake' ? tr('hosting.awake') : action === 'sleep' ? tr('hosting.asleep') : action === 'restart' ? tr('hosting.restarting') : tr('hosting.envReloaded'))
         } catch (err) {
-            fail(err, `Could not ${action}`)
+            fail(err, tr('hosting.powerActionFailed', { action }))
         } finally {
             setBusy(null)
         }
@@ -48,18 +50,18 @@ export function MachineBlock({ orgId, agentId, state }: { orgId: string; agentId
         </Button>
     )
     return (
-        <Card role="group" aria-label="Machine" size="sm" className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Card role="group" aria-label={tr('agentPage.machine')} size="sm" className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
                 <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full ring-4', awake ? 'bg-success ring-success/15' : asleep ? 'bg-muted-foreground/50 ring-muted-foreground/10' : 'bg-warning ring-warning/15')} />
                 <div className="min-w-0">
-                    <p className="text-base leading-tight font-semibold text-foreground capitalize">{machine ? machine.status.replace(/_/g, ' ') : 'Unknown'}</p>
-                    <p className="text-xs text-muted-foreground">{machine ? `${machine.tier ? `${machine.tier.replace(/_/g, ' ')} tier · ` : ''}as Maritime sees it` : 'Maritime could not be asked about the machine just now.'}</p>
+                    <p className="text-base leading-tight font-semibold text-foreground capitalize">{machine ? machine.status.replace(/_/g, ' ') : tr('hosting.unknownStatus')}</p>
+                    <p className="text-xs text-muted-foreground">{machine ? tr('hosting.asMaritimeSees', { tierPrefix: machine.tier ? tr('hosting.tierPrefix', { tier: machine.tier.replace(/_/g, ' ') }) : '' }) : tr('hosting.maritimeUnreachable')}</p>
                 </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
-                {asleep ? button('wake', 'Wake') : button('sleep', 'Sleep')}
-                {button('restart', 'Restart')}
-                {button('reload', 'Reload environment')}
+                {asleep ? button('wake', tr('hosting.wake')) : button('sleep', tr('hosting.sleep'))}
+                {button('restart', tr('hosting.restart'))}
+                {button('reload', tr('hosting.reloadEnv'))}
             </div>
         </Card>
     )
@@ -98,20 +100,20 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
         setBusy(true)
         try {
             show((await window.ipc.invoke('spaces:setHostingSize', { orgId, agentId, memMb, diskGb: disk })).size)
-            toast.success('Resized; the machine is restarting to apply it')
+            toast.success(tr('hosting.resizedToast'))
         } catch (err) {
-            fail(err, 'Could not resize')
+            fail(err, tr('hosting.resizeFailed'))
         } finally {
             setBusy(false)
         }
     }
     return (
-        <Card role="group" aria-label="Size" size="sm" className="flex flex-col gap-2">
+        <Card role="group" aria-label={tr('hosting.sizeTitle')} size="sm" className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2">
-                <p className="text-base font-semibold text-foreground">Size</p>
-                <p className="text-xs text-muted-foreground">{size.vcpus ? `${size.vcpus} vCPU · ` : ''}billed to your Rowboat plan at Maritime's cost</p>
+                <p className="text-base font-semibold text-foreground">{tr('hosting.sizeTitle')}</p>
+                <p className="text-xs text-muted-foreground">{tr('hosting.billedAtCost', { vcpuPrefix: size.vcpus ? `${size.vcpus} vCPU · ` : '' })}</p>
             </div>
-            <div role="radiogroup" aria-label="Memory" className="flex flex-wrap gap-1.5">
+            <div role="radiogroup" aria-label={tr('hosting.memoryAria')} className="flex flex-wrap gap-1.5">
                 {size.memOptions.map((o) => (
                     <RowButton
                         key={o.memMb}
@@ -128,16 +130,16 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
                 ))}
             </div>
             <label className="flex items-center gap-2 text-sm text-foreground">
-                Disk
-                <Input type="number" min={1} {...(size.maxDiskGb !== undefined ? { max: size.maxDiskGb } : {})} value={diskGb} disabled={!size.resizable || busy} onChange={(e) => setDiskGb(e.target.value)} aria-label="Disk in GB" size="md" className="w-20" />
-                <span className="text-muted-foreground">GB{size.maxDiskGb !== undefined ? ` (up to ${size.maxDiskGb})` : ''}</span>
+                {tr('hosting.disk')}
+                <Input type="number" min={1} {...(size.maxDiskGb !== undefined ? { max: size.maxDiskGb } : {})} value={diskGb} disabled={!size.resizable || busy} onChange={(e) => setDiskGb(e.target.value)} aria-label={tr('hosting.diskGbAria')} size="md" className="w-20" />
+                <span className="text-muted-foreground">GB{size.maxDiskGb !== undefined ? tr('hosting.upToGb', { max: size.maxDiskGb }) : ''}</span>
             </label>
             {size.resizable ? (
                 <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground">Prices are estimates from Maritime's rate; you pay what the machine actually costs. A new size applies on restart.</p>
+                    <p className="text-xs text-muted-foreground">{tr('hosting.sizeEstimateNote')}</p>
                     <Button size="sm" disabled={!changed || !diskOk || busy} onClick={() => void apply()}>
                         {busy && <Spinner size="sm" />}
-                        Apply and restart
+                        {tr('hosting.applyAndRestart')}
                     </Button>
                 </div>
             ) : (
@@ -145,7 +147,7 @@ export function SizeBlock({ orgId, agentId }: { orgId: string; agentId: string }
                     <p className="text-xs text-muted-foreground">{size.reason}</p>
                     {size.upgradeUrl && (
                         <Button size="sm" variant="outline" onClick={() => window.open(size.upgradeUrl)}>
-                            Upgrade
+                            {tr('hosting.upgrade')}
                         </Button>
                     )}
                 </div>
@@ -167,9 +169,9 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
         setDeleting(name)
         try {
             setEnv((await window.ipc.invoke('spaces:deleteHostingEnv', { orgId, agentId, key: name })).env)
-            toast.success(`${name} deleted`)
+            toast.success(tr('hosting.itemDeleted', { name }))
         } catch (err) {
-            fail(err, 'Could not delete the variable')
+            fail(err, tr('hosting.deleteVarFailed'))
         } finally {
             setDeleting(null)
         }
@@ -184,9 +186,9 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
             setEnv((await window.ipc.invoke('spaces:setHostingEnv', { orgId, agentId, key, value, secret })).env)
             setKey('')
             setValue('')
-            toast.success(`${key} saved. Reload the environment to apply it.`)
+            toast.success(tr('hosting.varSavedReload', { key }))
         } catch (err) {
-            fail(err, 'Could not save the variable')
+            fail(err, tr('hosting.saveVarFailed'))
         } finally {
             setBusy(false)
         }
@@ -195,9 +197,9 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
         setReloading(true)
         try {
             setMachine((await window.ipc.invoke('spaces:hostingPower', { orgId, agentId, action: 'reload' })).machine)
-            toast.success('Environment reloaded')
+            toast.success(tr('hosting.envReloaded'))
         } catch (err) {
-            fail(err, 'Could not reload the environment')
+            fail(err, tr('hosting.reloadEnvFailed'))
         } finally {
             setReloading(false)
         }
@@ -205,39 +207,39 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
     return (
         <>
             <ScreenHeader
-                title="Environment"
-                note="Variables on the VM. A secret is kept by Maritime and never shown again. A change applies after Reload environment, or a restart."
+                title={tr('agentPage.tabEnvironment')}
+                note={tr('hosting.envNote')}
                 action={
                     <Button size="sm" variant="outline" disabled={reloading} onClick={() => void reload()}>
                         {reloading && <Spinner size="sm" />}
-                        Reload environment
+                        {tr('hosting.reloadEnv')}
                     </Button>
                 }
             />
-            <FormCard title={replacing ? `Replace ${key}` : 'Add a variable'} onSubmit={() => void save()}>
+            <FormCard title={replacing ? tr('hosting.replaceVarTitle', { key }) : tr('hosting.addVarTitle')} onSubmit={() => void save()}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <Input value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} placeholder="KEY" aria-label="Variable name" size="md" className="w-40 font-mono" />
-                    <Input ref={valueField} type={secret ? 'password' : 'text'} value={value} onChange={(e) => setValue(e.target.value)} placeholder="value" aria-label="Variable value" size="md" className="min-w-0 flex-1 basis-40 font-mono" autoComplete="off" />
+                    <Input value={key} onChange={(e) => setKey(e.target.value.toUpperCase())} placeholder="KEY" aria-label={tr('hosting.varNameAria')} size="md" className="w-40 font-mono" />
+                    <Input ref={valueField} type={secret ? 'password' : 'text'} value={value} onChange={(e) => setValue(e.target.value)} placeholder={tr('hosting.varValuePlaceholder')} aria-label={tr('hosting.varValueAria')} size="md" className="min-w-0 flex-1 basis-40 font-mono" autoComplete="off" />
                     <label className="flex items-center gap-1 text-sm text-muted-foreground">
-                        <Checkbox checked={secret} onChange={(e) => setSecret(e.target.checked)} aria-label="Secret" /> secret
+                        <Checkbox checked={secret} onChange={(e) => setSecret(e.target.checked)} aria-label={tr('hosting.secretAria')} /> {tr('hosting.secret')}
                     </label>
                     <Button type="submit" size="sm" disabled={!valid || busy}>
                         {busy && <Spinner size="sm" />}
-                        {replacing ? 'Replace variable' : 'Add variable'}
+                        {replacing ? tr('hosting.replaceVarBtn') : tr('hosting.addVarBtn')}
                     </Button>
                 </div>
             </FormCard>
             {env === null ? (
                 <LoadingState size="sm" />
             ) : env.length === 0 ? (
-                <EmptyState title="No environment variables" />
+                <EmptyState title={tr('hosting.noEnvVars')} />
             ) : (
-                <Rows label="Environment variables">
+                <Rows label={tr('hosting.envVarsAria')}>
                     {env.map((v) => (
                         <Row key={v.key} className="font-mono">
                             <span className="shrink-0 font-medium text-foreground">{v.key}</span>
                             <span className="min-w-0 flex-1 truncate text-muted-foreground">{v.secret ? '••••••••' : v.value}</span>
-                            {v.secret && <Tag tone="warn">secret</Tag>}
+                            {v.secret && <Tag tone="warn">{tr('hosting.secret')}</Tag>}
                             {v.warning && <Tag tone="warn" title={v.warning}>!</Tag>}
                             <RowAction
                                 disabled={busy}
@@ -248,9 +250,9 @@ export function EnvScreen({ orgId, agentId, state }: { orgId: string; agentId: s
                                     valueField.current?.focus()
                                 }}
                             >
-                                Replace
+                                {tr('filesTab.replace')}
                             </RowAction>
-                            <ConfirmButton look="text" label="Delete" question={`Delete ${v.key}?`} description="The agent no longer sees it, from its next run." disabled={busy} busy={deleting === v.key} onConfirm={() => void remove(v.key)} />
+                            <ConfirmButton look="text" label={tr('common.delete')} question={tr('hosting.deleteVarQ', { key: v.key })} description={tr('hosting.deleteVarDesc')} disabled={busy} busy={deleting === v.key} onConfirm={() => void remove(v.key)} />
                         </Row>
                     ))}
                 </Rows>
@@ -287,7 +289,7 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
         try {
             setExecution((await window.ipc.invoke('spaces:runHostingCommand', { orgId, agentId, command: command.trim() })).execution)
         } catch (err) {
-            fail(err, 'Could not run the command')
+            fail(err, tr('hosting.runCmdFailed'))
         } finally {
             setBusy(false)
         }
@@ -297,13 +299,13 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
         try {
             setExecution((await window.ipc.invoke('spaces:cancelHostingCommand', { orgId, agentId, executionId: execution.id })).execution)
         } catch (err) {
-            fail(err, 'Could not stop the command')
+            fail(err, tr('hosting.stopCmdFailed'))
         }
     }
-    const outcome = !execution ? '' : running ? 'Running…' : execution.status === 'cancelled' ? 'Stopped.' : `Exited ${execution.exitCode ?? '?'}.`
+    const outcome = !execution ? '' : running ? tr('hosting.cmdRunning') : execution.status === 'cancelled' ? tr('hosting.cmdStopped') : tr('hosting.cmdExited', { code: execution.exitCode ?? '?' })
     return (
         <>
-            <ScreenHeader title="Commands" note="One command at a time, as root on the VM. Not a shell: nothing persists between commands. Ten minutes at most." />
+            <ScreenHeader title={tr('agentPage.tabCommands')} note={tr('hosting.cmdNote')} />
             <form
                 className="flex items-center gap-1.5"
                 onSubmit={(e) => {
@@ -311,31 +313,31 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
                     void run()
                 }}
             >
-                <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="ls -la /opt/data" aria-label="Command" size="lg" className="min-w-0 flex-1 font-mono" spellCheck={false} disabled={running} />
+                <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder="ls -la /opt/data" aria-label={tr('hosting.cmdAria')} size="lg" className="min-w-0 flex-1 font-mono" spellCheck={false} disabled={running} />
                 {running ? (
                     <Button type="button" variant="outline" onClick={() => void stop()}>
-                        <Square className="size-3" /> Stop
+                        <Square className="size-3" /> {tr('hosting.stop')}
                     </Button>
                 ) : (
                     <Button type="submit" disabled={!command.trim() || busy}>
-                        {busy ? <Spinner size="sm" /> : <Play className="size-3" />} Run
+                        {busy ? <Spinner size="sm" /> : <Play className="size-3" />} {tr('hosting.run')}
                     </Button>
                 )}
             </form>
             {execution && (
                 <div className="flex flex-col gap-1.5">
                     <div className="flex items-center gap-2">
-                        <Tag tone={running ? 'accent' : execution.exitCode === 0 ? 'muted' : 'warn'}>{running ? 'running' : execution.status === 'cancelled' ? 'stopped' : `exit ${execution.exitCode ?? '?'}`}</Tag>
+                        <Tag tone={running ? 'accent' : execution.exitCode === 0 ? 'muted' : 'warn'}>{running ? tr('hosting.tagRunning') : execution.status === 'cancelled' ? tr('hosting.tagStopped') : tr('hosting.tagExit', { code: execution.exitCode ?? '?' })}</Tag>
                         <p role="status" className="text-xs text-muted-foreground">{outcome}</p>
                         {!running && (
                             <RowAction className="ml-auto" onClick={() => setExecution(null)}>
-                                Clear
+                                {tr('common.clear')}
                             </RowAction>
                         )}
                     </div>
                     {/* Exception (kit/card): the command's output, a code block. */}
                     {(execution.stdout || execution.stderr) && (
-                        <pre aria-label="Command output" className="max-h-72 overflow-auto rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-sm whitespace-pre-wrap">
+                        <pre aria-label={tr('hosting.cmdOutputAria')} className="max-h-72 overflow-auto rounded-lg border border-border bg-muted/40 p-2.5 font-mono text-sm whitespace-pre-wrap">
                             {execution.stdout}
                             {execution.stderr && <span className="text-destructive">{execution.stderr}</span>}
                         </pre>
@@ -346,12 +348,14 @@ export function CommandsScreen({ orgId, agentId }: { orgId: string; agentId: str
     )
 }
 
-const LEVELS: Array<{ label: string; level: string | undefined }> = [
-    { label: 'All', level: undefined },
-    { label: 'Info', level: 'info' },
-    { label: 'Warnings', level: 'warning' },
-    { label: 'Errors', level: 'error' },
-]
+function getLogLevels(): Array<{ label: string; level: string | undefined }> {
+    return [
+        { label: tr('files.filterAll'), level: undefined },
+        { label: tr('hosting.logInfo'), level: 'info' },
+        { label: tr('hosting.logWarnings'), level: 'warning' },
+        { label: tr('hosting.logErrors'), level: 'error' },
+    ]
+}
 
 /** The platform's logs for the VM, newest first, by level, older on request. */
 export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string }) {
@@ -380,16 +384,16 @@ export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string 
     return (
         <>
             <ScreenHeader
-                title="Logs"
-                note="Maritime's logs for the VM, newest first."
+                title={tr('agentPage.tabLogs')}
+                note={tr('hosting.logsNote')}
                 action={
                     <Button size="sm" disabled={busy} onClick={() => void load(level)}>
-                        <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} /> Refresh
+                        <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} /> {tr('slackSuggest.refresh')}
                     </Button>
                 }
             />
-            <div role="group" aria-label="Level" className="inline-flex self-start overflow-hidden rounded-md border border-border">
-                {LEVELS.map((l) => (
+            <div role="group" aria-label={tr('hosting.levelAria')} className="inline-flex self-start overflow-hidden rounded-md border border-border">
+                {getLogLevels().map((l) => (
                     <Button
                         key={l.label}
                         variant="ghost"
@@ -405,10 +409,10 @@ export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string 
             {logs === null ? (
                 <LoadingState size="sm" />
             ) : logs.length === 0 ? (
-                <EmptyState title="No log lines" />
+                <EmptyState title={tr('hosting.noLogs')} />
             ) : (
                 // Exception (kit/card): the machine's log lines, a code block.
-                <ol aria-label="Logs" className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 py-1.5 font-mono text-sm">
+                <ol aria-label={tr('agentPage.tabLogs')} className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 py-1.5 font-mono text-sm">
                     {logs.map((l) => {
                         const bad = /warn|error/i.test(l.level)
                         return (
@@ -423,7 +427,7 @@ export function LogsScreen({ orgId, agentId }: { orgId: string; agentId: string 
             )}
             {nextBefore && (
                 <Button size="sm" variant="outline" className="self-start" disabled={busy} onClick={() => void load(level, nextBefore)}>
-                    Older
+                    {tr('hosting.older')}
                 </Button>
             )}
         </>
@@ -477,7 +481,7 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
         try {
             await window.ipc.invoke('spaces:writeHostingFile', { orgId, agentId, path: open.path, content: draft })
             setOpen({ ...open, content: draft, truncated: false })
-            toast.success('Saved')
+            toast.success(tr('files.saved'))
             await list(path)
         } catch (err) {
             fail(err, 'Could not save the file')
@@ -503,11 +507,11 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
     return (
         <>
             <ScreenHeader
-                title="Files"
-                note="The VM's volume. Text files open to edit."
+                title={tr('spaceHeader.tabFiles')}
+                note={tr('hosting.filesNote')}
                 action={
                     <Button size="sm" variant="outline" disabled={busy || folder !== null} onClick={() => setFolder('')}>
-                        New folder
+                        {tr('files.newFolder')}
                     </Button>
                 }
             />
@@ -518,28 +522,28 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                     void list(path)
                 }}
             >
-                <Input value={path} onChange={(e) => setPath(e.target.value)} aria-label="Directory" size="md" className="min-w-0 flex-1 font-mono" spellCheck={false} />
-                <Button type="submit" size="sm" variant="outline" disabled={busy}>Go</Button>
+                <Input value={path} onChange={(e) => setPath(e.target.value)} aria-label={tr('hosting.dirAria')} size="md" className="min-w-0 flex-1 font-mono" spellCheck={false} />
+                <Button type="submit" size="sm" variant="outline" disabled={busy}>{tr('hosting.go')}</Button>
                 {path !== '/' && (
                     <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void list(parent)}>
-                        Up
+                        {tr('hosting.up')}
                     </Button>
                 )}
             </form>
             {folder !== null && (
-                <FormCard title={`New folder in ${dir || '/'}`} onSubmit={() => folder.trim() && void act(() => window.ipc.invoke('spaces:makeHostingDir', { orgId, agentId, path: `${dir}/${folder.trim()}` }), 'Could not make the folder')}>
+                <FormCard title={tr('hosting.newFolderIn', { dir: dir || '/' })} onSubmit={() => folder.trim() && void act(() => window.ipc.invoke('spaces:makeHostingDir', { orgId, agentId, path: `${dir}/${folder.trim()}` }), tr('hosting.makeFolderFailed'))}>
                     <div className="flex flex-wrap items-center gap-1.5">
-                        <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="name" aria-label="Folder name" size="md" className="w-56 font-mono" autoFocus />
-                        <Button type="submit" size="sm" disabled={!folder.trim() || busy}>Create folder</Button>
-                        <Button type="button" size="sm" variant="outline" onClick={() => setFolder(null)}>Cancel</Button>
+                        <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={tr('hosting.folderNamePlaceholder')} aria-label={tr('hosting.folderNameAria')} size="md" className="w-56 font-mono" autoFocus />
+                        <Button type="submit" size="sm" disabled={!folder.trim() || busy}>{tr('hosting.createFolder')}</Button>
+                        <Button type="button" size="sm" variant="outline" onClick={() => setFolder(null)}>{tr('common.cancel')}</Button>
                     </div>
                 </FormCard>
             )}
             {entries === null ? (
                 <LoadingState size="sm" />
             ) : (
-                <Rows label="Files" className="max-h-72 overflow-auto">
-                    {entries.length === 0 && <Row className="text-muted-foreground">Empty.</Row>}
+                <Rows label={tr('spaceHeader.tabFiles')} className="max-h-72 overflow-auto">
+                    {entries.length === 0 && <Row className="text-muted-foreground">{tr('hosting.emptyDir')}</Row>}
                     {entries.map((e) => (
                         <Row key={e.path} className="font-mono">
                             <RowButton disabled={busy} onClick={() => (e.kind === 'dir' ? void list(e.path) : void read(e.path))} className="flex min-w-0 flex-1 items-center gap-2">
@@ -552,21 +556,21 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                                     className="flex items-center gap-1"
                                     onSubmit={(ev) => {
                                         ev.preventDefault()
-                                        void act(() => window.ipc.invoke('spaces:moveHostingFile', { orgId, agentId, from: renaming.from, to: renaming.to }), 'Could not move it')
+                                        void act(() => window.ipc.invoke('spaces:moveHostingFile', { orgId, agentId, from: renaming.from, to: renaming.to }), tr('hosting.moveFailed'))
                                     }}
                                 >
-                                    <Input value={renaming.to} onChange={(ev) => setRenaming({ from: renaming.from, to: ev.target.value })} aria-label="New path" size="sm" className="w-56 font-mono" autoFocus />
-                                    <Button type="submit" size="xs" disabled={busy}>Move</Button>
-                                    <Button type="button" size="xs" variant="outline" onClick={() => setRenaming(null)}>Cancel</Button>
+                                    <Input value={renaming.to} onChange={(ev) => setRenaming({ from: renaming.from, to: ev.target.value })} aria-label={tr('hosting.newPathAria')} size="sm" className="w-56 font-mono" autoFocus />
+                                    <Button type="submit" size="xs" disabled={busy}>{tr('hosting.move')}</Button>
+                                    <Button type="button" size="xs" variant="outline" onClick={() => setRenaming(null)}>{tr('common.cancel')}</Button>
                                 </form>
                             ) : (
                                 <>
-                                    <RowAction disabled={busy} onClick={() => setRenaming({ from: e.path, to: e.path })}>Rename</RowAction>
-                                    <ConfirmButton look="text" label="Delete" question={`Delete ${e.path}?`} description="It is removed from the agent's computer." disabled={busy} onConfirm={() => void act(async () => {
+                                    <RowAction disabled={busy} onClick={() => setRenaming({ from: e.path, to: e.path })}>{tr('common.rename')}</RowAction>
+                                    <ConfirmButton look="text" label={tr('common.delete')} question={tr('hosting.deleteFileQ', { path: e.path })} description={tr('hosting.deleteFileDesc')} disabled={busy} onConfirm={() => void act(async () => {
                                         await window.ipc.invoke('spaces:deleteHostingFile', { orgId, agentId, path: e.path })
                                         if (open?.path === e.path) setOpen(null)
-                                        toast.success(`${e.name} deleted`)
-                                    }, 'Could not delete it')} />
+                                        toast.success(tr('hosting.itemDeleted', { name: e.name }))
+                                    }, tr('hosting.deleteFileFailed'))} />
                                 </>
                             )}
                         </Row>
@@ -577,14 +581,14 @@ export function FilesScreen({ orgId, agentId, home }: { orgId: string; agentId: 
                 <div className="overflow-hidden rounded-lg border border-border">
                     <div className="flex items-center gap-2 border-b border-border bg-muted/40 py-1.5 pr-1.5 pl-3">
                         <span className="min-w-0 truncate font-mono text-sm font-medium text-foreground">{open.path}</span>
-                        {open.truncated && <Tag tone="warn">cut at 1 MB</Tag>}
-                        {draft !== open.content && <Tag tone="accent">edited</Tag>}
+                        {open.truncated && <Tag tone="warn">{tr('hosting.cutAt1Mb')}</Tag>}
+                        {draft !== open.content && <Tag tone="accent">{tr('hosting.edited')}</Tag>}
                         <div className="ml-auto flex gap-1">
-                            <Button size="xs" disabled={busy || open.truncated || draft === open.content} onClick={() => void save()}>Save</Button>
-                            <Button size="xs" variant="ghost" onClick={() => setOpen(null)}>Close</Button>
+                            <Button size="xs" disabled={busy || open.truncated || draft === open.content} onClick={() => void save()}>{tr('common.save')}</Button>
+                            <Button size="xs" variant="ghost" onClick={() => setOpen(null)}>{tr('common.close')}</Button>
                         </div>
                     </div>
-                    <Textarea variant="inline" size="sm" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="File content" className="min-h-40 font-mono" spellCheck={false} />
+                    <Textarea variant="inline" size="sm" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={tr('hosting.fileContentAria')} className="min-h-40 font-mono" spellCheck={false} />
                 </div>
             )}
         </>
@@ -606,7 +610,7 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
         try {
             setFound((await window.ipc.invoke('spaces:listHostingSkills', { orgId, agentId, q: q.trim() })).skills)
         } catch (err) {
-            fail(err, 'Could not search the catalog')
+            fail(err, tr('hosting.searchCatalogFailed'))
         } finally {
             setBusy(false)
         }
@@ -616,9 +620,9 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
         try {
             setSkills((await window.ipc.invoke('spaces:installHostingSkill', { orgId, agentId, name })).skills)
             setFound((f) => f?.map((s) => (s.name === name ? { ...s, installed: true } : s)) ?? f)
-            toast.success(`${name} installed`)
+            toast.success(tr('hosting.skillInstalled', { name }))
         } catch (err) {
-            fail(err, 'Could not install the skill')
+            fail(err, tr('hosting.installSkillFailed'))
         } finally {
             setBusy(false)
         }
@@ -628,48 +632,48 @@ export function SkillsScreen({ orgId, agentId, state }: { orgId: string; agentId
         try {
             setSkills((await window.ipc.invoke('spaces:removeHostingSkill', { orgId, agentId, name })).skills)
             setFound((f) => f?.map((s) => (s.name === name ? { ...s, installed: false } : s)) ?? f)
-            toast.success(`${name} removed`)
+            toast.success(tr('hosting.skillRemoved', { name }))
         } catch (err) {
-            fail(err, 'Could not remove the skill')
+            fail(err, tr('hosting.removeSkillFailed'))
         } finally {
             setBusy(false)
         }
     }
     return (
         <>
-            <ScreenHeader title="Skills" note="What Hermes can do on this VM. Rowboat installs rowboat-spaces itself; the rest comes from Maritime's catalog." />
+            <ScreenHeader title={tr('agentPage.tabSkills')} note={tr('hosting.skillsNote')} />
             <div className="flex flex-col gap-2">
-                <Subhead>Installed</Subhead>
+                <Subhead>{tr('hosting.installedSubhead')}</Subhead>
                 {skills === null ? (
                     <LoadingState size="sm" />
                 ) : skills.length === 0 ? (
-                    <EmptyState title="No skills on the VM" />
+                    <EmptyState title={tr('hosting.noSkills')} />
                 ) : (
-                    <Rows label="Installed skills">
+                    <Rows label={tr('hosting.installedSkillsAria')}>
                         {skills.map((s) => (
                             <Row key={s.name}>
                                 <span className="shrink-0 font-medium text-foreground">{s.name}</span>
                                 {s.version && <Tag>{s.version}</Tag>}
                                 <span className="min-w-0 flex-1 truncate text-muted-foreground">{s.description}</span>
-                                <ConfirmButton look="text" label="Remove" question={`Remove the ${s.name} skill?`} description="You can install it again from the catalog." disabled={busy} onConfirm={() => void remove(s.name)} />
+                                <ConfirmButton look="text" label={tr('common.remove')} question={tr('hosting.removeSkillQ', { name: s.name })} description={tr('hosting.removeSkillDesc')} disabled={busy} onConfirm={() => void remove(s.name)} />
                             </Row>
                         ))}
                     </Rows>
                 )}
             </div>
-            <FormCard title="Add from the catalog" onSubmit={() => void search()}>
+            <FormCard title={tr('hosting.addFromCatalog')} onSubmit={() => void search()}>
                 <div className="flex items-center gap-1.5">
-                    <SearchField value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the catalog" aria-label="Skill search" className="flex-1" />
-                    <Button type="submit" size="sm" variant="outline" disabled={!q.trim() || busy}>Search</Button>
+                    <SearchField value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('hosting.searchCatalogPlaceholder')} aria-label={tr('hosting.skillSearchAria')} className="flex-1" />
+                    <Button type="submit" size="sm" variant="outline" disabled={!q.trim() || busy}>{tr('common.search')}</Button>
                 </div>
                 {found && (
-                    <Rows label="Catalog skills">
-                        {found.length === 0 && <Row className="text-muted-foreground">Nothing matched.</Row>}
+                    <Rows label={tr('hosting.catalogSkillsAria')}>
+                        {found.length === 0 && <Row className="text-muted-foreground">{tr('hosting.nothingMatched')}</Row>}
                         {found.map((s) => (
                             <Row key={s.name}>
                                 <span className="shrink-0 font-medium text-foreground">{s.name}</span>
                                 <span className="min-w-0 flex-1 truncate text-muted-foreground">{s.description}</span>
-                                {s.installed ? <Tag>installed</Tag> : <Button size="xs" disabled={busy} onClick={() => void install(s.name)}>Install</Button>}
+                                {s.installed ? <Tag>{tr('hosting.tagInstalled')}</Tag> : <Button size="xs" disabled={busy} onClick={() => void install(s.name)}>{tr('hosting.install')}</Button>}
                             </Row>
                         ))}
                     </Rows>
@@ -696,7 +700,7 @@ export function TriggersScreen({ orgId, agentId, state }: { orgId: string; agent
             setSchedule('')
             setPrompt('')
         } catch (err) {
-            fail(err, 'Could not add the automation')
+            fail(err, tr('hosting.addAutoFailed'))
         } finally {
             setBusy(false)
         }
@@ -706,7 +710,7 @@ export function TriggersScreen({ orgId, agentId, state }: { orgId: string; agent
         try {
             setTriggers((await window.ipc.invoke('spaces:updateHostingTrigger', { orgId, agentId, triggerId: t.id, enabled: !t.enabled })).triggers)
         } catch (err) {
-            fail(err, 'Could not change the automation')
+            fail(err, tr('hosting.changeAutoFailed'))
         } finally {
             setBusy(false)
         }
@@ -715,37 +719,37 @@ export function TriggersScreen({ orgId, agentId, state }: { orgId: string; agent
         setBusy(true)
         try {
             setTriggers((await window.ipc.invoke('spaces:deleteHostingTrigger', { orgId, agentId, triggerId: t.id })).triggers)
-            toast.success('Automation deleted')
+            toast.success(tr('hosting.autoDeleted'))
         } catch (err) {
-            fail(err, 'Could not delete the automation')
+            fail(err, tr('hosting.deleteAutoFailed'))
         } finally {
             setBusy(false)
         }
     }
     return (
         <>
-            <ScreenHeader title="Automations" note="Maritime runs the prompt on the schedule, inside the VM. The agent's reply goes where the prompt says, through its Spaces tools; name the space. Times are UTC." />
-            <FormCard title="New automation" onSubmit={() => void add()}>
+            <ScreenHeader title={tr('agentPage.tabAutomations')} note={tr('hosting.automationsNote')} />
+            <FormCard title={tr('hosting.newAutomation')} onSubmit={() => void add()}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                    <Input value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder="0 9 * * 1-5" aria-label="Schedule" size="md" className="w-36 font-mono" />
-                    <Input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="What to do, and where to post it" aria-label="Prompt" size="md" className="min-w-0 flex-1 basis-48" />
-                    <Button type="submit" size="sm" disabled={!schedule.trim() || !prompt.trim() || busy}>Add automation</Button>
+                    <Input value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder="0 9 * * 1-5" aria-label={tr('hosting.scheduleAria')} size="md" className="w-36 font-mono" />
+                    <Input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={tr('hosting.promptPlaceholder')} aria-label={tr('hosting.promptAria')} size="md" className="min-w-0 flex-1 basis-48" />
+                    <Button type="submit" size="sm" disabled={!schedule.trim() || !prompt.trim() || busy}>{tr('hosting.addAutomation')}</Button>
                 </div>
             </FormCard>
             {triggers === null ? (
                 <LoadingState size="sm" />
             ) : triggers.length === 0 ? (
-                <EmptyState title="No automations yet." />
+                <EmptyState title={tr('hosting.noAutomations')} />
             ) : (
-                <Rows label="Automations">
+                <Rows label={tr('agentPage.tabAutomations')}>
                     {triggers.map((t) => (
                         <Row key={t.id}>
                             <span className="shrink-0 font-mono font-medium text-foreground">{triggerText(t.config.schedule) || t.type}</span>
                             <span className="min-w-0 flex-1 truncate text-muted-foreground">{triggerText(t.config.prompt)}</span>
                             <RowAction disabled={busy} pressed={t.enabled} onClick={() => void toggle(t)}>
-                                {t.enabled ? 'On' : 'Off'}
+                                {t.enabled ? tr('hosting.on') : tr('hosting.off')}
                             </RowAction>
-                            <ConfirmButton look="text" label="Delete" question="Delete this automation?" description="It stops running, and it cannot be brought back." disabled={busy} onConfirm={() => void remove(t)} />
+                            <ConfirmButton look="text" label={tr('common.delete')} question={tr('hosting.deleteAutoQ')} description={tr('hosting.deleteAutoDesc')} disabled={busy} onConfirm={() => void remove(t)} />
                         </Row>
                     ))}
                 </Rows>

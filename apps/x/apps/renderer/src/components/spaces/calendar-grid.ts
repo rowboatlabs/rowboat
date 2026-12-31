@@ -2,6 +2,7 @@ import dayGridPlugin from '@fullcalendar/react/daygrid'
 import interactionPlugin from '@fullcalendar/react/interaction'
 import classicThemePlugin from '@fullcalendar/react/themes/classic'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
+import { t } from '@/i18n'
 
 // What the calendar grids share (2026-12-19, "common cal and tasks" in
 // rowboat): a space's Calendar tab (space-calendar-view.tsx) and the Activity
@@ -10,6 +11,14 @@ import timeGridPlugin from '@fullcalendar/react/timegrid'
 // The block itself is EventBlock, beside the space's view.
 
 export type GridView = 'dayGridMonth' | 'timeGridWeek' | 'timeGridDay'
+
+export function getCalendarViews(): Array<{ value: GridView; label: string }> {
+    return [
+        { value: 'dayGridMonth', label: t('time.periodMonth') },
+        { value: 'timeGridWeek', label: t('time.periodWeek') },
+        { value: 'timeGridDay', label: t('time.periodDay') },
+    ]
+}
 
 export const VIEWS: Array<{ value: GridView; label: string }> = [
     { value: 'dayGridMonth', label: 'Month' },

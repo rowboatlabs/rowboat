@@ -1,5 +1,6 @@
 import { invokeSpace } from '@/lib/spaces-invoke'
 import type { spaces } from '@x/shared'
+import { t } from '@/i18n'
 
 // Polls, the Discord model (CONTRACT.md "Polls are a field on a message"):
 // a first-class `poll` on the message — question, 2–10 answers, expiry from
@@ -17,6 +18,18 @@ export const POLL_QUESTION_MAX = 300
 export const POLL_ANSWER_MAX = 55
 
 /** Duration choices — Discord's set. */
+export function getPollDurations(): Array<{ hours: number; label: string }> {
+    return [
+        { hours: 1, label: t('poll.dur1h') },
+        { hours: 4, label: t('poll.dur4h') },
+        { hours: 8, label: t('poll.dur8h') },
+        { hours: 24, label: t('poll.dur24h') },
+        { hours: 72, label: t('poll.dur3d') },
+        { hours: 168, label: t('poll.dur1w') },
+        { hours: 336, label: t('poll.dur2w') },
+    ]
+}
+
 export const POLL_DURATIONS: Array<{ hours: number; label: string }> = [
     { hours: 1, label: '1 hour' },
     { hours: 4, label: '4 hours' },
@@ -86,12 +99,12 @@ export function applyPollVote(
 
 /** "45m left" / "23h left" / "5d left" / "Final results" — Discord's footer wording. */
 export function pollDeadlineLabel(poll: spaces.Poll, now: Date = new Date()): string {
-    if (pollClosed(poll, now)) return 'Final results'
+    if (pollClosed(poll, now)) return t('poll.finalResults')
     const minutes = Math.max(1, Math.round((Date.parse(poll.expiresAt) - now.getTime()) / 60_000))
-    if (minutes < 60) return `${minutes}m left`
+    if (minutes < 60) return t('poll.minutesLeft', { n: minutes })
     const hours = Math.round(minutes / 60)
-    if (hours < 48) return `${hours}h left`
-    return `${Math.round(hours / 24)}d left`
+    if (hours < 48) return t('poll.hoursLeft', { n: hours })
+    return t('poll.daysLeft', { n: Math.round(hours / 24) })
 }
 
 /** Post the poll — one call; the poll rides postMessage (no seed reactions, no +1 artifact). */

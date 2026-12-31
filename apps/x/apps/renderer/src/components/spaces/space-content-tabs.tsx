@@ -10,6 +10,7 @@ import type { RailSelection } from '@/lib/spaces-selection'
 import { ALWAYS_SHOWN, HUDDLE_COMPACT_WIDTH, SEARCH_COMPACT_WIDTH, SEARCH_FULL_WIDTH, fitHeader, minimumWidth, type HeaderFit } from '@/lib/spaces-header-fit'
 import { cn } from '@/lib/utils'
 import { segmentedItem, segmentedTrack, useSegmentedChip } from '@/components/kit/segmented-parts'
+import { useI18n } from '@/i18n'
 
 // Spaces redesign (2026-10-21): the three views are one segmented control in
 // the header, with a highlight that slides to the chosen tab. Since 2026-12-12
@@ -56,6 +57,7 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
     /** Sit at the header's centre while the slot has room around it (the web, 2026-12-10). */
     centered?: boolean
 }) {
+    const { t } = useI18n()
     useReadStateVersion()
     // Threads counts threads, not replies (2026-12-10), and only unread ones
     // (2026-12-16): the rail's Threads row narrowed to this space, so the two always agree.
@@ -71,15 +73,15 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
             : 'messages'
 
     const tabs: { id: Tab; label: string; badge: SpaceBadge; go: RailSelection }[] = [
-        { id: 'messages', label: 'Messages', badge: streamBadge(orgId, spaceId, direct), go: { kind: 'general' } },
-        { id: 'discussions', label: 'Threads', badge: discussionBadge, go: { kind: 'discussions' } },
-        { id: 'files', label: 'Files', badge: filesBadge, go: { kind: 'files' } },
+        { id: 'messages', label: t('tabs.messages'), badge: streamBadge(orgId, spaceId, direct), go: { kind: 'general' } },
+        { id: 'discussions', label: t('tabs.threads'), badge: discussionBadge, go: { kind: 'discussions' } },
+        { id: 'files', label: t('tabs.files'), badge: filesBadge, go: { kind: 'files' } },
         // The space calendar (2026-11-28): every space has one, a DM included.
-        { id: 'calendar', label: 'Calendar', badge: { unread: 0, forYou: 0 }, go: { kind: 'calendar' } },
+        { id: 'calendar', label: t('tabs.calendar'), badge: { unread: 0, forYou: 0 }, go: { kind: 'calendar' } },
         // The space's tasks (2026-12-01): every space has them, a DM included.
-        { id: 'tasks', label: 'Tasks', badge: { unread: 0, forYou: 0 }, go: { kind: 'tasks' } },
+        { id: 'tasks', label: t('tabs.tasks'), badge: { unread: 0, forYou: 0 }, go: { kind: 'tasks' } },
         // The Graph tab (2026-11-12) is in every shared space since 2026-12-09: its Team map needs nothing turned on. A DM is two members, and has none.
-        ...(direct ? [] : [{ id: 'graph' as const, label: 'Graph', badge: { unread: 0, forYou: 0 }, go: { kind: 'graph' as const } }]),
+        ...(direct ? [] : [{ id: 'graph' as const, label: t('tabs.graph'), badge: { unread: 0, forYou: 0 }, go: { kind: 'graph' as const } }]),
     ]
     const foldable = tabs.slice(ALWAYS_SHOWN)
 
@@ -171,7 +173,7 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
     }, [centered])
 
     return <div ref={slotRef} className="spaces-tabs-slot" style={{ minWidth }}>
-        <nav ref={listRef} aria-label="Space content" data-sliding={sliding || undefined} className={segmentedTrack('group/segmented shrink-0 flex-nowrap')} style={centered ? { marginLeft: shift } : undefined}>
+        <nav ref={listRef} aria-label={t('tabs.spaceContent')} data-sliding={sliding || undefined} className={segmentedTrack('group/segmented shrink-0 flex-nowrap')} style={centered ? { marginLeft: shift } : undefined}>
             {chip}
             {/* Exception (kit/button): a tab of the header's sliding segmented control, sized to match its measuring twin below. */}
             {shown.map((tab) => <Pressable key={tab.id} data-on={current === tab.id}
@@ -187,9 +189,9 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
                     {/* Exception (kit/button): the segmented control's "More" tab, sized to match its measuring twin below. */}
                     <Pressable data-on={foldedCurrent !== undefined}
                         aria-current={foldedCurrent ? 'page' : undefined}
-                        aria-label={foldedCurrent ? `${foldedCurrent.label}, more views` : 'More views'}
+                        aria-label={foldedCurrent ? t('tabs.moreViewsCurrent', { label: foldedCurrent.label }) : t('tabs.moreViews')}
                         className={segmentedItem({ on: foldedCurrent !== undefined }, 'gap-1 pr-2')}>
-                        <span>{foldedCurrent?.label ?? 'More'}</span>
+                        <span>{foldedCurrent?.label ?? t('common.more')}</span>
                         {!foldedCurrent && foldedBadge.unread > 0 && <span aria-hidden="true"
                             className={cn('size-1.5 rounded-full', foldedBadge.forYou > 0 ? 'bg-destructive' : 'bg-muted-foreground')} />}
                         <ChevronDown aria-hidden="true" className="size-3.5" />
@@ -213,7 +215,7 @@ export function SpaceContentTabs({ orgId, spaceId, direct, entries, unreadAssetI
             {tabs.map((tab) => <span key={tab.id} data-measure="tab" className={segmentedItem({ on: true })}>
                 <span>{tab.label}</span>{' '}<UnreadBadge badge={tab.badge} direct={direct} />
             </span>)}
-            {[{ id: 'more', label: 'More' }, ...foldable].map(({ id, label }) => <span key={id} data-measure="more" data-tab={id}
+            {[{ id: 'more', label: t('common.more') }, ...foldable].map(({ id, label }) => <span key={id} data-measure="more" data-tab={id}
                 className={segmentedItem({ on: true }, 'gap-1 pr-2')}>
                 <span>{label}</span><span className="size-1.5" /><ChevronDown className="size-3.5" />
             </span>)}

@@ -7,6 +7,7 @@ import { Spinner } from '@/components/kit/page'
 import { toast } from '@/components/kit/toast'
 import { ConfirmButton, ScreenHeader } from '@/components/spaces/agent-tabs'
 import { freshSignIn, signalStatus } from '@/lib/agent-signal'
+import { useI18n } from '@/i18n'
 
 // A Muse's connection on its page (2026-12-17, Harshvardhan's plan): whether
 // Muse can talk to Rowboat (it signed in with its key) and whether Rowboat can
@@ -25,6 +26,7 @@ export function MuseConnection({ orgId, agentId, lastSignedIn, mine }: {
     lastSignedIn: string | undefined
     mine: boolean
 }) {
+    const { t } = useI18n()
     const [signal, setSignal] = useState<spaces.AgentSignal | undefined>(undefined)
     const [busy, setBusy] = useState<'test' | 'replace' | null>(null)
     const [now, setNow] = useState(() => Date.now())
@@ -59,9 +61,9 @@ export function MuseConnection({ orgId, agentId, lastSignedIn, mine }: {
             const channel = what === 'test' ? 'spaces:testAgentSignal' : 'spaces:replaceAgentSignal'
             setSignal((await window.ipc.invoke(channel, { orgId, agentId })).signal)
             setNow(Date.now())
-            toast.success(what === 'test' ? 'Test sent. Muse answers at its next check.' : 'New address made. Send Muse the setup message again.')
+            toast.success(what === 'test' ? t('agentSignal.testSent') : t('agentSignal.newAddressMade'))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'That didn’t go through')
+            toast.error(err instanceof Error ? err.message : t('agentSignal.failed'))
         } finally {
             setBusy(null)
         }
@@ -70,15 +72,15 @@ export function MuseConnection({ orgId, agentId, lastSignedIn, mine }: {
     const copy = async () => {
         if (!signal) return
         await navigator.clipboard.writeText(signal.url)
-        toast.success('Address copied')
+        toast.success(t('agentSignal.addressCopied'))
     }
 
     const status = signalStatus(signal, signedIn, now)
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <ScreenHeader
-                title="Connection"
-                note="Muse can’t be called, so it checks this agent’s address every 5 seconds. The address says only whether work waits, never what."
+                title={t('atoms.connection')}
+                note={t('agentSignal.note')}
             />
             {status.warning && <Card role="status" tone="warning" size="sm" className="text-sm">{status.warning}</Card>}
             {[status.talks, status.reaches].map((s) => (
@@ -90,20 +92,20 @@ export function MuseConnection({ orgId, agentId, lastSignedIn, mine }: {
             {signal ? (
                 <div className="flex flex-wrap items-center gap-1.5">
                     <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void act('test')}>
-                        {busy === 'test' && <Spinner size="sm" />} Test
+                        {busy === 'test' && <Spinner size="sm" />} {t('agentSignal.test')}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => void copy()}>Copy address</Button>
+                    <Button size="sm" variant="outline" onClick={() => void copy()}>{t('agentSignal.copyAddress')}</Button>
                     <ConfirmButton
                         look="text"
-                        label="Replace address"
-                        question="Replace the address?"
-                        description="The old one stops working at once. Send Muse the setup message again so it checks the new one."
+                        label={t('agentSignal.replaceAddress')}
+                        question={t('agentSignal.replaceQuestion')}
+                        description={t('agentSignal.replaceDesc')}
                         busy={busy !== null}
                         onConfirm={() => void act('replace')}
                     />
                 </div>
             ) : (
-                <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><CircleAlert className="size-3.5" /> Loading…</p>
+                <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><CircleAlert className="size-3.5" /> {t('common.loadingEllipsis')}</p>
             )}
         </div>
     )

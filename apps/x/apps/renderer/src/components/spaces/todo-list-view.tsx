@@ -27,6 +27,7 @@ import {
 } from '@/lib/todo-list'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { Reveal } from '@/components/kit/reveal'
+import { t, useI18n } from '@/i18n'
 
 type TodoView = 'document' | 'board'
 
@@ -79,6 +80,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
 }) {
     const { writable } = useSpaceAccess()
     const members = useSpaceMembers(orgId, spaceId)
+    useI18n()
     const [view, setViewState] = useState<TodoView>(() => (localStorage.getItem(viewKey(orgId, spaceId, assetId)) === 'board' ? 'board' : 'document'))
     const setView = (next: TodoView) => {
         localStorage.setItem(viewKey(orgId, spaceId, assetId), next)
@@ -114,7 +116,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                 for (let attempt = 0; attempt < 3 && !settled; attempt += 1) {
                     const next = edit(parseTodoList(base.content))
                     if (!next) {
-                        toast.error('That changed meanwhile — showing the latest')
+                        toast.error(t('todo.changedMeanwhile'))
                         settled = true
                         break
                     }
@@ -136,13 +138,13 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                         base = { content: result.currentContent, version: result.currentVersion }
                     }
                 }
-                if (!settled) toast.error('Someone is editing the same lines — try again')
+                if (!settled) toast.error(t('todo.concurrentEdit'))
                 serverRef.current = base
                 pendingRef.current = pendingRef.current.slice(1)
                 sync()
             }
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not save')
+            toast.error(err instanceof Error ? err.message : t('todo.couldNotSave'))
             pendingRef.current = []
             sync()
         } finally {
@@ -213,8 +215,8 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
         <div className={cn('flex flex-1 flex-col', view === 'board' && 'min-h-0')}>
             <div className="flex shrink-0 items-center gap-2 px-5 pt-3">
                 <div className="flex-1" />
-                <Segmented label="View" value={view} onChange={setView}
-                    options={[{ value: 'document', label: 'Document', icon: Rows3 }, { value: 'board', label: 'Board', icon: Columns3 }]} />
+                <Segmented label={t('calendar.view')} value={view} onChange={setView}
+                    options={[{ value: 'document', label: t('todo.viewDocument'), icon: Rows3 }, { value: 'board', label: t('todo.viewBoard'), icon: Columns3 }]} />
             </div>
             {view === 'board' ? (
                 <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto px-5 py-4">
@@ -225,7 +227,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
                             <div key={`${index}:${doc.sections[index]!.heading}`} style={{ width }} className="relative flex max-h-full shrink-0 flex-col rounded-lg bg-muted">
                                 <TodoSectionBlock {...sectionProps(index)} />
                                 <ColumnResizeHandle
-                                    label={title || 'No section'}
+                                    label={title || t('todo.noSection')}
                                     width={width}
                                     onResize={(w) => resizeColumn(title, w, false)}
                                     onCommit={(w) => resizeColumn(title, w, true)}
@@ -290,14 +292,14 @@ function ColumnResizeHandle({ label, width, onResize, onCommit }: {
     return (
         <div
             role="separator"
-            aria-label={`Resize ${label}`}
+            aria-label={t('todo.resizeLabel', { label })}
             aria-orientation="vertical"
             aria-valuemin={COLUMN_MIN_WIDTH}
             aria-valuemax={COLUMN_MAX_WIDTH}
             aria-valuenow={width}
             aria-valuetext={`${width} pixels`}
             tabIndex={0}
-            title="Drag to resize · Arrow keys to adjust · Double-click to reset"
+            title={t('todo.resizeTitle')}
             className={cn(
                 'absolute inset-y-1 -right-2 z-10 w-3 cursor-col-resize touch-none select-none outline-none',
                 'after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:rounded-full after:transition-colors hover:after:bg-primary/40 focus-visible:after:bg-primary',
@@ -385,7 +387,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                         size="sm"
                         autoFocus
                         defaultValue={section.title}
-                        aria-label="Section name"
+                        aria-label={t('todo.sectionName')}
                         className="min-w-0 flex-1 text-base font-semibold"
                         onKeyDown={commitKeys}
                         onBlur={(e) => (e.currentTarget.dataset.cancel ? setRenaming(false) : commitRename(e.currentTarget.value))}
@@ -406,30 +408,30 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Reveal asChild>
-                                <IconButton type="button" size="sm" label={`${section.title} options`}>
+                                <IconButton type="button" size="sm" label={t('agents.optionsAria', { name: section.title })}>
                                     <MoreHorizontal />
                                 </IconButton>
                             </Reveal>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
-                            <DropdownMenuItem onClick={() => setRenaming(true)}><Pencil className="size-3.5 mr-2" /> Rename</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setRenaming(true)}><Pencil className="size-3.5 mr-2" /> {t('common.rename')}</DropdownMenuItem>
                             <DropdownMenuItem disabled={isFirst} onClick={() => onApply(moveSection(ref, index - 1))}>
-                                {board ? <ArrowLeft className="size-3.5 mr-2" /> : <ArrowUp className="size-3.5 mr-2" />} Move {board ? 'left' : 'up'}
+                                {board ? <ArrowLeft className="size-3.5 mr-2" /> : <ArrowUp className="size-3.5 mr-2" />} {board ? t('todo.moveLeft') : t('todo.moveUp')}
                             </DropdownMenuItem>
                             <DropdownMenuItem disabled={isLast} onClick={() => onApply(moveSection(ref, index + 1))}>
-                                {board ? <ArrowRight className="size-3.5 mr-2" /> : <ArrowDown className="size-3.5 mr-2" />} Move {board ? 'right' : 'down'}
+                                {board ? <ArrowRight className="size-3.5 mr-2" /> : <ArrowDown className="size-3.5 mr-2" />} {board ? t('todo.moveRight') : t('todo.moveDown')}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={() => {
                                 if (items.length === 0) { onApply(deleteSection(ref)); return }
                                 void confirm({
-                                    title: `Delete “${section.title}”?`,
-                                    description: `Its ${items.length} item${items.length === 1 ? '' : 's'} go with it.`,
-                                    confirmLabel: 'Delete section',
+                                    title: t('todo.deleteSectionTitle', { title: section.title }),
+                                    description: items.length === 1 ? t('todo.deleteSectionOneDesc') : t('todo.deleteSectionManyDesc', { count: items.length }),
+                                    confirmLabel: t('todo.deleteSection'),
                                     destructive: true,
                                 }).then((yes) => { if (yes) onApply(deleteSection(ref)) })
                             }}>
-                                <Trash2 className="size-3.5 mr-2" /> Delete section
+                                <Trash2 className="size-3.5 mr-2" /> {t('todo.deleteSection')}
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -468,14 +470,14 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                 ))}
                 {drop?.section === index && drop.index === items.length && line}
                 {items.length === 0 && !adding && (board
-                    ? <EmptyState title="No items yet" align="center" />
+                    ? <EmptyState title={t('todo.noItemsYet')} align="center" />
                     : <p className="px-2 py-1.5 text-sm text-muted-foreground">No items yet</p>)}
             </div>
             {writable && (adding ? (
                 <Input
                     autoFocus
-                    placeholder="New item… (Enter to add, Esc to stop)"
-                    aria-label="New item"
+                    placeholder={t('todo.newItemPlaceholder')}
+                    aria-label={t('todo.newItemAria')}
                     size="md"
                     className="mt-1"
                     onKeyDown={(e) => {
@@ -492,7 +494,7 @@ function TodoSectionBlock({ doc, index, writable, roster, names, drop, dragging,
                 />
             ) : (
                 <Button type="button" variant="ghost" onClick={() => setAdding(true)} className="mt-1">
-                    <Plus className="size-3.5" /> Add item
+                    <Plus className="size-3.5" /> {t('todo.addItem')}
                 </Button>
             ))}
             {confirmDialog}
@@ -537,7 +539,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
         <Checkbox
             checked={item.done}
             disabled={!writable}
-            aria-label={item.done ? `Mark "${item.text}" not done` : `Mark "${item.text}" done`}
+            aria-label={item.done ? t('todo.markNotDone', { text: item.text }) : t('todo.markDoneAria', { text: item.text })}
             onChange={(e) => onApply((ref) => updateItem(ref, { done: e.target.checked }))}
             className="mt-1"
         />
@@ -555,22 +557,22 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <Reveal asChild>
-                    <IconButton type="button" size="sm" variant={board ? 'overlay' : 'ghost'} label="Item options" className={cn('shrink-0', board && 'absolute right-1 top-1')}>
+                    <IconButton type="button" size="sm" variant={board ? 'overlay' : 'ghost'} label={t('todo.itemOptions')} className={cn('shrink-0', board && 'absolute right-1 top-1')}>
                         <MoreHorizontal />
                     </IconButton>
                 </Reveal>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
-                <DropdownMenuItem onClick={onOpen}><Maximize2 className="size-3.5 mr-2" /> Open card</DropdownMenuItem>
-                {!board && <DropdownMenuItem onClick={() => setEditing(true)}><Pencil className="size-3.5 mr-2" /> Edit</DropdownMenuItem>}
+                <DropdownMenuItem onClick={onOpen}><Maximize2 className="size-3.5 mr-2" /> {t('todo.openCard')}</DropdownMenuItem>
+                {!board && <DropdownMenuItem onClick={() => setEditing(true)}><Pencil className="size-3.5 mr-2" /> {t('common.edit')}</DropdownMenuItem>}
                 <DropdownMenuItem onClick={() => {
                     if (board) return onOpen()
                     setOpen(true)
                     setEditingDetails(true)
-                }}><NotebookPen className="size-3.5 mr-2" /> {details ? 'Edit details' : 'Add details'}</DropdownMenuItem>
+                }}><NotebookPen className="size-3.5 mr-2" /> {details ? t('todo.editDetails') : t('todo.addDetails')}</DropdownMenuItem>
                 {sections.length > 0 && (
                     <DropdownMenuSub>
-                        <DropdownMenuSubTrigger><ArrowRight className="size-3.5 mr-2" /> Move to</DropdownMenuSubTrigger>
+                        <DropdownMenuSubTrigger><ArrowRight className="size-3.5 mr-2" /> {t('todo.moveTo')}</DropdownMenuSubTrigger>
                         <DropdownMenuSubContent>
                             {sections.map((s) => (
                                 <DropdownMenuItem key={s.index} onClick={() => onMoveTo(s.index)}>{s.title}</DropdownMenuItem>
@@ -579,7 +581,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                     </DropdownMenuSub>
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => onApply((ref) => deleteItem(ref))}><Trash2 className="size-3.5 mr-2" /> Delete</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onApply((ref) => deleteItem(ref))}><Trash2 className="size-3.5 mr-2" /> {t('common.delete')}</DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
     )
@@ -617,7 +619,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                 {(details || item.assignee) && (
                     <div className="mt-1 flex items-center gap-2 pl-6 text-muted-foreground">
                         {details && (
-                            <span title="This card has details" aria-label="Has details" role="img">
+                            <span title={t('todo.hasDetailsTitle')} aria-label={t('todo.hasDetailsAria')} role="img">
                                 <AlignLeft className="size-3.5" />
                             </span>
                         )}
@@ -649,8 +651,8 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                             type="button"
                             size="sm"
                             aria-expanded={open}
-                            label={open ? 'Hide details' : 'Show details'}
-                            tooltip={open ? 'Hide details' : 'Show details'}
+                            label={open ? t('todo.hideDetails') : t('todo.showDetails')}
+                            tooltip={open ? t('todo.hideDetails') : t('todo.showDetails')}
                             onClick={() => setOpen(!open)}
                         >
                             <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} />
@@ -665,7 +667,7 @@ function TodoItemRow({ item, board, writable, roster, names, sections, onApply, 
                             size="sm"
                             autoFocus
                             defaultValue={item.text}
-                            aria-label="Item text"
+                            aria-label={t('todo.itemText')}
                             className="text-base"
                             onKeyDown={commitKeys}
                             onBlur={(e) => (e.currentTarget.dataset.cancel ? setEditing(false) : commit(e.currentTarget.value))}
@@ -708,8 +710,8 @@ function DetailsEditor({ details, onCommit, onCancel }: { details: string; onCom
             autoFocus
             defaultValue={details}
             rows={Math.min(12, Math.max(3, details.split('\n').length + 1))}
-            placeholder="Details, in markdown… (⌘/Ctrl+Enter to save, Esc to cancel)"
-            aria-label="Item details"
+            placeholder={t('todo.detailsPlaceholder')}
+            aria-label={t('todo.itemDetailsAria')}
             className="mt-1 resize-y"
             onKeyDown={(e) => {
                 if (e.key === 'Escape') e.currentTarget.dataset.cancel = '1'
@@ -757,7 +759,7 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                         <Checkbox
                             checked={item.done}
                             disabled={!writable}
-                            aria-label={item.done ? `Mark "${item.text}" not done` : `Mark "${item.text}" done`}
+                            aria-label={item.done ? t('todo.markNotDone', { text: item.text }) : t('todo.markDoneAria', { text: item.text })}
                             onChange={(e) => onApply((ref) => updateItem(ref, { done: e.target.checked }))}
                             className="mt-1.5"
                         />
@@ -768,7 +770,7 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                                     variant="inline"
                                     size="lg"
                                     defaultValue={item.text}
-                                    aria-label="Item text"
+                                    aria-label={t('todo.itemText')}
                                     className="-mx-3 text-xl"
                                     onKeyDown={commitKeys}
                                     onBlur={(e) => {
@@ -787,13 +789,13 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                             {writable && sections.length > 0 ? (
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                        <TextButton type="button" variant="inherit" aria-label={`Section: ${sectionTitle}`} className="inline-flex items-center gap-0.5 font-medium">
+                                        <TextButton type="button" variant="inherit" aria-label={t('todo.sectionPrefix', { title: sectionTitle })} className="inline-flex items-center gap-0.5 font-medium">
                                             {sectionTitle} <ChevronDown className="size-3.5" />
                                         </TextButton>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="start">
                                         {sections.map((s) => (
-                                            <DropdownMenuItem key={s.index} onClick={() => onMoveTo(s.index)}>Move to {s.title}</DropdownMenuItem>
+                                            <DropdownMenuItem key={s.index} onClick={() => onMoveTo(s.index)}>{t('todo.moveToSection', { title: s.title })}</DropdownMenuItem>
                                         ))}
                                     </DropdownMenuContent>
                                 </DropdownMenu>
@@ -814,10 +816,10 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                 </div>
                 <div className="pl-7">
                     <div className="mb-1.5 flex items-center gap-2">
-                        <SectionTitle as="h4" size="sm" className="flex-1">Details</SectionTitle>
+                        <SectionTitle as="h4" size="sm" className="flex-1">{t('filesTab.details')}</SectionTitle>
                         {writable && details && !editingDetails && (
                             <Button type="button" variant="ghost" size="xs" onClick={() => setEditingDetails(true)}>
-                                <Pencil /> Edit
+                                <Pencil /> {t('common.edit')}
                             </Button>
                         )}
                     </div>
@@ -836,14 +838,14 @@ function TodoCardDialog({ item, sectionTitle, sections, writable, roster, names,
                         </div>
                     ) : writable ? (
                         <RowButton type="button" onClick={() => setEditingDetails(true)} className="block px-3 py-3 text-base text-muted-foreground">
-                            Add more detail…
+                            {t('todo.addMoreDetail')}
                         </RowButton>
-                    ) : <p className="text-base text-muted-foreground">No details.</p>}
+                    ) : <p className="text-base text-muted-foreground">{t('todo.noDetails')}</p>}
                 </div>
                 {writable && (
                     <div className="flex justify-end border-t border-border pt-3">
                         <Button type="button" variant="destructive-ghost" size="sm" onClick={onDelete}>
-                            <Trash2 /> Delete
+                            <Trash2 /> {t('common.delete')}
                         </Button>
                     </div>
                 )}
@@ -882,8 +884,8 @@ function AssigneePicker({ assignee, writable, roster, names, labelled, onAssign 
                         type="button"
                         variant="ghost"
                         size="sm"
-                        tooltip={assignee ? `Assigned to ${name}` : 'Assign'}
-                        aria-label={assignee ? `Assigned to ${name}` : 'Assign'}
+                        tooltip={assignee ? t('todo.assignedTo', { name: name! }) : t('todo.assign')}
+                        aria-label={assignee ? t('todo.assignedTo', { name: name! }) : t('todo.assign')}
                         className="-mx-1.5"
                     >
                         {face}
@@ -894,8 +896,8 @@ function AssigneePicker({ assignee, writable, roster, names, labelled, onAssign 
                         <IconButton
                             type="button"
                             size="sm"
-                            tooltip={assignee ? `Assigned to ${name}` : 'Assign'}
-                            label={assignee ? `Assigned to ${name}` : 'Assign'}
+                            tooltip={assignee ? t('todo.assignedTo', { name: name! }) : t('todo.assign')}
+                            label={assignee ? t('todo.assignedTo', { name: name! }) : t('todo.assign')}
                         >
                             {face}
                         </IconButton>
@@ -904,7 +906,7 @@ function AssigneePicker({ assignee, writable, roster, names, labelled, onAssign 
             </PopoverTrigger>
             <PopoverContent align="end" className="w-64 p-0">
                 <Command>
-                    <CommandInput placeholder="Assign to…" />
+                    <CommandInput placeholder={t('todo.assignToPlaceholder')} />
                     <CommandList>
                         <CommandEmpty>No one by that name</CommandEmpty>
                         <CommandGroup>
@@ -933,7 +935,7 @@ function AddSection({ onAdd }: { onAdd: (title: string) => void }) {
     if (!adding) {
         return (
             <Button type="button" variant="outline" size="lg" onClick={() => setAdding(true)} className="w-full justify-start">
-                <Plus className="size-3.5" /> Add section
+                <Plus className="size-3.5" /> {t('todo.addSection')}
             </Button>
         )
     }
@@ -944,8 +946,8 @@ function AddSection({ onAdd }: { onAdd: (title: string) => void }) {
     return (
         <Input
             autoFocus
-            placeholder="Section name…"
-            aria-label="Section name"
+            placeholder={t('todo.sectionNamePlaceholder')}
+            aria-label={t('todo.sectionName')}
             size="lg"
             onKeyDown={commitKeys}
             onBlur={(e) => (e.currentTarget.dataset.cancel ? setAdding(false) : commit(e.currentTarget.value))}

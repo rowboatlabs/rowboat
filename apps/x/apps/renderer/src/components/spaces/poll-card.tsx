@@ -7,6 +7,7 @@ import { Card } from '@/components/kit/card'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/hover-card'
 import { MemberAvatar } from '@/components/spaces/atoms'
 import { myPollVotes, pollClosed, pollDeadlineLabel, pollVoterCount } from '@/lib/spaces-poll'
+import { t, useI18n } from '@/i18n'
 
 // The Discord poll surface, laid out like Discord's: question on top with a
 // "Select one (or more) answers" hint, answer rows with the pick control on
@@ -22,7 +23,7 @@ const VOTER_AVATAR_CAP = 8
 
 function joinNames(names: string[]): string {
     if (names.length <= 1) return names[0] ?? ''
-    return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+    return t('poll.joinAnd', { list: names.slice(0, -1).join(t('poll.joinSep')), last: names[names.length - 1]! })
 }
 
 export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onRemoveVote, onEndPoll }: {
@@ -39,6 +40,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
 }) {
     // A poll can close while on screen; the tick flips the card to Final
     // results without waiting for a re-render from elsewhere.
+    const { t: tr } = useI18n()
     const [now, setNow] = useState(() => new Date())
     useEffect(() => {
         const t = setInterval(() => setNow(new Date()), 30_000)
@@ -54,7 +56,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
     const voterCount = pollVoterCount(poll)
     const countOf = (answerId: number) => poll.votes.find((g) => g.answerId === answerId)?.memberIds.length ?? 0
     const topCount = poll.votes.reduce((max, g) => Math.max(max, g.memberIds.length), 0)
-    const nameOf = (id: string) => (id === selfMemberId ? 'You' : memberNames.get(id) ?? id)
+    const nameOf = (id: string) => (id === selfMemberId ? tr('common.you') : memberNames.get(id) ?? id)
 
     const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
     const toggleSelect = (id: number) => {
@@ -80,7 +82,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
             <div className="text-base font-semibold leading-snug">{poll.question}</div>
             {!showResults && (
                 <div className="mt-0.5 text-sm text-muted-foreground">
-                    {poll.allowMultiselect ? 'Select one or more answers' : 'Select one answer'}
+                    {poll.allowMultiselect ? tr('poll.selectMultiple') : tr('poll.selectOne')}
                 </div>
             )}
 
@@ -130,7 +132,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                                             )}
                                         </div>
                                         <p className="text-sm leading-snug text-muted-foreground">
-                                            <span className="font-medium text-foreground">{joinNames(voters.map(nameOf))}</span> voted “{answer.text}”
+                                            <span className="font-medium text-foreground">{joinNames(voters.map(nameOf))}</span>{tr('poll.votedForSuffix', { answer: answer.text })}
                                         </p>
                                     </div>
                                 </HoverCardContent>
@@ -162,14 +164,14 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
             </div>
 
             <div className="mt-2.5 flex items-center gap-2 text-sm text-muted-foreground">
-                <span className="tabular-nums">{voterCount} {voterCount === 1 ? 'vote' : 'votes'}</span>
+                <span className="tabular-nums">{voterCount === 1 ? tr('poll.voteOne', { count: voterCount }) : tr('poll.votes', { count: voterCount })}</span>
                 <span>·</span>
                 <span title={poll.expiresAt}>{pollDeadlineLabel(poll, now)}</span>
                 {!closed && onEndPoll && selfMemberId === message.author.memberId && (
                     <>
                         <span>·</span>
                         <TextButton variant="muted" onClick={() => onEndPoll(message)}>
-                            End poll
+                            {tr('poll.endPoll')}
                         </TextButton>
                     </>
                 )}
@@ -180,12 +182,12 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                         onClick={() => setPeeking((v) => !v)}
                         className="font-medium"
                     >
-                        {peeking ? 'Hide results' : 'Show results'}
+                        {peeking ? tr('poll.hideResults') : tr('poll.showResults')}
                     </TextButton>
                 )}
                 {voted && !closed && onRemoveVote && (
                     <TextButton variant="muted" onClick={() => onRemoveVote(message)} className="font-medium">
-                        Remove vote
+                        {tr('poll.removeVote')}
                     </TextButton>
                 )}
                 {!voted && !closed && onVote && !peeking && (
@@ -194,7 +196,7 @@ export function PollCard({ message, poll, selfMemberId, memberNames, onVote, onR
                         onClick={submit}
                         disabled={selected.size === 0}
                     >
-                        Vote
+                        {tr('poll.vote')}
                     </Button>
                 )}
             </div>

@@ -3,6 +3,7 @@ import { AutoBanner } from '@/components/spaces/auto-banner'
 import { AUTO_TOAST } from '@/lib/spaces-auto-route'
 import { clearFindSession, findNext, landingOf, searchInstead, useFindSession, type FindLanding, type FindNav } from '@/lib/spaces-find'
 import * as analytics from '@/lib/analytics'
+import { useI18n } from '@/i18n'
 
 // The /find banner (2026-09-24): 'Match 1 of 4 for "…"' with "Next match",
 // "Open search", and a close. Rendered by both panes; it shows only in the
@@ -15,6 +16,7 @@ export function FindBanner({ orgId, spaceId, pane, nav }: {
     pane: FindLanding
     nav: FindNav
 }) {
+    const { t } = useI18n()
     const session = useFindSession()
     if (!session || session.orgId !== orgId || session.spaceId !== spaceId) return null
     const current = session.ranked[session.index]
@@ -28,7 +30,7 @@ export function FindBanner({ orgId, spaceId, pane, nav }: {
     const next = () => {
         analytics.spacesFind({ outcome: 'next' })
         if (!findNext(nav)) {
-            notify.info('No more matches', { ...AUTO_TOAST, action: { label: 'Open search', onClick: () => searchInstead(query) } })
+            notify.info(t('find.noMoreMatches'), { ...AUTO_TOAST, action: { label: t('find.openSearch'), onClick: () => searchInstead(query) } })
         }
     }
     const search = () => {
@@ -38,10 +40,10 @@ export function FindBanner({ orgId, spaceId, pane, nav }: {
     }
     return (
         <AutoBanner
-            message={`Match ${session.index + 1} of ${session.ranked.length} for "${query}"`}
-            actions={[...(hasNext ? [{ label: 'Next match', onClick: next }] : []), { label: 'Open search', onClick: search }]}
+            message={t('find.matchOfFor', { current: session.index + 1, total: session.ranked.length, query })}
+            actions={[...(hasNext ? [{ label: t('find.nextMatch'), onClick: next }] : []), { label: t('find.openSearch'), onClick: search }]}
             onDismiss={clearFindSession}
-            dismissTitle="Close"
+            dismissTitle={t('common.close')}
         />
     )
 }

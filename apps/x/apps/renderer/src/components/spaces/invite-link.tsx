@@ -4,6 +4,7 @@ import { Button } from '@/components/kit/button'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import * as analytics from '@/lib/analytics'
 import { listNames } from '@/lib/spaces-invites'
+import { useI18n } from '@/i18n'
 
 type InviteLinkState =
     | { kind: 'loading' }
@@ -57,6 +58,7 @@ function InviteLinkText({ link }: { link: string }) {
  * new `key`) for a new link; there is nothing stale to hand out.
  */
 export function InviteLinkPanel({ orgId, spaceIds, guest = false }: { orgId: string; spaceIds: string[]; guest?: boolean }) {
+    const { t } = useI18n()
     const [state, setState] = useState<InviteLinkState>({ kind: 'loading' })
     const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -73,16 +75,16 @@ export function InviteLinkPanel({ orgId, spaceIds, guest = false }: { orgId: str
                     ({ resolved }) => resolved.state === 'ok'
                         // A guest's link (2026-12-10): the spaces are all it opens, so the line says so.
                         ? resolved.guest
-                            ? `Anyone with it joins ${listNames((resolved.spaces ?? []).map((s) => `#${s.name}`))} as a guest, and sees nothing else of ${resolved.org.name}.`
+                            ? t('invite.admitsGuest', { spaces: listNames((resolved.spaces ?? []).map((s) => `#${s.name}`)), org: resolved.org.name })
                             : (resolved.spaces ?? []).length > 0
-                            ? `Anyone with it can join ${resolved.org.name} and ${listNames((resolved.spaces ?? []).map((s) => `#${s.name}`))}.`
-                            : `Anyone with it can join ${resolved.org.name}.`
+                            ? t('invite.admitsSpaces', { org: resolved.org.name, spaces: listNames((resolved.spaces ?? []).map((s) => `#${s.name}`)) })
+                            : t('invite.admitsOrg', { org: resolved.org.name })
                         : null,
                     () => null,
                 )
                 if (!cancelled) setState({ kind: 'ready', link, admits })
             } catch (err) {
-                if (!cancelled) setState({ kind: 'error', message: err instanceof Error ? err.message : 'Could not create an invite' })
+                if (!cancelled) setState({ kind: 'error', message: err instanceof Error ? err.message : t('spacesView.couldNotCreateInvite') })
             }
         })()
         return () => { cancelled = true }
@@ -109,13 +111,13 @@ export function InviteLinkPanel({ orgId, spaceIds, guest = false }: { orgId: str
         <div className="flex min-w-0 flex-col gap-2">
             {state.kind === 'ready'
                 ? <InviteLinkText link={state.link} />
-                : <span className="block font-mono text-sm leading-6 text-muted-foreground">{state.kind === 'loading' ? 'Creating link…' : 'No link'}</span>}
+                : <span className="block font-mono text-sm leading-6 text-muted-foreground">{state.kind === 'loading' ? t('invite.creatingLink') : t('invite.noLink')}</span>}
             <div className="flex items-center justify-between gap-3">
                 {state.kind === 'error'
                     ? <p className="text-sm text-destructive">{state.message}</p>
                     : copy === 'failed'
-                        ? <p className="text-sm text-destructive">Could not copy. Select the link above and copy it instead.</p>
-                        : <p className="text-sm text-muted-foreground">{state.kind === 'ready' ? state.admits ?? (guest ? 'Anyone with it joins the spaces you picked, as a guest.' : 'Anyone with it can join.') : ''}</p>}
+                        ? <p className="text-sm text-destructive">{t('invite.copyFailedHint')}</p>
+                        : <p className="text-sm text-muted-foreground">{state.kind === 'ready' ? state.admits ?? (guest ? t('invite.fallbackGuest') : t('invite.fallbackAny')) : ''}</p>}
                 <Button
                     type="button"
                     size="sm"
@@ -125,8 +127,8 @@ export function InviteLinkPanel({ orgId, spaceIds, guest = false }: { orgId: str
                     className="min-w-24"
                 >
                     {copy === 'copied'
-                        ? <><Check className="size-3.5 text-success" /> Copied</>
-                        : 'Copy link'}
+                        ? <><Check className="size-3.5 text-success" /> {t('common.copied')}</>
+                        : t('common.copyLink')}
                 </Button>
             </div>
         </div>

@@ -7,6 +7,7 @@ import { Card } from '@/components/kit/card'
 import { Spinner } from '@/components/kit/page'
 import { ImageLightbox, ImageOverlayButton } from '@/components/kit/image-lightbox'
 import { blobAppUrl, formatBytes, isImageMime } from '@/lib/spaces-presentation'
+import { useI18n } from '@/i18n'
 
 /** One file in the composer, from the moment it is attached until the message is sent. */
 export interface ComposerAttachment {
@@ -43,6 +44,7 @@ export function ComposerAttachments({ attachments, refs, onRemove, children }: {
     /** Chips that sit before the attachments (a draft's secrets). */
     children?: React.ReactNode
 }) {
+    const { t } = useI18n()
     const images = attachments.filter((a) => a.status !== 'error' && isImageMime(a.mime) && imageSrc(a, refs))
     const [openId, setOpenId] = useState<number | null>(null)
     const index = images.findIndex((a) => a.id === openId)
@@ -61,7 +63,7 @@ export function ComposerAttachments({ attachments, refs, onRemove, children }: {
                 open={Boolean(selected)}
                 onOpenChange={(open) => { if (!open) setOpenId(null) }}
                 src={selected ? imageSrc(selected, refs)! : ''}
-                name={selected?.name ?? 'Image'}
+                name={selected?.name ?? t('attachments.image')}
                 actions={selected && (
                     <TextButton
                         type="button"
@@ -73,7 +75,7 @@ export function ComposerAttachments({ attachments, refs, onRemove, children }: {
                             setOpenId(next?.id ?? null)
                         }}
                     >
-                        Remove from message
+                        {t('attachments.removeFromMessage')}
                     </TextButton>
                 )}
                 navigation={images.length > 1 && selected ? {
@@ -93,6 +95,7 @@ function ImageTile({ attachment: a, src, onOpen, onRemove }: {
     onOpen: () => void
     onRemove: () => void
 }) {
+    const { t } = useI18n()
     const uploading = a.status === 'uploading'
     return (
         <div data-reveal-host className="relative size-28 shrink-0 overflow-hidden rounded-lg border border-border bg-muted">
@@ -100,7 +103,7 @@ function ImageTile({ attachment: a, src, onOpen, onRemove }: {
                 tile is a bare press area rather than a kit button's shape. */}
             <Pressable
                 onClick={onOpen}
-                aria-label={`Preview ${a.name}`}
+                aria-label={t('attachments.previewFile', { name: a.name })}
                 title={`${a.name} · ${formatBytes(a.size)}`}
                 className="absolute inset-0 cursor-zoom-in"
             >
@@ -114,7 +117,7 @@ function ImageTile({ attachment: a, src, onOpen, onRemove }: {
                         {/* Exception: a label on a photo takes the scrim, not a Badge's app colours. */}
                         <span className="flex items-center gap-1.5 rounded-md bg-scrim px-2 py-0.5 text-2xs text-foreground">
                             <Spinner size="xs" />
-                            Uploading…
+                            {t('attachments.uploading')}
                         </span>
                     </span>
                 ) : (
@@ -122,13 +125,13 @@ function ImageTile({ attachment: a, src, onOpen, onRemove }: {
                         {/* Exception: a label on a photo takes the scrim, not a Badge's app colours. */}
                         <span className="flex items-center gap-1 rounded-md bg-scrim px-2 py-0.5 text-2xs text-foreground">
                             <Eye className="size-3" />
-                            Preview
+                            {t('attachments.preview')}
                         </span>
                     </Reveal>
                 )}
             </Pressable>
             <Reveal className="absolute right-1 top-1">
-                <ImageOverlayButton label={`Remove ${a.name}`} onClick={onRemove}>
+                <ImageOverlayButton label={t('attachments.removeFile', { name: a.name })} onClick={onRemove}>
                     <XIcon className="size-3.5" />
                 </ImageOverlayButton>
             </Reveal>
@@ -137,6 +140,7 @@ function ImageTile({ attachment: a, src, onOpen, onRemove }: {
 }
 
 function FileChip({ attachment: a, onRemove }: { attachment: ComposerAttachment; onRemove: () => void }) {
+    const { t } = useI18n()
     return (
         <Card
             asChild
@@ -154,8 +158,8 @@ function FileChip({ attachment: a, onRemove }: { attachment: ComposerAttachment;
                     <FileText className="size-3 shrink-0 text-muted-foreground" />
                 )}
                 <span className="truncate">{a.name}</span>
-                <span className="shrink-0 text-2xs text-muted-foreground">{a.status === 'uploading' ? 'uploading…' : a.status === 'error' ? 'failed' : formatBytes(a.size)}</span>
-                <IconButton size="xs" onClick={onRemove} label={`Remove ${a.name}`}>
+                <span className="shrink-0 text-2xs text-muted-foreground">{a.status === 'uploading' ? t('attachments.uploadingLower') : a.status === 'error' ? t('attachments.failed') : formatBytes(a.size)}</span>
+                <IconButton size="xs" onClick={onRemove} label={t('attachments.removeFile', { name: a.name })}>
                     <XIcon />
                 </IconButton>
             </span>

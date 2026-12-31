@@ -69,6 +69,7 @@ import { isBlobAppUrl, isUnreadChange, resolveMentions } from '@/lib/spaces-pres
 import { getSpaceReadState, markStreamRead, markThreadRead, useStreamReadOffset } from '@/lib/spaces-read-state'
 import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 import { useShortcut } from '@/hooks/use-shortcut'
 import * as analytics from '@/lib/analytics'
 import { useSidebarShortcut } from '@/hooks/use-sidebar-shortcut'
@@ -198,6 +199,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
     // live inside the per-space pane and remount with it). Docked by default
     // (persisted), or a sliver at the edge that peeks the rail on hover.
     const railPinKey = 'spaces:railOpen'
+    const { t } = useI18n()
     const [railPinned, setRailPinned] = useState(() => localStorage.getItem(railPinKey) !== '0')
     const toggleRailPin = () => {
         const pin = !railPinned
@@ -216,9 +218,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             const { orgs: signedIn } = await invokeSpace('spaces:signInRowboat', null)
             refreshSpacesAccountState()
             await refreshSpacesOrgs()
-            if (signedIn.length === 0) toast.success('Signed in — no servers yet. Create one or join with an invite link.')
+            if (signedIn.length === 0) toast.success(t('spacesView.signedInNoServers'))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Sign-in failed')
+            toast.error(err instanceof Error ? err.message : t('web.signInFailed'))
         } finally {
             setSigningIn(false)
         }
@@ -252,7 +254,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             await refreshSpacesOrgs()
             void loadSpaceDirectory(selectedOrg.id)
         } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'Could not join this space')
+            toast.error(error instanceof Error ? error.message : t('spacesView.couldNotJoinSpace'))
         } finally {
             joinPending.current = false
             setJoining(false)
@@ -307,7 +309,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                             <TooltipTrigger asChild>
                                 <IconButton
                                     type="button"
-                                    label={railPinned ? 'Hide sidebar' : 'Show sidebar'}
+                                    label={railPinned ? t('spacesView.hideSidebar') : t('spacesView.showSidebar')}
                                     onClick={() => { railPeekRef.current?.leave(); toggleRailPin() }}
                                     onMouseEnter={() => { if (!railPinned) railPeekRef.current?.enter() }}
                                     onMouseLeave={() => railPeekRef.current?.leave()}
@@ -320,7 +322,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                             </TooltipTrigger>
                             {/* To the right: below, it would cover the rail it previews. */}
                             <TooltipContent side="right" sideOffset={6} className="flex items-center gap-2">
-                                {railPinned ? 'Hide sidebar' : 'Show sidebar'} <Keys keys={SHORTCUTS.toggleSidebar} tone="dark" />
+                                {railPinned ? t('spacesView.hideSidebar') : t('spacesView.showSidebar')} <Keys keys={SHORTCUTS.toggleSidebar} tone="dark" />
                             </TooltipContent>
                         </Tooltip>
                         {navigation && (
@@ -373,7 +375,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
             {/* A failed refresh keeps the last listing and says so here; the store retries on its own (2026-11-19). */}
             {selectedOrg.reconnecting && (
                 <div role="status" title={selectedOrg.reconnecting} className="flex shrink-0 items-center justify-center gap-2 border-b bg-muted/60 px-4 py-1.5 text-sm text-muted-foreground">
-                    <Spinner size="xs" /> Reconnecting…
+                    <Spinner size="xs" /> {t('spacesView.reconnecting')}
                 </div>
             )}
             {selectedSpace ? (
@@ -397,9 +399,9 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 </SpaceAccessProvider>
             ) : selection?.spaceId ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-base text-muted-foreground">
-                    <p>{!directory.loaded ? 'Loading space…' : directory.error ?? 'This space is unavailable or you do not have access.'}</p>
-                    {directory.error && <Button variant="outline" onClick={() => void loadSpaceDirectory(selectedOrg.id)}>Retry</Button>}
-                    <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>Browse spaces</Button>
+                    <p>{!directory.loaded ? t('spacesView.loadingSpace') : directory.error ?? t('spacesView.spaceUnavailable')}</p>
+                    {directory.error && <Button variant="outline" onClick={() => void loadSpaceDirectory(selectedOrg.id)}>{t('common.retry')}</Button>}
+                    <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>{t('sidebar.browseSpaces')}</Button>
                 </div>
             ) : selection?.view === 'browse' ? (
                 <SpaceBrowser orgId={selectedOrg.id} active={active} onOpenSpace={onSwitchSpace} />
@@ -408,7 +410,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     // The DM is made on first use, the listing learns it, then it opens (as a person's link does, below).
                     onMessageAgent={(agentId) => void invokeSpace('spaces:openDirect', { orgId: selectedOrg.id, memberId: agentId })
                         .then(async ({ space: dm }) => { await refreshSpacesOrgs(); onSwitchSpace(selectedOrg.id, dm.id) })
-                        .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not open the conversation'))}
+                        .catch((err) => toast.error(err instanceof Error ? err.message : t('spacesView.couldNotOpenConversation')))}
                     onOpenSpace={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId)}
                     onOpenSpaceSettings={(spaceId) => onSwitchSpace(selectedOrg.id, spaceId, { kind: 'settings' })} />
             ) : selection?.view === 'tasks' ? (
@@ -429,7 +431,7 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                 <ActivityView org={selectedOrg} active={active} tabs={activityTabs} onOpenMessage={onOpenMessage} />
             ) : (
                 <div className="flex flex-1 items-center justify-center p-8 text-base text-muted-foreground">
-                    {selectedOrg.error ? 'This server is unreachable. Retry or sign in from the server options.' : <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>Browse spaces</Button>}
+                    {selectedOrg.error ? t('spacesView.serverUnreachable') : <Button variant="outline" onClick={() => onOpenBrowse?.(selectedOrg.id)}>{t('sidebar.browseSpaces')}</Button>}
                 </div>
             )}
             </div>
@@ -444,20 +446,20 @@ export function SpacesView({ selection, onSelect, onSwitchSpace, railSelection, 
                     <FolderOpen className="size-5 text-muted-foreground" />
                 </div>
                 {/* No server record at all: signed out, or the server never answered. */}
-                <SectionTitle size="sm">Spaces</SectionTitle>
+                <SectionTitle size="sm">{t('sidebar.spaces')}</SectionTitle>
                 <p className="mt-1 text-base text-muted-foreground">
-                    Where you and your agents work with other people: direct messages, and spaces for whatever you are working on.
+                    {t('spacesView.emptyDesc')}
                 </p>
                 <div className="mt-4 flex flex-col items-center gap-2">
                     {account && !account.hasSession ? (
                         <Button size="sm" onClick={() => void signInRowboat()} disabled={signingIn}>
-                            {signingIn ? <Spinner size="md" className="mr-1" /> : null} Sign in with Rowboat
+                            {signingIn ? <Spinner size="md" className="mr-1" /> : null} {t('serverDialog.signInWithRowboat')}
                         </Button>
                     ) : (
-                        <Button size="sm" onClick={() => void refreshSpacesOrgs()}>Retry</Button>
+                        <Button size="sm" onClick={() => void refreshSpacesOrgs()}>{t('common.retry')}</Button>
                     )}
                     <Button type="button" variant="ghost" size="sm" onClick={() => openServerDialog({ kind: 'join' })}>
-                        Have an invite link, or your own server?
+                        {t('spacesView.haveInviteOrServer')}
                     </Button>
                 </div>
             </div>
@@ -495,6 +497,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     active?: boolean
 }) {
     const { member, writable, archived, join, joining } = useSpaceAccess()
+    const { t } = useI18n()
     const [entries, setEntries] = useState<spaces.SpacesAssetEntry[]>([])
     const [filesLoaded, setFilesLoaded] = useState(false)
     const [filesError, setFilesError] = useState<string | null>(null)
@@ -571,7 +574,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             .catch((error) => {
                 if (cancelled) return
                 setFilesLoaded(true)
-                setFilesError(error instanceof Error ? error.message : 'Could not load files')
+                setFilesError(error instanceof Error ? error.message : t('spacesView.couldNotLoadFiles'))
             })
         return () => {
             cancelled = true
@@ -613,9 +616,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
             await navigator.clipboard.writeText(result.link)
             analytics.spacesInviteLinkCopied()
-            toast.success('Invite link copied to clipboard')
+            toast.success(t('spacesView.inviteCopied'))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not create an invite')
+            toast.error(err instanceof Error ? err.message : t('spacesView.couldNotCreateInvite'))
         }
     }
 
@@ -641,7 +644,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         const me = profiles.find((m) => m.id === org.memberId)
         const self = me ? { name: memberLabel(me), ...(me.avatarUrl ? { avatarUrl: me.avatarUrl } : {}) } : undefined
         void window.ipc.invoke('huddle:open', { orgId: org.id, selfMemberId: org.memberId, ...(self ? { self } : {}), spaceId: space.id, spaceName: spaceTitle, agents, ...(manager ? { manager } : {}), keyterms: cleanKeyterms(huddleKeyterms({ agents: [...agents, ...team, { name: MANAGER_NAME }], members, roots: stream.messages, spaceName: spaceTitle, departed: isDeparted })) })
-            .catch(() => toast.error('Couldn’t open the huddle'))
+            .catch(() => toast.error(t('spacesView.couldNotOpenHuddle')))
     }
 
     const markAllRead = () => {
@@ -843,7 +846,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
      * store follows, and the caller opens it by id.
      */
     const createFile = async (input: spaces.SpacesCreateInput): Promise<spaces.SpacesAssetEntry> => {
-        if (!canActInSpace(org.id, space.id)) throw new Error('Join this space to create files')
+        if (!canActInSpace(org.id, space.id)) throw new Error(t('spacesView.joinToCreateFiles'))
         const { asset } = await invokeSpace('spaces:createAsset', { orgId: org.id, spaceId: space.id, input })
         setEntries((prev) => {
             const next = [...prev.filter((e) => e.id !== asset.id), asset]
@@ -889,7 +892,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         // No board yet: the default one is born now, then opens.
         createFile({ path: spaces.DEFAULT_WHITEBOARD_PATH, newContent: spaces.EMPTY_WHITEBOARD_CONTENT, reason: 'new whiteboard' })
             .then((asset) => select({ kind: 'whiteboard', assetId: asset.id }))
-            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the board'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : t('spacesView.couldNotCreateBoard')))
     }
     toggleWhiteboardRef.current = toggleWhiteboard
     /**
@@ -906,7 +909,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         }
         createFile({ path, newContent: spaces.EMPTY_WHITEBOARD_CONTENT, reason: 'new whiteboard' })
             .then((asset) => select({ kind: 'whiteboard', assetId: asset.id }))
-            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the board'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : t('spacesView.couldNotCreateBoard')))
     }
 
     const railUnread = useSpacesUnreadCounts()
@@ -970,7 +973,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         }
         createFile({ path, newContent: '', reason: 'new file' })
             .then((asset) => openFileFromFiles(asset.id))
-            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the file'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : t('spacesView.couldNotCreateFile')))
     }
     /** "New todo list": born with one section, opens in the todo editor (a taken name opens that list). */
     const createTodoList = (path: string) => {
@@ -981,7 +984,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         }
         createFile({ path, newContent: NEW_TODO_LIST_CONTENT, reason: 'new todo list' })
             .then((asset) => openFileFromFiles(asset.id))
-            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not create the todo list'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : t('spacesView.couldNotCreateTodoList')))
     }
     /**
      * A canonical link into another space the reader is in: the org address names the org, App does the navigation.
@@ -1003,7 +1006,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 await refreshSpacesOrgs()
                 if (dm.id !== space.id) onSwitchSpace(orgId, dm.id)
             })
-            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not open the conversation'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : t('spacesView.couldNotOpenConversation')))
     }
     /** A message link: read the message to learn its thread, then land on it — here, or in the space it lives in. */
     const openMessage = (orgId: string, spaceId: string, messageId: string) => {
@@ -1019,7 +1022,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 requestJump({ topicId: rootId, messageId, offset: message.offset })
                 onSwitchSpace(orgId, spaceId, rootId === STREAM_READ_KEY ? { kind: 'general' } : { kind: 'thread', rootMessageId: rootId })
             })
-            .catch((err) => toast.error(err instanceof Error ? err.message : 'Could not open the message'))
+            .catch((err) => toast.error(err instanceof Error ? err.message : t('spacesView.couldNotOpenMessage')))
     }
     /** A space chip: this space's lands on its stream; another's opens there. */
     const openSpace = (orgId: string, spaceId: string) => {
@@ -1185,7 +1188,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             await window.ipc.invoke('spaces:unarchiveSpace', { orgId: org.id, spaceId: space.id })
             await refreshSpacesOrgs()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not unarchive the space')
+            toast.error(err instanceof Error ? err.message : t('spacesView.couldNotUnarchiveSpace'))
         } finally {
             setUnarchiving(false)
         }
@@ -1215,10 +1218,10 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             select({ kind: 'attachment', src: url.href, ...(chatRootId ? { fromThreadRootId: chatRootId } : {}) })
         }}>
         <div className="spaces-surface relative flex-1 min-h-0 flex flex-col">
-            {!member && <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-base"><span>You’re previewing this open space</span><Button size="sm" onClick={join} disabled={joining}>{joining ? 'Joining…' : 'Join space'}</Button></div>}
+            {!member && <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-base"><span>{t('spacesView.previewingOpenSpace')}</span><Button size="sm" onClick={join} disabled={joining}>{joining ? t('spacesView.joining') : t('spacesView.joinSpace')}</Button></div>}
             {member && archived && <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-base">
-                <span className="flex items-center gap-2"><Archive className="size-3.5 shrink-0 text-muted-foreground" />This space is archived. You can read it, but nobody can post.</span>
-                {canAdminSpace && <Button size="sm" variant="outline" onClick={() => void unarchive()} disabled={unarchiving}>{unarchiving ? 'Unarchiving…' : 'Unarchive'}</Button>}
+                <span className="flex items-center gap-2"><Archive className="size-3.5 shrink-0 text-muted-foreground" />{t('spacesView.archivedBanner')}</span>
+                {canAdminSpace && <Button size="sm" variant="outline" onClick={() => void unarchive()} disabled={unarchiving}>{unarchiving ? t('spacesView.unarchiving') : t('spacesView.unarchive')}</Button>}
             </div>}
             {/* One per pane — covers the stream and thread panes alike. */}
             {active && <SelectionCopy />}
@@ -1236,7 +1239,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         <IconButton
                             type="button"
                             size="lg"
-                            label="Show sidebar"
+                            label={t('spacesView.showSidebar')}
                             onClick={() => { railPeekRef.current?.leave(); onToggleRail() }}
                             onMouseEnter={() => railPeekRef.current?.enter()}
                             onMouseLeave={() => railPeekRef.current?.leave()}
@@ -1246,7 +1249,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             {railHasUnread && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground" />}
                         </IconButton>
                     </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={6} className="flex items-center gap-2">Show sidebar <Keys keys={SHORTCUTS.toggleSidebar} tone="dark" /></TooltipContent>
+                    <TooltipContent side="bottom" sideOffset={6} className="flex items-center gap-2">{t('spacesView.showSidebar')} <Keys keys={SHORTCUTS.toggleSidebar} tone="dark" /></TooltipContent>
                 </Tooltip>}
                 {/* The org shows here only while the sidebar, which names it, is hidden (2026-12-07, "do we need the org name again" in rowboat). */}
                 {!railOpen && <>
@@ -1280,7 +1283,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         type="button"
                         variant="ghost"
                         onClick={reopenDoc}
-                        tooltip={`Reopen ${lastDocEntry.path} beside the conversation`}
+                        tooltip={t('spacesView.reopenBesideConversation', { path: lastDocEntry.path })}
                         className="max-w-[14rem]"
                     >
                         <FileText className="size-3.5 shrink-0" />
@@ -1297,12 +1300,12 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         type="button"
                         variant="ghost"
                         size="sm"
-                        aria-label="Huddle"
-                        tooltip="Huddle with one of your agents"
+                        aria-label={t('sessions.huddle')}
+                        tooltip={t('spacesView.huddleTooltip')}
                         onClick={() => void openHuddle()}
                     >
                         <Headphones />
-                        <span>Huddle</span>
+                        <span>{t('sessions.huddle')}</span>
                     </Button>,
                     topBarEnd,
                 )}
@@ -1311,21 +1314,21 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         type="button"
                         variant="ghost"
                         size="sm"
-                        aria-label="Huddle"
+                        aria-label={t('sessions.huddle')}
                         data-header-huddle
-                        tooltip="Huddle with one of your agents"
+                        tooltip={t('spacesView.huddleTooltip')}
                         onClick={() => void openHuddle()}
                     >
                         <Headphones />
-                        <span>Huddle</span>
+                        <span>{t('sessions.huddle')}</span>
                     </Button>
                 ) : (
                     <IconButton
                         type="button"
                         size="lg"
-                        label="Huddle"
+                        label={t('sessions.huddle')}
                         data-header-huddle
-                        tooltip="Huddle with one of your agents"
+                        tooltip={t('spacesView.huddleTooltip')}
                         onClick={() => void openHuddle()}
                     >
                         <Headphones />
@@ -1334,9 +1337,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 <IconButton
                     type="button"
                     size="lg"
-                    label="Whiteboard"
+                    label={t('spacesView.whiteboard')}
                     aria-pressed={isWhiteboard}
-                    tooltip={isWhiteboard ? `Close the board ${chord('B', { shift: true })}` : `Whiteboard — draw together, live ${chord('B', { shift: true })}`}
+                    tooltip={isWhiteboard ? t('spacesView.closeBoardTooltip', { shortcut: chord('B', { shift: true }) }) : t('spacesView.openBoardTooltip', { shortcut: chord('B', { shift: true }) })}
                     onClick={toggleWhiteboard}
                 >
                     <PenTool />
@@ -1385,9 +1388,9 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         onOpenThread={(rootMessageId) => select({ kind: 'thread', rootMessageId })} onOpenSettings={() => select({ kind: 'settings' })} />}
                     {selection.kind === 'files' && <>
                         {filesError && <div role="alert" className="flex items-center gap-3 px-5 py-2 text-sm text-destructive">
-                            Could not refresh files. <TextButton type="button" variant="inherit" onClick={() => setFilesTick((tick) => tick + 1)}>Retry</TextButton>
+                            {t('spacesView.couldNotRefreshFiles')} <TextButton type="button" variant="inherit" onClick={() => setFilesTick((tick) => tick + 1)}>{t('common.retry')}</TextButton>
                         </div>}
-                        {!filesLoaded && <p className="px-5 py-2 text-sm text-muted-foreground">Loading files…</p>}
+                        {!filesLoaded && <p className="px-5 py-2 text-sm text-muted-foreground">{t('spacesView.loadingFiles')}</p>}
                         <SpaceFilesView orgId={org.id} orgAddress={org.address} spaceId={space.id} entries={entries} draftFolders={draftFolders}
                             unreadAssetIds={unreadAssetIds} memberNames={memberNames} selection={selection}
                             onSelect={(next) => (next.kind === 'file' ? openFileFromFiles(next.assetId) : select(next))} onCreateFile={createNamedFile}
@@ -1447,7 +1450,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                         />
                     )}
                     {chatRootId ? (
-                        <section aria-label="Thread" style={threadBesideStream ? { width: threadWidthEff } : undefined} className={cn('spaces-thread-column min-w-0 min-h-0 flex flex-col', threadBesideStream ? 'shrink-0' : 'flex-1')}>
+                        <section aria-label={t('spacesView.threadRegion')} style={threadBesideStream ? { width: threadWidthEff } : undefined} className={cn('spaces-thread-column min-w-0 min-h-0 flex flex-col', threadBesideStream ? 'shrink-0' : 'flex-1')}>
                             {filesPaneOpen && (
                                 <ThreadFilesPane
                                     groups={selectedGroups}
@@ -1522,7 +1525,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                             // Keyed by id so switching boards remounts a fresh collab session (a rename does not).
                             <Suspense
                                 fallback={
-                                    <LoadingState align="center" label="Opening board…" className="flex-1 justify-center" />
+                                    <LoadingState align="center" label={t('spacesView.openingBoard')} className="flex-1 justify-center" />
                                 }
                             >
                                 <WhiteboardPane
@@ -1562,7 +1565,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                                     onOpenSpaceFile={(orgAddress, spaceId, assetId) => {
                                         const orgId = resolveSpace(orgAddress, spaceId)
                                         if (orgId) openSpaceFile(orgId, spaceId, assetId)
-                                        else toast.error('That file is in a space you are not in')
+                                        else toast.error(t('spacesView.fileInOtherSpace'))
                                     }}
                                     onDeleted={() => { setDocKey(null); select({ kind: 'general' }) }}
                                     crumb={selection.kind === 'file' && crumbRootId && crumbLabel ? {

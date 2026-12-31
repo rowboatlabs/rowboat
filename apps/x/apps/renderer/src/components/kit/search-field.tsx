@@ -1,6 +1,7 @@
 import type { ComponentProps, KeyboardEvent, ReactNode } from 'react'
 import { Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 // The app's one search field (2026-12-08, "standardised components" in
 // rowboat): a magnifier, the query, and what trails it. It is the Spaces
@@ -21,6 +22,7 @@ type SearchFieldProps = Omit<ComponentProps<'input'>, 'size' | 'type' | 'value'>
 }
 
 export function SearchField({ value, size = 'md', onClear, trailing, className, placeholder, onKeyDown, ...input }: SearchFieldProps) {
+    const { t } = useI18n()
     const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
         onKeyDown?.(event)
         if (event.defaultPrevented || event.key !== 'Escape' || !onClear) return
@@ -55,8 +57,8 @@ export function SearchField({ value, size = 'md', onClear, trailing, className, 
             {onClear && value && (
                 <button
                     type="button"
-                    aria-label="Clear search"
-                    title="Clear search"
+                    aria-label={t('common.clearSearch')}
+                    title={t('common.clearSearch')}
                     onClick={onClear}
                     className="inline-flex size-5 shrink-0 items-center justify-center rounded-xs hover:bg-accent hover:text-foreground"
                 >

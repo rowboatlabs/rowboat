@@ -5,6 +5,7 @@ import { Button, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // One-click ChatGPT sign-in for a hosted Codex (2026-12-05), and a hosted Hermes since 2026-12-22. It replaces typing
 // `codex login --device-auth` into the Terminal tab and then pressing Check
@@ -34,6 +35,7 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
 }) {
     const [starting, setStarting] = useState(false)
     const [checking, setChecking] = useState(false)
+    const { t } = useI18n()
     const [device, setDevice] = useState<Device | null>(null)
     const [expired, setExpired] = useState(false)
     const [copied, setCopied] = useState(false)
@@ -67,7 +69,7 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
             copy(signIn.code)
             open(signIn.url)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not start the sign-in')
+            toast.error(err instanceof Error ? err.message : t('agentSignIn.startFailed'))
         } finally {
             setStarting(false)
         }
@@ -118,9 +120,9 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
         if (checking) return
         setChecking(true)
         try {
-            if (!(await check())) toast.error(`${agent.displayName} is not signed in to ChatGPT. Press Sign in with ChatGPT.`)
+            if (!(await check())) toast.error(t('agentSignIn.notSignedIn', { name: agent.displayName }))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not check the sign-in')
+            toast.error(err instanceof Error ? err.message : t('agentSignIn.checkFailed'))
         } finally {
             setChecking(false)
         }
@@ -130,7 +132,7 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
         return (
             <Button size="sm" variant="outline" disabled={!ready || checking} onClick={() => void checkAgain()}>
                 {checking && <Spinner size="sm" />}
-                Check again
+                {t('localAgent.checkAgain')}
             </Button>
         )
     }
@@ -140,31 +142,31 @@ export function ChatGptSignIn({ orgId, agent, plan, ready, autoStart = false, on
             {!device && (
                 <Button size="sm" disabled={!ready || starting} onClick={() => void start()}>
                     {starting && <Spinner size="sm" />}
-                    {starting ? 'Starting…' : expired ? 'Get a new code' : 'Sign in with ChatGPT'}
+                    {starting ? t('agentSignIn.starting') : expired ? t('agentSignIn.getNewCode') : t('agentSignIn.signInWithChatgpt')}
                 </Button>
             )}
-            {expired && !device && <p className="basis-full text-xs text-destructive">That code expired before the sign-in finished. Get a new one to try again.</p>}
+            {expired && !device && <p className="basis-full text-xs text-destructive">{t('agentSignIn.codeExpired')}</p>}
             {device && (
-                <Card role="region" aria-label="ChatGPT sign-in" variant="soft" size="sm" className="flex basis-full flex-col gap-2">
-                    <p className="text-sm text-foreground">Sign in on the ChatGPT page and enter this code:</p>
+                <Card role="region" aria-label={t('agentSignIn.regionAria')} variant="soft" size="sm" className="flex basis-full flex-col gap-2">
+                    <p className="text-sm text-foreground">{t('agentSignIn.enterCodePrompt')}</p>
                     <div className="flex flex-wrap items-center gap-2">
                         {/* Exception (kit/card): the one-time code itself, a value to read and type like inline code, not a card. */}
-                        <span aria-label="Sign-in code" className="rounded-md border border-border bg-background px-3 py-1.5 font-mono text-lg font-semibold tracking-widest text-foreground select-all">
+                        <span aria-label={t('agentSignIn.codeAria')} className="rounded-md border border-border bg-background px-3 py-1.5 font-mono text-lg font-semibold tracking-widest text-foreground select-all">
                             {device.code}
                         </span>
                         <Button size="sm" variant="outline" onClick={() => copy(device.code)}>
                             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                            {copied ? 'Copied' : 'Copy code'}
+                            {copied ? t('common.copied') : t('agentSignIn.copyCode')}
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => open(device.url)}>
-                            Open sign-in page <ArrowUpRight className="size-3.5" />
+                            {t('agentSignIn.openPage')} <ArrowUpRight className="size-3.5" />
                         </Button>
                     </div>
                     <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Spinner size="xs" />
-                        Waiting for you to finish. {agent.displayName} switches to your plan on its own.
+                        {t('agentSignIn.waitingFinish', { name: agent.displayName })}
                         <TextButton type="button" variant="muted" className="ml-1" onClick={() => setDevice(null)}>
-                            Cancel
+                            {t('common.cancel')}
                         </TextButton>
                     </p>
                 </Card>

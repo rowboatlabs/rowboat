@@ -6,6 +6,7 @@ import { cmBaseExtensions, cmLanguageFor } from '@/components/code/cm'
 import { ErrorState, LoadingState } from '@/components/kit/page'
 import { blobAppUrl, fetchBlob } from '@/lib/spaces-presentation'
 import { MAX_CODE_BYTES } from '@/lib/code-file'
+import { useI18n } from '@/i18n'
 
 /**
  * A code or plain-text space file, read-only and highlighted (2026-12-23). The Code section's
@@ -19,6 +20,7 @@ export function SpaceCodeFileView({ orgId, spaceId, path, content, blob }: {
     content: string
     blob: spaces.ReadAssetResult['blob'] | null
 }) {
+    const { t } = useI18n()
     const { resolvedTheme } = useTheme()
     const isDark = resolvedTheme === 'dark'
     const containerRef = useRef<HTMLDivElement>(null)
@@ -32,12 +34,12 @@ export function SpaceCodeFileView({ orgId, spaceId, path, content, blob }: {
         let cancelled = false
         fetchBlob(blobAppUrl({ orgId, spaceId }, blob.hash))
             .then(async (res) => {
-                if (!res.ok) throw new Error(`Could not load the file (${res.status})`)
+                if (!res.ok) throw new Error(t('codeFile.loadStatusFailed', { status: res.status }))
                 const decoded = new TextDecoder().decode(await res.arrayBuffer())
                 if (!cancelled) setFetched({ hash: blob.hash, text: decoded })
             })
             .catch((err) => {
-                if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load the file')
+                if (!cancelled) setError(err instanceof Error ? err.message : t('codeFile.loadFailed'))
             })
         return () => { cancelled = true }
     }, [orgId, spaceId, blob, tooLarge])
@@ -57,8 +59,8 @@ export function SpaceCodeFileView({ orgId, spaceId, path, content, blob }: {
         }
     }, [text, isDark, path, tooLarge])
 
-    if (tooLarge) return <ErrorState size="sm" align="center" title="Too large to show">Download the file to read it.</ErrorState>
-    if (error) return <ErrorState size="sm" align="center" title="Could not open this file">{error}</ErrorState>
+    if (tooLarge) return <ErrorState size="sm" align="center" title={t('codeFile.tooLargeTitle')}>{t('codeFile.tooLargeBody')}</ErrorState>
+    if (error) return <ErrorState size="sm" align="center" title={t('codeFile.openFailedTitle')}>{error}</ErrorState>
     if (text === null) return <LoadingState align="center" />
     return <div ref={containerRef} data-testid="code-file-view" className="h-full min-h-0 [&_.cm-editor]:h-full" />
 }

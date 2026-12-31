@@ -5,6 +5,7 @@ import { Button } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import { Spinner } from '@/components/kit/page'
 import { reasonOf } from '@/lib/say-failed'
+import { useI18n } from '@/i18n'
 
 // One confirm (2026-12-10, "behaviour" in rowboat, part 1): the app asked "are
 // you sure?" five ways. The kit's AlertDialog composed by hand in 15 files, its
@@ -40,7 +41,7 @@ export type ConfirmOptions = {
     typeToConfirm?: string
 }
 
-export function ConfirmDialog({ open, onOpenChange, onConfirm, onCloseAutoFocus, title, description, children, confirmLabel, cancelLabel = 'Cancel', destructive = false, typeToConfirm }: ConfirmOptions & {
+export function ConfirmDialog({ open, onOpenChange, onConfirm, onCloseAutoFocus, title, description, children, confirmLabel, cancelLabel, destructive = false, typeToConfirm }: ConfirmOptions & {
     open: boolean
     onOpenChange: (open: boolean) => void
     /** The answer. A promise keeps the dialog open and busy; a rejection is shown on it. */
@@ -48,6 +49,8 @@ export function ConfirmDialog({ open, onOpenChange, onConfirm, onCloseAutoFocus,
     onCloseAutoFocus?: ComponentProps<typeof AlertDialogContent>['onCloseAutoFocus']
 }) {
     const [busy, setBusy] = useState(false)
+    const { t } = useI18n()
+    const resolvedCancelLabel = cancelLabel ?? t('common.cancel')
     const [typed, setTyped] = useState('')
     const [failed, setFailed] = useState<string | null>(null)
     const ready = typeToConfirm === undefined || typed.trim() === typeToConfirm
@@ -69,7 +72,7 @@ export function ConfirmDialog({ open, onOpenChange, onConfirm, onCloseAutoFocus,
             close()
         } catch (err) {
             setBusy(false)
-            setFailed(reasonOf(err) || 'That did not work. Try again.')
+            setFailed(reasonOf(err) || t('common.actionFailedRetry'))
         }
     }
     return (
@@ -81,14 +84,14 @@ export function ConfirmDialog({ open, onOpenChange, onConfirm, onCloseAutoFocus,
                 </AlertDialogHeader>
                 {children}
                 {typeToConfirm !== undefined && (
-                    <Input autoFocus value={typed} placeholder={typeToConfirm} aria-label={`Type ${typeToConfirm} to confirm`} autoComplete="off" disabled={busy}
+                    <Input autoFocus value={typed} placeholder={typeToConfirm} aria-label={t('common.typeToConfirm', { value: typeToConfirm })} autoComplete="off" disabled={busy}
                         onChange={(event) => setTyped(event.target.value)}
                         onKeyDown={(event) => { if (event.key === 'Enter' && ready) { event.preventDefault(); void answer() } }} />
                 )}
                 {failed && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{failed}</p>}
                 <AlertDialogFooter>
                     <AlertDialogPrimitive.Cancel asChild>
-                        <Button variant="outline" disabled={busy}>{cancelLabel}</Button>
+                        <Button variant="outline" disabled={busy}>{resolvedCancelLabel}</Button>
                     </AlertDialogPrimitive.Cancel>
                     <Button variant={destructive ? 'destructive' : 'default'} disabled={busy || !ready} onClick={() => void answer()}>
                         {busy && <Spinner />}{confirmLabel}

@@ -1,5 +1,6 @@
 import type { spaces } from '@x/shared'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
+import { getIntlLocale, t } from '@/i18n'
 
 // Pure presentation helpers for the Spaces surfaces (design: "App shell scope
 // planning" artboard). Everything here is data → display data; no IPC, no React.
@@ -58,7 +59,9 @@ export function attributionLabel(a: Attribution, members: Map<string, string>): 
     const name = members.get(a.memberId) ?? a.memberId
     if (a.actingMode === 'direct') return name
     const agent = a.agentName ?? 'agent'
-    return a.actingMode === 'scheduled' ? `${name} (via ${agent}, scheduled)` : `${name} (via ${agent})`
+    return a.actingMode === 'scheduled'
+        ? t('attribution.viaAgentScheduled', { name, agent })
+        : t('attribution.viaAgent', { name, agent })
 }
 
 // ---------------------------------------------------------------------------
@@ -69,24 +72,48 @@ export function attributionLabel(a: Attribution, members: Map<string, string>): 
 // single hottest thing in a feed render (every row, every commit). Build the
 // two formats once; cache results per (timestamp, current day) since the
 // label only changes when the calendar day rolls over.
-const CLOCK_FORMAT = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
-const DAY_FORMAT = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
+const clockFormats = new Map<string, Intl.DateTimeFormat>()
+const dayFormats = new Map<string, Intl.DateTimeFormat>()
+const dayYearFormats = new Map<string, Intl.DateTimeFormat>()
+const fullTimeFormats = new Map<string, Intl.DateTimeFormat>()
 const feedTimeCache = new Map<string, string>()
+
+function getClockFormat(loc: string): Intl.DateTimeFormat {
+    let fmt = clockFormats.get(loc)
+    if (!fmt) { fmt = new Intl.DateTimeFormat(loc, { hour: '2-digit', minute: '2-digit', hour12: false }); clockFormats.set(loc, fmt) }
+    return fmt
+}
+function getDayFormat(loc: string): Intl.DateTimeFormat {
+    let fmt = dayFormats.get(loc)
+    if (!fmt) { fmt = new Intl.DateTimeFormat(loc, { month: 'short', day: 'numeric' }); dayFormats.set(loc, fmt) }
+    return fmt
+}
+function getDayYearFormat(loc: string): Intl.DateTimeFormat {
+    let fmt = dayYearFormats.get(loc)
+    if (!fmt) { fmt = new Intl.DateTimeFormat(loc, { year: 'numeric', month: 'short', day: 'numeric' }); dayYearFormats.set(loc, fmt) }
+    return fmt
+}
+function getFullTimeFormat(loc: string): Intl.DateTimeFormat {
+    let fmt = fullTimeFormats.get(loc)
+    if (!fmt) { fmt = new Intl.DateTimeFormat(loc, { dateStyle: 'full', timeStyle: 'short' }); fullTimeFormats.set(loc, fmt) }
+    return fmt
+}
 
 /** The clock alone, for rows whose day is drawn above them (inline cards, 2026-12-05). */
 export function formatClock(iso: string): string {
     const date = new Date(iso)
-    return Number.isNaN(date.getTime()) ? '' : CLOCK_FORMAT.format(date)
+    return Number.isNaN(date.getTime()) ? '' : getClockFormat(getIntlLocale()).format(date)
 }
 
 export function formatFeedTime(iso: string, now: Date = new Date()): string {
+    const loc = getIntlLocale()
     const nowDay = now.toDateString()
-    const cacheKey = `${iso}|${nowDay}`
+    const cacheKey = `${loc}|${iso}|${nowDay}`
     const hit = feedTimeCache.get(cacheKey)
     if (hit !== undefined) return hit
     const date = new Date(iso)
     if (Number.isNaN(date.getTime())) return ''
-    const clock = CLOCK_FORMAT.format(date)
+    const clock = getClockFormat(loc).format(date)
     let label: string
     if (date.toDateString() === nowDay) {
         label = clock
@@ -94,10 +121,9 @@ export function formatFeedTime(iso: string, now: Date = new Date()): string {
         const yesterday = new Date(now)
         yesterday.setDate(now.getDate() - 1)
         if (date.toDateString() === yesterday.toDateString()) {
-            label = `Yesterday ${clock}`
+            label = t('time.yesterdayAt', { time: clock })
         } else {
-            const day = DAY_FORMAT.format(date)
-            label = date.getFullYear() === now.getFullYear() ? day : `${day}, ${date.getFullYear()}`
+            label = date.getFullYear() === now.getFullYear() ? getDayFormat(loc).format(date) : getDayYearFormat(loc).format(date)
         }
     }
     if (feedTimeCache.size > 4096) feedTimeCache.clear()
@@ -106,17 +132,18 @@ export function formatFeedTime(iso: string, now: Date = new Date()): string {
 }
 
 /** The hover tooltip behind a compact feed time: the full date and clock. */
-const FULL_TIME_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' })
 const fullTimeCache = new Map<string, string>()
 
 export function formatFullTimestamp(iso: string): string {
-    const hit = fullTimeCache.get(iso)
+    const loc = getIntlLocale()
+    const cacheKey = `${loc}|${iso}`
+    const hit = fullTimeCache.get(cacheKey)
     if (hit !== undefined) return hit
     const date = new Date(iso)
     if (Number.isNaN(date.getTime())) return ''
-    const label = FULL_TIME_FORMAT.format(date)
+    const label = getFullTimeFormat(loc).format(date)
     if (fullTimeCache.size > 4096) fullTimeCache.clear()
-    fullTimeCache.set(iso, label)
+    fullTimeCache.set(cacheKey, label)
     return label
 }
 

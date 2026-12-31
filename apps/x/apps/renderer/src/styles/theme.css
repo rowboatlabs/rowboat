@@ -76,8 +76,8 @@
      Tertiary is small text, so it holds 4.5:1 on paper, ground and muted
      (2026-12-07, "theme contrast" in rowboat; it was 2.8:1 on the rails). */
   --foreground: #0d0d0d;
-  --ink-secondary: #525252;
-  --muted-foreground: #6b6b6b;
+  --ink-secondary: #404040;
+  --muted-foreground: #525252;
   --ink-faint: #b4b4b4;
   --ink-inverse: #ffffff;
 
@@ -94,8 +94,8 @@
 
   /* Hues, one job each. Text on a solid hue is --on-color, except on warning,
      whose dark value is too light for white: --warning-foreground. */
-  --link: #3478f6; /* links, focus, toggles; never a button */
-  --success: #1ea446; /* done, online, added */
+  --link: #1d64d8; /* links, focus, toggles; never a button (5.4:1 on paper) */
+  --success: #15803d; /* done, online, added (5.0:1 on paper) */
   --destructive: #e5484d; /* errors, removals, destructive actions, the dot that means someone wants you */
   --warning: oklch(55.5% 0.163 48.998); /* needs attention, needs you; 5:1 as text and under white */
   --progress: #8b5cf6; /* an agent or a run at work */

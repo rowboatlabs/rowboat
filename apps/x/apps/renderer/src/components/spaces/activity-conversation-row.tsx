@@ -11,6 +11,7 @@ import { actorLabel, excerptOf } from '@/lib/spaces-activity'
 import { conversationActors, conversationExcerpt, conversationHeading, conversationSummary, landingItem, peekLines, type Conversation } from '@/lib/spaces-activity-conversations'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 type Item = spaces.SpacesActivityItem
 type Names = ReadonlyMap<string, string>
@@ -44,6 +45,7 @@ export function ActivityConversationRow({ conversation: c, names, spaceNames, ag
     /** Absent where one mark cannot say "this conversation": a lone message in a space's stream. */
     onMarkRead?: () => void
 }) {
+    const { t } = useI18n()
     const isAgent = (memberId: string) => agents.has(memberId)
     const heading = conversationHeading(c, names, spaceNames)
     const summary = conversationSummary(c, names)
@@ -52,12 +54,12 @@ export function ActivityConversationRow({ conversation: c, names, spaceNames, ag
     const lines = open ? peekLines(c, isAgent) : []
     const target = landingItem(c)
     const peekable = c.messages.length > 1
-    const openLabel = c.kind === 'thread' ? 'Open thread' : c.kind === 'direct' ? 'Open conversation' : 'Open message'
+    const openLabel = c.kind === 'thread' ? t('calendar.openThread') : c.kind === 'direct' ? t('threads.openConversation') : t('activity.openMessage')
     return (
         <ListRow size="lg" className="flex-wrap items-start gap-y-0" data-unread={unread || undefined} data-filing={c.filing}
             title={`${heading.title}\n${formatFullTimestamp(c.at)}`}>
             <span className="flex h-8 w-1.5 shrink-0 items-center justify-center">
-                {unread && <span className="size-1.5 rounded-full bg-destructive" aria-label="unread" />}
+                {unread && <span className="size-1.5 rounded-full bg-destructive" aria-label={t('search.unread')} />}
             </span>
             <span className="flex shrink-0 -space-x-1.5">
                 {faces.map((actor) => {
@@ -70,21 +72,21 @@ export function ActivityConversationRow({ conversation: c, names, spaceNames, ag
                 {rename ? <form className="relative z-10 flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); rename.onCommit() }}>
                     <Input autoFocus aria-label={rename.label} className="min-w-0 flex-1" value={rename.title}
                         onChange={(event) => rename.onChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') rename.onCancel() }} />
-                    <Button type="submit" size="sm" disabled={rename.pending || !rename.title.trim()}>Save</Button>
-                    <Button type="button" size="sm" variant="outline" onClick={rename.onCancel}>Cancel</Button>
+                    <Button type="submit" size="sm" disabled={rename.pending || !rename.title.trim()}>{t('common.save')}</Button>
+                    <Button type="button" size="sm" variant="outline" onClick={rename.onCancel}>{t('common.cancel')}</Button>
                 </form> : <div className="flex items-baseline gap-2.5">
                     {/* The title is the row's button; its target covers the whole row, so a click anywhere opens it. */}
                     <ListRowTarget onClick={() => onOpen(target)} className={cn('truncate text-base text-foreground', unread ? 'font-semibold' : 'font-medium')}>{heading.title}</ListRowTarget>
-                    {heading.kind && <Badge variant="outline" size="md" pill className="self-center">{heading.kind}</Badge>}
+                    {heading.kind && <Badge variant="outline" size="md" pill className="self-center">{heading.kind === 'Discussion' ? t('activityConv.kindDiscussion') : heading.kind === 'Session' ? t('activityConv.kindSession') : t('activityConv.kindHuddle')}</Badge>}
                     {heading.where && <span className="shrink-0 text-sm text-muted-foreground">{heading.where}</span>}
                     <span className="ml-auto shrink-0 text-sm tabular-nums text-muted-foreground">{formatFeedTime(c.at)}</span>
                 </div>}
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                    {c.filing === 'needs_you' && <Badge variant="warning" size="md" pill>Needs you</Badge>}
-                    {c.working && <Badge variant="outline" size="md" pill><ThreadStatusDot status="working" className="size-1.5" />Working</Badge>}
-                    {c.replied && <Badge variant="outline" size="md" pill>You replied</Badge>}
+                    {c.filing === 'needs_you' && <Badge variant="warning" size="md" pill>{t('activity.tabNeedsYou')}</Badge>}
+                    {c.working && <Badge variant="outline" size="md" pill><ThreadStatusDot status="working" className="size-1.5" />{t('activity.working')}</Badge>}
+                    {c.replied && <Badge variant="outline" size="md" pill>{t('activity.youReplied')}</Badge>}
                     {c.pullRequest && (
-                        <a href={c.pullRequest.url} target="_blank" rel="noreferrer" aria-label={`Open pull request ${c.pullRequest.number}`}>
+                        <a href={c.pullRequest.url} target="_blank" rel="noreferrer" aria-label={t('activity.openPr', { number: c.pullRequest.number })}>
                             <Badge variant="info" size="md" pill>PR #{c.pullRequest.number}<ArrowUpRight aria-hidden /></Badge>
                         </a>
                     )}
@@ -98,7 +100,7 @@ export function ActivityConversationRow({ conversation: c, names, spaceNames, ag
                 {!open && excerpt && (
                     <p className={cn('mt-1 line-clamp-2 text-base leading-relaxed', unread ? 'text-foreground' : 'text-muted-foreground')}>
                         {excerpt.who && <span className="text-muted-foreground">{excerpt.who}: </span>}
-                        {excerpt.text || <span className="italic text-muted-foreground">(no text)</span>}
+                        {excerpt.text || <span className="italic text-muted-foreground">{t('activity.noText')}</span>}
                     </p>
                 )}
             </div>
@@ -106,7 +108,7 @@ export function ActivityConversationRow({ conversation: c, names, spaceNames, ag
                 {menu}
                 {peekable
                     ? <IconButton variant="ghost" size="sm" aria-expanded={open} onClick={onToggle}
-                        label={open ? 'Hide the messages' : 'Show the messages here'} tooltip={open ? 'Hide' : 'Read here'}>
+                        label={open ? t('activity.hideMessages') : t('activity.showMessagesHere')} tooltip={open ? t('activity.hide') : t('activity.readHere')}>
                         <ChevronDown className={cn('transition-transform', open && 'rotate-180')} />
                     </IconButton>
                     // The same width with nothing to open, so every row's time lines up.
@@ -119,7 +121,7 @@ export function ActivityConversationRow({ conversation: c, names, spaceNames, ag
                         : <PeekMessage key={line.item.id} item={line.item} names={names} spaceNames={spaceNames} agents={agents} />)}
                     <div className="flex items-center gap-2 pt-0.5">
                         <Button variant="outline" size="sm" onClick={() => onOpen(target)}>{openLabel}</Button>
-                        {onMarkRead && unread && <Button variant="ghost" size="sm" onClick={onMarkRead}>Mark read</Button>}
+                        {onMarkRead && unread && <Button variant="ghost" size="sm" onClick={onMarkRead}>{t('activity.markRead')}</Button>}
                     </div>
                 </div>
             )}
@@ -128,6 +130,7 @@ export function ActivityConversationRow({ conversation: c, names, spaceNames, ag
 }
 
 function PeekMessage({ item, names, spaceNames, agents }: { item: Item; names: Names; spaceNames: Names; agents: ReadonlyMap<string, spaces.Member> }) {
+    const { t } = useI18n()
     const author = item.message.author.memberId
     const agent = agents.get(author)
     const text = excerptOf(item.message.summary ?? item.message.body, names, spaceNames, 600)
@@ -139,7 +142,7 @@ function PeekMessage({ item, names, spaceNames, agents }: { item: Item; names: N
                     <span className="text-sm font-semibold text-foreground">{actorLabel(item.actors, names)}</span>
                     <span className="text-xs tabular-nums text-muted-foreground" title={formatFullTimestamp(item.at)}>{formatFeedTime(item.at)}</span>
                 </div>
-                <p className="line-clamp-4 text-base leading-relaxed text-foreground">{text || <span className="italic text-muted-foreground">(no text)</span>}</p>
+                <p className="line-clamp-4 text-base leading-relaxed text-foreground">{text || <span className="italic text-muted-foreground">{t('activity.noText')}</span>}</p>
             </div>
         </div>
     )
@@ -147,12 +150,13 @@ function PeekMessage({ item, names, spaceNames, agents }: { item: Item; names: N
 
 /** An agent's earlier messages in a run, behind its last: "2 earlier updates from Claude Code". */
 function FoldedUpdates({ items, names, spaceNames, agents }: { items: Item[]; names: Names; spaceNames: Names; agents: ReadonlyMap<string, spaces.Member> }) {
+    const { t } = useI18n()
     const [shown, setShown] = useState(false)
     if (shown) return <>{items.map((item) => <PeekMessage key={item.id} item={item} names={names} spaceNames={spaceNames} agents={agents} />)}</>
     return (
         <TextButton variant="muted" onClick={() => setShown(true)} className="flex items-center gap-1.5 ml-[1.875rem] self-start text-sm">
             <ChevronRight aria-hidden className="size-3.5" />
-            {items.length} earlier {items.length === 1 ? 'update' : 'updates'} from {actorLabel(items[0]!.actors, names)}
+            {items.length === 1 ? t('activity.earlierUpdateOne', { count: items.length, actor: actorLabel(items[0]!.actors, names) }) : t('activity.earlierUpdates', { count: items.length, actor: actorLabel(items[0]!.actors, names) })}
         </TextButton>
     )
 }

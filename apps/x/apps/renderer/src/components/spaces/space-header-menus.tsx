@@ -14,6 +14,7 @@ import { moveBetweenRows } from '@/lib/arrow-keys'
 import { LOCAL_RUNTIME } from '@/lib/feature-flags'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 // A space header's two menus (2026-12-12, "structure" in rowboat): they lived
 // inside SpacePane (spaces-view.tsx), whose 28 pieces of state included their
@@ -50,6 +51,7 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
     onMarkAllRead: () => void
     onToggleRepliesInline: () => void
 }) {
+    const { t } = useI18n()
     const [titleMenuOpen, setTitleMenuOpen] = useState(false)
     // Pinned & saved swaps in for the menu, as a panel.
     const [titleMenuView, setTitleMenuView] = useState<'menu' | 'bookmarks'>('menu')
@@ -67,13 +69,13 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
                             ref={titleRef}
                             type="button"
                             variant="ghost"
-                            aria-label={isDirect ? 'Conversation menu' : 'Space menu'}
+                            aria-label={isDirect ? t('spaceHeader.conversationMenu') : t('spaceHeader.spaceMenu')}
                             className="group min-w-0 max-w-[320px] shrink"
                         >
                             <span className={cn('flex min-w-0 items-center', isDirect ? 'gap-1.5' : 'gap-0.5')}>
                                 {isDirect
                                     ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
-                                    : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-4 shrink-0 text-muted-foreground" />}
+                                    : space.visibility === 'open' ? <Hash className="size-4 shrink-0 text-muted-foreground" /> : <Lock aria-label={t('spaceHeader.privateSpace')} className="size-4 shrink-0 text-muted-foreground" />}
                                 {/* Exception (kit/page): the space's name, drawn inside the Spaces header bar at chrome size. */}
                                 <h1 className="truncate text-base font-semibold text-foreground">{spaceTitle}</h1>
                             </span>
@@ -88,51 +90,55 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
                             <div className={cn('flex items-center text-base font-semibold', isDirect ? 'gap-1.5' : 'gap-0.5')}>
                                 {isDirect
                                     ? <MemberAvatar id={directOtherId} name={spaceTitle} size="sm" />
-                                        : space.visibility === 'open' ? <Hash className="size-3.5 text-muted-foreground" /> : <Lock aria-label="Private space" className="size-3.5 text-muted-foreground" />}
+                                        : space.visibility === 'open' ? <Hash className="size-3.5 text-muted-foreground" /> : <Lock aria-label={t('spaceHeader.privateSpace')} className="size-3.5 text-muted-foreground" />}
                                 <span className="truncate">{spaceTitle}</span>
                             </div>
                             <div className="mt-1 text-sm leading-relaxed text-muted-foreground">
                                 {isSelf
-                                    ? `Your notes in ${org.name} — just you and your agent`
-                                    : isDirect ? `A direct message in ${org.name} — just the two of you` : `${space.visibility === 'open' ? 'An open' : 'A private'} ${space.autonomous ? 'autonomous ' : ''}space in ${org.name}`}
+                                    ? t('spaceHeader.selfNotesDesc', { org: org.name })
+                                    : isDirect
+                                        ? t('spaceHeader.directDesc', { org: org.name })
+                                        : space.visibility === 'open'
+                                            ? (space.autonomous ? t('spaceHeader.openAutoSpaceDesc', { org: org.name }) : t('spaceHeader.openSpaceDesc', { org: org.name }))
+                                            : (space.autonomous ? t('spaceHeader.privateAutoSpaceDesc', { org: org.name }) : t('spaceHeader.privateSpaceDesc', { org: org.name }))}
                                 {/* Who runs an autonomous space (2026-12-02): its DRI, named for everyone, since settings are an admin's. */}
-                                {!isDirect && space.autonomous && <span data-space-dri className="block">{space.dri ? `Run by ${members.find((m) => m.id === space.dri)?.displayName ?? 'its DRI'}, its DRI` : 'Its DRI left: no agent runs it'}</span>}
+                                {!isDirect && space.autonomous && <span data-space-dri className="block">{space.dri ? t('spaceHeader.runByDri', { name: members.find((m) => m.id === space.dri)?.displayName ?? t('spaceHeader.itsDri') }) : t('spaceHeader.driLeft')}</span>}
                             </div>
                             <div className="mt-2 text-sm text-muted-foreground">
-                                {members.length} {members.length === 1 ? 'member' : 'members'}
-                                {online > 0 && ` · ${online} online`}
+                                {members.length === 1 ? t('spaceHeader.memberCountOne', { count: members.length }) : t('spaceHeader.memberCount', { count: members.length })}
+                                {online > 0 && t('spaceHeader.onlineSuffix', { count: online })}
                             </div>
                         </div>
-                    {canAdminSpace && <DropdownMenuItem onSelect={() => onOpenSettings()}><Settings aria-hidden="true" /> Space settings</DropdownMenuItem>}
+                    {canAdminSpace && <DropdownMenuItem onSelect={() => onOpenSettings()}><Settings aria-hidden="true" /> {t('spaceHeader.spaceSettings')}</DropdownMenuItem>}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => { panelOpening.current = true; setTitleMenuView('bookmarks') }}>
-                        <Bookmark /> Pinned & saved <ChevronRight className="ml-auto" />
+                        <Bookmark /> {t('spaceHeader.pinnedAndSaved')} <ChevronRight className="ml-auto" />
                     </DropdownMenuItem>
                     {LOCAL_RUNTIME && (
                         <DropdownMenuItem disabled={!writable} onSelect={() => onOpenScheduled()}>
-                            <Clock /> Scheduled messages
+                            <Clock /> {t('spaceHeader.scheduledMessages')}
                         </DropdownMenuItem>
                     )}
                     <DropdownMenuItem disabled={!member} onSelect={() => onMarkAllRead()}>
-                        <Check /> Mark all as read
+                        <Check /> {t('spaceHeader.markAllRead')}
                     </DropdownMenuItem>
                     {/* Replies inline or in threads (2026-10-25): this space's choice, kept on this device. */}
                     <DropdownMenuItem onSelect={() => onToggleRepliesInline()}>
-                        {streamView === 'inline' ? <><MessagesSquare /> Show replies in threads</> : <><Rows3 /> Show replies inline</>}
+                        {streamView === 'inline' ? <><MessagesSquare /> {t('spaceHeader.showRepliesInThreads')}</> : <><Rows3 /> {t('spaceHeader.showRepliesInline')}</>}
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => void copySpacesLink(spaces.spaceUrl(org.address, space.id))}>
-                        <LinkIcon /> {isDirect ? 'Copy conversation link' : 'Copy space link'}
+                        <LinkIcon /> {isDirect ? t('spaceHeader.copyConversationLink') : t('spaceHeader.copySpaceLink')}
                     </DropdownMenuItem>
                     {isDirect && (
                         <DropdownMenuItem onSelect={() => void copySpacesLink(spaces.memberUrl(org.address, directOtherId))}>
-                            <LinkIcon /> Copy member link
+                            <LinkIcon /> {t('spaceHeader.copyMemberLink')}
                         </DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
                     {/* Who you are here; choosing it copies your member id. */}
-                    <DropdownMenuItem onSelect={() => void navigator.clipboard.writeText(org.memberId).then(() => toast.success('Member id copied'), () => toast.error('Could not copy'))}
+                    <DropdownMenuItem onSelect={() => void navigator.clipboard.writeText(org.memberId).then(() => toast.success(t('spaceHeader.memberIdCopied')), () => toast.error(t('common.couldNotCopy')))}
                         className="text-muted-foreground">
-                        <span className="shrink-0">You are</span>
+                        <span className="shrink-0">{t('spaceHeader.youAre')}</span>
                         <span className="min-w-0 truncate rounded-xs bg-[var(--stream-you-wash)] px-[3px] py-px font-medium text-[var(--stream-you-ink)]">@{selfName}</span>
                         <span className="ml-auto min-w-0 truncate font-mono text-xs">{org.memberId}</span>
                     </DropdownMenuItem>
@@ -141,7 +147,7 @@ export function SpaceTitleMenu({ org, space, spaceTitle, isDirect, isSelf, direc
                 <PopoverContent align="start" sideOffset={6} className="w-[300px] p-1.5">
                     <div className="spaces-subview">
                         <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => { setTitleMenuView('menu'); setTitleMenuOpen(true) }}>
-                            <ChevronLeft /> Pinned & saved
+                            <ChevronLeft /> {t('spaceHeader.pinnedAndSaved')}
                         </RowButton>
                         <div className="spaces-menu-sep" />
                         <BookmarksPanel orgId={org.id} spaceId={space.id} streamKey={STREAM_READ_KEY} topics={topics}
@@ -167,6 +173,7 @@ export function SpacePeopleMenu({ org, space, members, hereSet, facepile, isDire
     onAddMembers: () => void
     onCopyInvite: () => Promise<void>
 }) {
+    const { t } = useI18n()
     const [peopleOpen, setPeopleOpen] = useState(false)
     // Invite swaps in for the roster, in place.
     const [peopleView, setPeopleView] = useState<'list' | 'invite'>('list')
@@ -179,8 +186,8 @@ export function SpacePeopleMenu({ org, space, members, hereSet, facepile, isDire
                         type="button"
                         variant="ghost"
                         size="sm"
-                        aria-label={`Members — ${members.length}${hereSet.size > 0 ? `, ${hereSet.size} online` : ''}`}
-                        tooltip={hereSet.size > 0 ? `${members.length} members · ${hereSet.size} online` : `${members.length} members`}
+                        aria-label={hereSet.size > 0 ? t('spaceHeader.membersAriaOnline', { count: members.length, online: hereSet.size }) : t('spaceHeader.membersAria', { count: members.length })}
+                        tooltip={hereSet.size > 0 ? t('spaceHeader.membersTooltipOnline', { count: members.length, online: hereSet.size }) : t('spaceHeader.membersTooltip', { count: members.length })}
                     >
                         <span className="spaces-facepile flex" aria-hidden="true">
                             {facepile.map((m) => <MemberAvatar key={m.id} id={m.id} name={m.displayName} size="sm" agent={m.kind === 'agent'} agentKind={m.agentKind} />)}
@@ -193,29 +200,29 @@ export function SpacePeopleMenu({ org, space, members, hereSet, facepile, isDire
                     {peopleView === 'invite' ? (
                         <div className="spaces-subview">
                             <RowButton type="button" className={cn(MENU_ROW, 'font-medium')} onClick={() => setPeopleView('list')}>
-                                <ChevronLeft /> {`Invite to ${org.name}`}
+                                <ChevronLeft /> {t('spaceHeader.inviteToOrg', { org: org.name })}
                             </RowButton>
                             <div className="spaces-menu-sep" />
                             <div className="p-1.5"><InviteLinkPanel orgId={org.id} spaceIds={[space.id]} /></div>
                         </div>
                     ) : <>
                         <div className="flex items-baseline justify-between px-2.5 pb-2 pt-1.5">
-                            <span className="text-base font-semibold">Members</span>
-                            <span className="text-sm text-muted-foreground">{members.length}{hereSet.size > 0 && ` · ${hereSet.size} online`}</span>
+                            <span className="text-base font-semibold">{t('spaceHeader.membersHeading')}</span>
+                            <span className="text-sm text-muted-foreground">{members.length}{hereSet.size > 0 && t('spaceHeader.onlineSuffix', { count: hereSet.size })}</span>
                         </div>
                         {writable && !isDirect && mayAdd && (
                             <div className="flex flex-col gap-0.5 px-1 pb-1">
                                 {mayInvite && (
                                     <Button data-row size="sm" className="mb-1 w-full" onClick={() => setPeopleView('invite')}>
-                                        <UserPlus className="size-3.5" /> {`Invite to ${org.name}`}
+                                        <UserPlus className="size-3.5" /> {t('spaceHeader.inviteToOrg', { org: org.name })}
                                     </Button>
                                 )}
                                 <RowButton data-row type="button" className={MENU_ROW} onClick={() => { setPeopleOpen(false); onAddMembers() }}>
-                                    <Users /> Add members to the space
+                                    <Users /> {t('spaceHeader.addMembersToSpace')}
                                 </RowButton>
                                 {mayInvite && (
                                     <RowButton data-row type="button" className={MENU_ROW} onClick={() => void onCopyInvite()}>
-                                        <LinkIcon /> Copy invite link
+                                        <LinkIcon /> {t('spaceHeader.copyInviteLink')}
                                     </RowButton>
                                 )}
                             </div>

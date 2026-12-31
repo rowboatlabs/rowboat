@@ -21,6 +21,7 @@ import { ASSET_DRAG_MIME, copySpaceFile, downloadSpaceFile, spaceFileCopyLabel }
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { splitFrontmatter } from '@/lib/frontmatter'
 import { cn } from '@/lib/utils'
+import { t, useI18n } from '@/i18n'
 
 // The Files tab's browse mode (2026-12-17, spaces-ux "improve files view";
 // reworked the same day on Arjun's spec into two modes): one folder, full
@@ -102,10 +103,11 @@ export function ItemGlyph({ item, size = 20 }: { item: Pick<FolderItem, 'kind' |
 }
 
 export function FilesLayoutSwitch({ value, onChange }: { value: FilesLayout; onChange: (layout: FilesLayout) => void }) {
+    const { t: tr } = useI18n()
     return (
-        <Segmented label="Show files as" size="sm" value={value} onChange={onChange} options={[
-            { value: 'list', label: 'List', icon: ListIcon },
-            { value: 'gallery', label: 'Gallery', icon: LayoutGrid },
+        <Segmented label={tr('files.showAs')} size="sm" value={value} onChange={onChange} options={[
+            { value: 'list', label: tr('files.list'), icon: ListIcon },
+            { value: 'gallery', label: tr('files.gallery'), icon: LayoutGrid },
         ]} />
     )
 }
@@ -156,26 +158,26 @@ interface MenuItem {
 function menuFor(item: FolderItem, a: FilesActions): MenuItem[] {
     if (!item.entry) {
         return [
-            { label: 'Open', icon: FolderOpen, onSelect: () => a.onOpenFolder(item.path) },
-            { label: 'New file here', icon: Plus, onSelect: () => a.onNewFileIn(item.path), disabled: !a.writable },
+            { label: t('files.open'), icon: FolderOpen, onSelect: () => a.onOpenFolder(item.path) },
+            { label: t('files.newFileHere'), icon: Plus, onSelect: () => a.onNewFileIn(item.path), disabled: !a.writable },
             item.fileCount === 0
-                ? { label: 'Remove folder', icon: Trash2, onSelect: () => a.onRemoveFolder(item.path), disabled: !a.writable, apart: true }
-                : { label: 'Delete folder…', icon: Trash2, onSelect: () => a.onDeleteFolder(item.path), disabled: !a.writable, apart: true },
+                ? { label: t('files.removeFolder'), icon: Trash2, onSelect: () => a.onRemoveFolder(item.path), disabled: !a.writable, apart: true }
+                : { label: t('files.deleteFolderEllipsis'), icon: Trash2, onSelect: () => a.onDeleteFolder(item.path), disabled: !a.writable, apart: true },
         ]
     }
     const entry = item.entry
     const ref = { orgId: a.orgId, spaceId: a.spaceId, assetId: entry.id }
     const copyLabel = spaceFileCopyLabel(entry)
     return [
-        { label: 'Open', icon: Eye, onSelect: () => a.onOpenFile(entry.id) },
-        { label: 'Download', icon: Download, onSelect: () => void downloadSpaceFile(ref) },
+        { label: t('files.open'), icon: Eye, onSelect: () => a.onOpenFile(entry.id) },
+        { label: t('files.download'), icon: Download, onSelect: () => void downloadSpaceFile(ref) },
         ...(copyLabel ? [{ label: copyLabel, icon: Copy, onSelect: () => void copySpaceFile(ref) }] : []),
-        { label: 'Copy link', icon: LinkIcon, onSelect: () => void copySpacesLink(spaces.assetUrl(a.orgAddress, a.spaceId, entry.id)) },
+        { label: t('common.copyLink'), icon: LinkIcon, onSelect: () => void copySpacesLink(spaces.assetUrl(a.orgAddress, a.spaceId, entry.id)) },
         entry.pinned
-            ? { label: 'Unpin', icon: PinOff, onSelect: () => a.onPin(entry, false), disabled: !a.writable }
-            : { label: 'Pin to top', icon: Pin, onSelect: () => a.onPin(entry, true), disabled: !a.writable },
-        { label: 'Rename / move', icon: Pencil, onSelect: () => a.onRename(entry), disabled: !a.writable },
-        { label: 'Delete…', icon: Trash2, onSelect: () => a.onDelete(entry), disabled: !a.writable, apart: true },
+            ? { label: t('files.unpin'), icon: PinOff, onSelect: () => a.onPin(entry, false), disabled: !a.writable }
+            : { label: t('files.pinToTop'), icon: Pin, onSelect: () => a.onPin(entry, true), disabled: !a.writable },
+        { label: t('files.renameMove'), icon: Pencil, onSelect: () => a.onRename(entry), disabled: !a.writable },
+        { label: t('files.deleteEllipsis'), icon: Trash2, onSelect: () => a.onDelete(entry), disabled: !a.writable, apart: true },
     ]
 }
 
@@ -202,7 +204,7 @@ function ItemMenuButton({ item, actions, overlay = false }: { item: FolderItem; 
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <IconButton label={item.entry ? 'File actions' : 'Folder actions'} size="sm" {...(overlay ? { variant: 'overlay' as const } : {})}>
+                <IconButton label={item.entry ? t('files.fileActions') : t('files.folderActions')} size="sm" {...(overlay ? { variant: 'overlay' as const } : {})}>
                     <MoreHorizontal />
                 </IconButton>
             </DropdownMenuTrigger>
@@ -273,7 +275,7 @@ export function FolderCrumbs({ folder, onOpenFolder, trailing = false, dropProps
     const chevron = <ChevronRight aria-hidden className="size-3.5 shrink-0 text-ink-faint" />
     return (
         // -ml-1.5: the first pill's padding would push "Files" off the bar's edge.
-        <nav aria-label="Folder" className={cn('-ml-1.5 flex min-w-0 items-center gap-0.5 text-sm text-muted-foreground', trailing && 'shrink')}>
+        <nav aria-label={t('files.folderAria')} className={cn('-ml-1.5 flex min-w-0 items-center gap-0.5 text-sm text-muted-foreground', trailing && 'shrink')}>
             {crumbs.map((c, i) => {
                 const here = !trailing && i === crumbs.length - 1
                 return (
@@ -330,10 +332,10 @@ function pinnedItems(entries: spaces.SpacesAssetEntry[]): FolderItem[] {
 /** A pinned file's pin, by its name; who pinned it is in its title. */
 function PinMark({ pinned, memberNames }: { pinned: NonNullable<spaces.SpacesAssetEntry['pinned']>; memberNames: Map<string, string> }) {
     const who = attributionLabel(pinned.by, memberNames)
-    return <Pin role="img" aria-label={`Pinned by ${who}`} className="size-3.5 shrink-0 text-muted-foreground"><title>{`Pinned by ${who}`}</title></Pin>
+    return <Pin role="img" aria-label={t('files.pinnedBy', { who })} className="size-3.5 shrink-0 text-muted-foreground"><title>{t('files.pinnedBy', { who })}</title></Pin>
 }
 
-const countLabel = (n: number | undefined) => (n === 1 ? '1 file' : `${n ?? 0} files`)
+const countLabel = (n: number | undefined) => (n === 1 ? t('files.oneFile') : t('files.countFiles', { count: n ?? 0 }))
 
 /** "README" and ".md": the name, and the extension shown quietly after it. Boards and lists have none to show. */
 function nameParts(item: FolderItem): [string, string] {
@@ -346,12 +348,13 @@ function nameParts(item: FolderItem): [string, string] {
 export type FilesGroup = 'folder' | 'recent'
 
 export function FilesGroupSwitch({ value, onChange }: { value: FilesGroup; onChange: (group: FilesGroup) => void }) {
+    const { t: tr } = useI18n()
     return (
         <span className="flex items-center gap-2 text-sm text-muted-foreground">
-            Group by
-            <Segmented label="Group files by" size="sm" value={value} onChange={onChange} options={[
-                { value: 'folder', label: 'Folder' },
-                { value: 'recent', label: 'Recent' },
+            {tr('files.groupBy')}
+            <Segmented label={tr('files.groupFilesBy')} size="sm" value={value} onChange={onChange} options={[
+                { value: 'folder', label: tr('files.folderAria') },
+                { value: 'recent', label: tr('files.recent') },
             ]} />
         </span>
     )
@@ -387,6 +390,7 @@ export function FilesList({ folder, sections, entries, draftFolders, sort, onSor
     now: number
     onUpload: () => void
 }) {
+    const { t: tr } = useI18n()
     const drop = useFolderDrop(entries, actions)
     const unreadUnder = (path: string) => entries.some((e) => !e.state && e.path.startsWith(`${path}/`) && unreadAssetIds.has(e.id))
     const guides = (depth: number) => Array.from({ length: depth }, (_, i) => (
@@ -411,11 +415,11 @@ export function FilesList({ folder, sections, entries, draftFolders, sort, onSor
                         {isFolder && <ChevronRight aria-hidden className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />}
                         {isFolder ? <FolderGlyph size={20} open={open} /> : <ItemGlyph item={item} />}
                         <span className={cn('truncate text-sm text-foreground', isFolder && 'font-medium')}>{base}</span>
-                        {ext && <span className="-ml-2 shrink-0 text-sm text-ink-faint">{ext}</span>}
+                        {ext && <span className="-ml-2 shrink-0 text-sm text-muted-foreground">{ext}</span>}
                         {item.entry?.pinned && <PinMark pinned={item.entry.pinned} memberNames={memberNames} />}
                         {/* A folder's size sits by its name (Arjun, 2026-12-17). */}
-                        {isFolder && <span className="shrink-0 text-xs tabular-nums text-ink-faint">{countLabel(item.fileCount)}</span>}
-                        {unread && <span className="size-2 shrink-0 rounded-full bg-link ring-4 ring-link/15" aria-label="updated since you last read" />}
+                        {isFolder && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{countLabel(item.fileCount)}</span>}
+                        {unread && <span className="size-2 shrink-0 rounded-full bg-link ring-4 ring-link/15" aria-label={tr('files.updatedSinceRead')} />}
                         {flat && item.folder && <span className="min-w-0 truncate"><Badge variant="neutral" size="sm">{item.folder}</Badge></span>}
                     </ListRowTarget>
                     <span className="min-w-0 text-sm text-ink-secondary"><Editor attribution={editor} memberNames={memberNames} /></span>
@@ -423,12 +427,12 @@ export function FilesList({ folder, sections, entries, draftFolders, sort, onSor
                     <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">{item.entry?.blob ? formatBytes(item.entry.blob.size) : '—'}</span>
                     <ListRowActions reveal className="justify-self-end">
                         {item.entry ? (
-                            <IconButton label="Copy link" tooltip="Copy link" size="sm"
+                            <IconButton label={tr('common.copyLink')} tooltip={tr('common.copyLink')} size="sm"
                                 onClick={() => void copySpacesLink(spaces.assetUrl(actions.orgAddress, actions.spaceId, item.entry!.id))}>
                                 <LinkIcon />
                             </IconButton>
                         ) : actions.writable && (
-                            <IconButton label="New file here" tooltip="New file here" size="sm" onClick={() => actions.onNewFileIn(item.path)}>
+                            <IconButton label={tr('files.newFileHere')} tooltip={tr('files.newFileHere')} size="sm" onClick={() => actions.onNewFileIn(item.path)}>
                                 <Plus />
                             </IconButton>
                         )}
@@ -452,13 +456,13 @@ export function FilesList({ folder, sections, entries, draftFolders, sort, onSor
     return (
         <div className="flex flex-col">
             <div className={cn(COLUMNS, 'border-b border-border px-3 pb-2.5 text-xs font-medium text-muted-foreground')}>
-                <SortHeader label="Name" active={sort.key === 'name'} dir={sort.dir} onClick={() => pick('name')} />
-                <span>Last edited by</span>
-                <SortHeader label="Modified" active={sort.key === 'modified'} dir={sort.dir} onClick={() => pick('modified')} />
-                <span>Size</span>
+                <SortHeader label={tr('newSpace.nameLabel')} active={sort.key === 'name'} dir={sort.dir} onClick={() => pick('name')} />
+                <span>{tr('files.lastEditedBy')}</span>
+                <SortHeader label={tr('files.modified')} active={sort.key === 'modified'} dir={sort.dir} onClick={() => pick('modified')} />
+                <span>{tr('files.size')}</span>
                 <span />
             </div>
-            <List variant="plain" aria-label="Files" className="pt-1.5">
+            <List variant="plain" aria-label={tr('tabs.files')} className="pt-1.5">
                 {sections ? sections.map((s) => (
                     <Fragment key={s.label}>
                         {groupLabel(s.label, s.items.length)}
@@ -466,9 +470,9 @@ export function FilesList({ folder, sections, entries, draftFolders, sort, onSor
                     </Fragment>
                 )) : pinned.length > 0 ? <>
                     {/* At the top of the space, its pinned files first, then every file (2026-12-21). */}
-                    {groupLabel('Pinned', pinned.length)}
+                    {groupLabel(tr('files.pinnedGroup'), pinned.length)}
                     {pinned.map((item) => row(item, 0, true))}
-                    {groupLabel('All files')}
+                    {groupLabel(tr('files.allFilesGroup'))}
                     {walk(folder, 0)}
                 </> : walk(folder, 0)}
             </List>
@@ -476,7 +480,7 @@ export function FilesList({ folder, sections, entries, draftFolders, sort, onSor
                 // Exception: a dashed well that is also the upload button, as the prototype draws it; no kit control looks like this.
                 <Pressable onClick={onUpload}
                     className="mt-4 flex h-14 items-center justify-center gap-2 rounded-lg border border-dashed border-border text-sm text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground">
-                    <Upload aria-hidden className="size-4" /> Drop files anywhere to upload — or click to choose
+                    <Upload aria-hidden className="size-4" /> {t('files.dropToUpload')}
                 </Pressable>
             )}
         </div>
@@ -554,7 +558,7 @@ function GalleryCard({ orgId, spaceId, item, memberNames, unread, onOpen }: {
     return (
         <Card asChild size="none" interactive className="group flex w-full flex-col overflow-hidden text-left">
             {/* Exception: the whole card opens the file, so the card is the button; the kit's Card draws it. */}
-            <Pressable onClick={onOpen} aria-label={`Open ${item.title}`} data-files-nav="" {...prefetchOn(item.entry, { orgId, spaceId })}>
+            <Pressable onClick={onOpen} aria-label={t('files.openItemAria', { title: item.title })} data-files-nav="" {...prefetchOn(item.entry, { orgId, spaceId })}>
                 <span className={cn('relative block aspect-[4/3] w-full overflow-hidden border-b border-border bg-muted',
                     item.kind === 'board' && 'bg-background bg-[radial-gradient(color-mix(in_srgb,var(--foreground)_14%,transparent)_1px,transparent_1px)] bg-[length:14px_14px]')}>
                     {item.kind === 'image' && blob ? (
@@ -636,7 +640,7 @@ function GalleryGrid({ items, drop, memberNames, unreadAssetIds, actions }: {
     actions: FilesActions
 }) {
     return (
-        <ul aria-label="Files" className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4">
+        <ul aria-label={t('tabs.files')} className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-4">
             {items.map((item) => (
                 <ItemContextMenu key={item.path} item={item} actions={actions}>
                     <li data-reveal-host className={cn('relative flex rounded-lg', !item.entry && drop.over === item.path && 'ring-2 ring-ring')}
@@ -683,6 +687,7 @@ export function FilesGallery({ folder, sections, entries, draftFolders, memberNa
     unreadAssetIds: ReadonlySet<string>
     actions: FilesActions
 }) {
+    const { t: tr } = useI18n()
     const drop = useFolderDrop(entries, actions)
     const grid = (items: FolderItem[]) => <GalleryGrid items={items} drop={drop} memberNames={memberNames} unreadAssetIds={unreadAssetIds} actions={actions} />
     if (sections) {
@@ -705,17 +710,17 @@ export function FilesGallery({ folder, sections, entries, draftFolders, memberNa
     return (
         <div className="flex flex-col gap-8">
             {pinned.length > 0 && (
-                <section aria-label="Pinned">
-                    <SectionHeading icon={<Pin aria-hidden className="size-4 text-muted-foreground" />} label="Pinned" count={pinned.length} />
+                <section aria-label={tr('files.pinned')}>
+                    <SectionHeading icon={<Pin aria-hidden className="size-4 text-muted-foreground" />} label={tr('files.pinned')} count={pinned.length} />
                     {grid(pinned)}
                 </section>
             )}
-            {own.length > 0 && <section aria-label={folder ? folder.split('/').pop()! : pinned.length > 0 ? 'Other files' : 'Files'}><SectionHeading label={folder ? folder.split('/').pop()! : pinned.length > 0 ? 'Other files' : 'Files'} count={own.length} />{grid(own)}</section>}
+            {own.length > 0 && <section aria-label={folder ? folder.split('/').pop()! : pinned.length > 0 ? tr('files.otherFiles') : tr('tabs.files')}><SectionHeading label={folder ? folder.split('/').pop()! : pinned.length > 0 ? tr('files.otherFiles') : tr('tabs.files')} count={own.length} />{grid(own)}</section>}
             {subfolders.map(({ folder: f, items }) => (
                 <section key={f.path} aria-label={f.title} {...drop.props(f.path)}
                     className={cn('rounded-lg', drop.over === f.path && 'ring-2 ring-ring ring-offset-4 ring-offset-background')}>
                     <SectionHeading icon={<FolderGlyph size={20} />} label={f.title} count={items.length}
-                        action={<Button variant="ghost" size="xs" onClick={() => actions.onOpenFolder(f.path)}>Open folder <ChevronRight /></Button>} />
+                        action={<Button variant="ghost" size="xs" onClick={() => actions.onOpenFolder(f.path)}>{tr('files.openFolder')} <ChevronRight /></Button>} />
                     {items.length > 0 ? grid(items) : <p className="text-sm text-muted-foreground">Nothing in it yet.</p>}
                 </section>
             ))}
@@ -724,10 +729,11 @@ export function FilesGallery({ folder, sections, entries, draftFolders, memberNa
 }
 
 export function EmptyFolder({ folder, filtered = false }: { folder: string; filtered?: boolean }) {
-    if (filtered) return <EmptyState title="No files match">Try other words, or another filter.</EmptyState>
+    const { t: tr } = useI18n()
+    if (filtered) return <EmptyState title={tr('files.noFilesMatch')}>{tr('files.noFilesMatchHint')}</EmptyState>
     return folder
-        ? <EmptyState title="Nothing in this folder yet">Use New, or drop files here.</EmptyState>
-        : <EmptyState title="No files yet">Use New, or drop files here.</EmptyState>
+        ? <EmptyState title={tr('files.emptyFolder')}>{tr('files.emptyHint')}</EmptyState>
+        : <EmptyState title={tr('files.noFilesYet')}>{tr('files.emptyHint')}</EmptyState>
 }
 
 /** The crumbs' drop targets, for the page: a file dropped on a crumb moves up into that folder. */

@@ -1,6 +1,8 @@
 // Renderer-side helpers for scheduled sends and /remind — parsing and
 // presets only; the queue itself lives in main (core scheduler).
 
+import { getIntlLocale, t } from '@/i18n'
+
 export interface SchedulePreset {
     label: string
     at: Date
@@ -16,24 +18,24 @@ function atHour(base: Date, dayOffset: number, hour: number): Date {
 /** The send-later menu: a familiar spread of near-term moments. */
 export function schedulePresets(now: Date = new Date()): SchedulePreset[] {
     const presets: SchedulePreset[] = [
-        { label: 'In 30 minutes', at: new Date(now.getTime() + 30 * 60_000) },
-        { label: 'In 1 hour', at: new Date(now.getTime() + 60 * 60_000) },
-        { label: 'In 3 hours', at: new Date(now.getTime() + 3 * 60 * 60_000) },
-        { label: 'Tomorrow 9:00', at: atHour(now, 1, 9) },
+        { label: t('time.in30Min'), at: new Date(now.getTime() + 30 * 60_000) },
+        { label: t('time.in1Hour'), at: new Date(now.getTime() + 60 * 60_000) },
+        { label: t('time.in3Hours'), at: new Date(now.getTime() + 3 * 60 * 60_000) },
+        { label: t('time.tomorrow9'), at: atHour(now, 1, 9) },
     ]
     // Next Monday 9:00 (today-is-Monday means the one a week out).
     const daysToMonday = ((8 - now.getDay()) % 7) || 7
-    presets.push({ label: 'Monday 9:00', at: atHour(now, daysToMonday, 9) })
+    presets.push({ label: t('time.monday9'), at: atHour(now, daysToMonday, 9) })
     return presets
 }
 
 export function formatScheduleTime(at: Date, now: Date = new Date()): string {
-    const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    const time = at.toLocaleTimeString(getIntlLocale(), { hour: 'numeric', minute: '2-digit' })
     if (at.toDateString() === now.toDateString()) return time
     const tomorrow = new Date(now)
     tomorrow.setDate(now.getDate() + 1)
-    if (at.toDateString() === tomorrow.toDateString()) return `tomorrow ${time}`
-    return `${at.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} ${time}`
+    if (at.toDateString() === tomorrow.toDateString()) return t('time.tomorrowAt', { time })
+    return `${at.toLocaleDateString(getIntlLocale(), { weekday: 'short', month: 'short', day: 'numeric' })} ${time}`
 }
 
 /**

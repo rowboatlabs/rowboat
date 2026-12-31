@@ -12,6 +12,7 @@ import { resolveMentions } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
 import { SearchField } from '@/components/kit/search-field'
 import { Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // Forward (Discord) / share a message: pick a destination — a topic
 // in this space, or another space's stream — add an optional note, send. The
@@ -38,6 +39,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
 }) {
     const [query, setQuery] = useState('')
     const [comment, setComment] = useState('')
+    const { t } = useI18n()
     const [picked, setPicked] = useState<Destination | null>(null)
     const [sending, setSending] = useState(false)
     const spaceNames = useSpaceNames(org.id)
@@ -47,7 +49,7 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
         // loaded there, and a dialog's lifetime doesn't need live updates.
         const topics = getSpaceFeed(org.id, space.id).topics
         const out: Destination[] = [
-            { orgId: org.id, spaceId: space.id, label: 'Messages', sub: space.name, kind: 'general' },
+            { orgId: org.id, spaceId: space.id, label: t('tabs.messages'), sub: space.name, kind: 'general' },
         ]
         for (const t of topics) {
             if (t.archived) continue
@@ -90,8 +92,8 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                 stripped = next !== text
                 text = next
             }
-            const quote = (text || '(attachment)').split('\n').map((l) => `> ${l}`).join('\n')
-            const attribution = `> — ${authorName}${cross ? `, in ${space.name}` : ''}${stripped ? ' _(attachments not forwarded)_' : ''}`
+            const quote = (text || t('bookmarks.attachment')).split('\n').map((l) => `> ${l}`).join('\n')
+            const attribution = `> — ${authorName}${cross ? t('forward.inSpace', { space: space.name }) : ''}${stripped ? t('forward.attachmentsNotForwarded') : ''}`
             const body = [comment.trim(), `${quote}\n${attribution}`].filter(Boolean).join('\n\n')
             await invokeSpace('spaces:postMessage', {
                 orgId: picked.orgId,
@@ -99,10 +101,10 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                 ...(picked.threadRootId ? { threadRoot: picked.threadRootId } : {}),
                 body,
             })
-            toast.success(`Forwarded to ${picked.label}`)
+            toast.success(t('forward.forwardedTo', { label: picked.label }))
             onClose()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not forward')
+            toast.error(err instanceof Error ? err.message : t('forward.failed'))
         } finally {
             setSending(false)
         }
@@ -112,9 +114,9 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
         <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
             <DialogContent>
                 <DialogTitle className="flex items-center gap-2">
-                    <Forward className="size-4" /> Forward message
+                    <Forward className="size-4" /> {t('forward.title')}
                 </DialogTitle>
-                <SearchField autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder="Search topics and spaces…" />
+                <SearchField autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} placeholder={t('forward.searchPlaceholder')} />
                 <Card size="none" className="max-h-56 overflow-y-auto p-1">
                     {shown.map((d) => {
                         const active = picked?.threadRootId === d.threadRootId && picked?.orgId === d.orgId && picked?.spaceId === d.spaceId
@@ -139,18 +141,18 @@ export function ForwardDialog({ org, space, message, memberNames, onClose }: {
                             </RowButton>
                         )
                     })}
-                    {shown.length === 0 && <div className="px-2 py-3 text-sm text-muted-foreground">No destination matches.</div>}
+                    {shown.length === 0 && <div className="px-2 py-3 text-sm text-muted-foreground">{t('forward.noMatches')}</div>}
                 </Card>
                 <Textarea
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
-                    placeholder="Add a note (optional)"
+                    placeholder={t('forward.notePlaceholder')}
                     rows={2}
                 />
                 <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+                    <Button variant="outline" size="sm" onClick={onClose}>{t('common.cancel')}</Button>
                     <Button size="sm" disabled={!picked || sending} onClick={() => void send()}>
-                        {sending ? <Spinner size="sm" /> : 'Forward'}
+                        {sending ? <Spinner size="sm" /> : t('forward.action')}
                     </Button>
                 </div>
             </DialogContent>

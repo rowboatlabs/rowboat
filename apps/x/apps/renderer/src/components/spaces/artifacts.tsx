@@ -8,6 +8,7 @@ import {
 import type { ArtifactGroup } from '@/lib/spaces-conventions'
 import { attributionLabel, formatFeedTime } from '@/lib/spaces-presentation'
 import { PaneHeader, Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // Files changed here: the space files a thread's change-sets touched, grouped by
 // file. A one-line stamp under the thread's opener opens the pane, which takes the
@@ -26,6 +27,7 @@ export function FoldIntoFileButton({ entries, onPick, busy }: {
     onPick: (file: { assetId: string; path: string }) => void
     busy?: boolean
 }) {
+    const { t } = useI18n()
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -34,15 +36,15 @@ export function FoldIntoFileButton({ entries, onPick, busy }: {
                     variant="outline"
                     size="xs"
                     disabled={busy}
-                    tooltip="Ask your Rowboat to fold this topic’s decision into a file"
+                    tooltip={t('artifacts.foldTooltip')}
                 >
-                    {busy ? <Spinner size="xs" /> : <Bot />} Fold into file… <ChevronDown className="size-3 text-muted-foreground" />
+                    {busy ? <Spinner size="xs" /> : <Bot />} {t('artifacts.foldBtn')} <ChevronDown className="size-3 text-muted-foreground" />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
-                <DropdownMenuLabel className="text-sm text-muted-foreground">Fold this topic into</DropdownMenuLabel>
+                <DropdownMenuLabel className="text-sm text-muted-foreground">{t('artifacts.foldLabel')}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {entries.length === 0 && <DropdownMenuItem disabled>No files in this space yet</DropdownMenuItem>}
+                {entries.length === 0 && <DropdownMenuItem disabled>{t('thread.noFilesInSpace')}</DropdownMenuItem>}
                 {entries.map((e) => (
                     <DropdownMenuItem key={e.id} onClick={() => onPick({ assetId: e.id, path: e.path })}>
                         <FileText className="size-3.5 mr-2 text-muted-foreground" /> <code className="text-sm">{e.path}</code>
@@ -74,14 +76,15 @@ export function ThreadFilesPane({ groups, entries, memberNames, working, onOpenF
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
     }, [onBack])
+    const { t } = useI18n()
     const newestFirst = [...groups].sort((x, y) => y.latest.committedAt.localeCompare(x.latest.committedAt))
     return (
         <div className="flex h-full min-h-0 flex-col bg-background">
             <PaneHeader size="split" className="gap-1.5">
-                <IconButton size="sm" className="shrink-0" onClick={onBack} label="Back to the thread" tooltip="Back to the thread (Esc)">
+                <IconButton size="sm" className="shrink-0" onClick={onBack} label={t('artifacts.backToThread')} tooltip={t('artifacts.backToThreadEsc')}>
                     <ArrowLeft />
                 </IconButton>
-                <span className="min-w-0 truncate pl-1 text-base font-semibold text-foreground">Files changed here</span>
+                <span className="min-w-0 truncate pl-1 text-base font-semibold text-foreground">{t('artifacts.filesChangedHere')}</span>
                 <span className="shrink-0 text-sm text-muted-foreground">{groups.length}</span>
             </PaneHeader>
             <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">
@@ -92,21 +95,21 @@ export function ThreadFilesPane({ groups, entries, memberNames, working, onOpenF
                             key={g.assetId}
                             disabled={deleted}
                             onClick={() => onOpenFile(g.assetId)}
-                            title={deleted ? `${g.assetPath} is in Trash` : `Open ${g.assetPath}`}
+                            title={deleted ? t('artifacts.inTrashTitle', { path: g.assetPath }) : t('files.openItemAria', { title: g.assetPath })}
                             className="flex items-center gap-2.5 px-2 py-1.5"
                         >
                             <FileTile />
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate text-sm text-foreground">{g.assetPath}</span>
                                 <span className="block truncate text-xs text-muted-foreground">
-                                    {deleted ? 'In Trash · ' : ''}{attributionLabel(g.latest.attribution, memberNames)} · {formatFeedTime(g.latest.committedAt)}
+                                    {deleted ? t('artifacts.inTrashPrefix') : ''}{attributionLabel(g.latest.attribution, memberNames)} · {formatFeedTime(g.latest.committedAt)}
                                 </span>
                             </span>
                         </RowButton>
                     )
                 })}
                 {working && (
-                    <div className="flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground"><Spinner size="xs" /> An agent is working in this thread…</div>
+                    <div className="flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground"><Spinner size="xs" /> {t('artifacts.agentWorking')}</div>
                 )}
             </div>
         </div>
@@ -123,6 +126,7 @@ export function ArtifactsSummary({ groups, working, onOpenFiles, entries, onFold
     onFold: (file: { assetId: string; path: string }) => void
     folding: boolean
 }) {
+    const { t } = useI18n()
     return (
         <div className="mt-1.5 flex min-w-0 items-center gap-2 px-1">
             {/* Exception (kit/button): a line of metadata styled like the reply count, not an action
@@ -130,15 +134,15 @@ export function ArtifactsSummary({ groups, working, onOpenFiles, entries, onFold
                 file list widened the thread and it scrolled sideways. It opens the files pane. */}
             <Pressable
                 onClick={onOpenFiles}
-                title="Show the files changed here"
+                title={t('artifacts.showFilesChanged')}
                 className="flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left text-xs text-ink-secondary transition-colors hover:text-foreground"
             >
                 <FileText className="size-3 shrink-0" />
                 {groups.length === 0 ? (
-                    <span>No files changed here yet</span>
+                    <span>{t('artifacts.noFilesChanged')}</span>
                 ) : (
                     <span className="min-w-0 truncate">
-                        <span className="font-semibold">{groups.length} {groups.length === 1 ? 'file' : 'files'} changed here</span>
+                        <span className="font-semibold">{groups.length === 1 ? t('artifacts.oneFileChanged') : t('artifacts.manyFilesChanged', { count: groups.length })}</span>
                         <span> · {groups.map((g) => g.assetPath).join(', ')}</span>
                     </span>
                 )}

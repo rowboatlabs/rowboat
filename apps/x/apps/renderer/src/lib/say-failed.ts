@@ -1,4 +1,5 @@
 import { toast } from '@/components/kit/toast'
+import { t } from '@/i18n'
 
 // Failures that say so (2026-12-11, "behaviour" in rowboat, part 2): about 25
 // things a person does on the Local screens (saving a note, sending, renaming or
@@ -45,7 +46,7 @@ export function sayUncaughtWriteFailures(target: Window = window): () => void {
         const call = REMOTE.exec(message)
         if (!call || !WRITE_VERB.test(call[2]!)) return
         const why = reasonOf(event.reason)
-        toast.error('That did not work', why ? { description: why } : undefined)
+        toast.error(t('common.actionFailed'), why ? { description: why } : undefined)
     }
     target.addEventListener('unhandledrejection', listener)
     return () => target.removeEventListener('unhandledrejection', listener)
