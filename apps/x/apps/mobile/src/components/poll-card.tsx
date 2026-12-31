@@ -72,12 +72,15 @@ export function PollCard({ message, poll, me, onVote, onRemoveVote, onEndPoll }:
 }) {
   const colors = useColors();
   const [now, setNow] = useState(() => new Date());
+  const closed = pollClosed(poll, now);
+  // Ticks only while the poll is open (2026-12-24): a closed one's card has no countdown,
+  // and every poll scrolled past redrew its row twice a minute for nothing.
   useEffect(() => {
+    if (closed) return;
     const t = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(t);
-  }, []);
+  }, [closed]);
 
-  const closed = pollClosed(poll, now);
   const mine = myPollVotes(poll, me);
   const voted = mine.length > 0;
   const [peeking, setPeeking] = useState(false);
