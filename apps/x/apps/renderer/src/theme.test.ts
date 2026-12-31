@@ -24,6 +24,8 @@ const EXEMPT: Record<string, string> = {
     'components/product-tour.tsx': "the tour's sea-voyage artwork: waves, the chart, the boat",
     'components/pptx/canvas.tsx': "the user's slides, in the deck's own colours",
     'components/pptx/text-dom.ts': "the deck's own fonts",
+    'lib/huddle-board.ts': "what the agent draws on the user's whiteboard, in Excalidraw's own palette and sizes",
+    'components/spaces/huddle-board.tsx': "the picture of the user's whiteboard the agent is shown, on the board's white paper",
 }
 
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose'

@@ -1,6 +1,6 @@
 import { HUDDLE_TITLE_PREFIX, huddleTaskStatuses, parseHuddleTasks, withHuddleMore } from '@x/shared/dist/huddle-tasks.js';
 import { mentionToken } from '@x/shared/dist/spaces.js';
-import { quoteIsTheirs, type HuddleItem, type HuddleLine, type HuddleTeamMember, type HuddleToolEvent, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
+import { HuddleBoardShape, quoteIsTheirs, type HuddleItem, type HuddleLine, type HuddleTeamMember, type HuddleToolEvent, type HuddleTurnRequest } from '@x/shared/dist/huddle.js';
 import { z } from 'zod';
 import { agentOnlyMcpToolNames, mcpTools, readOnlyMcpToolNames, spaceWorkWithheldToolNames, type Message } from '@rowboat/spaces-protocol';
 import type { SpacesClient } from './client.js';
@@ -186,6 +186,32 @@ export function huddleTools({ input, lines, client, emit, now = Date.now }: Hudd
             },
         }),
     };
+    // The whiteboard in a GPT-Live call (2026-12-24, Arjun: "the agent can draw back as well"). The
+    // backend says what to draw in simple shapes and the window adds them to the open board, which
+    // saves and syncs them as it does anyone's drawing. Raw Excalidraw elements are long and easy to
+    // get wrong, so the model never writes them.
+    if (input.board) {
+        let drawn = 0;
+        list.draw_on_board = tool({
+            description: 'Draw on the whiteboard open in the call: boxes, ellipses, diamonds, text, and arrows between shapes. Use it when they ask you to draw, sketch, add to or fix something on the board. Coordinates are the board\'s own, as the board\'s shape list gives them; leave x and y out to have it placed in free space beside what is there.',
+            inputSchema: z.object({
+                shapes: z.array(HuddleBoardShape.extend({
+                    kind: HuddleBoardShape.shape.kind.describe('box, ellipse or diamond: a shape, with its words in text. text: words on their own. arrow: from one shape to another'),
+                    ref: z.string().optional().describe('A short name for this shape, so an arrow in this same drawing can point at it'),
+                    from: z.string().optional().describe("An arrow's start: a ref from this drawing, or the id of a shape on the board"),
+                    to: z.string().optional().describe("An arrow's end: a ref from this drawing, or the id of a shape on the board"),
+                })).min(1).max(40),
+                label: z.string().min(1).describe('What you drew, in a few words, like "the login flow"'),
+            }),
+            execute: async ({ shapes, label }) => {
+                if (drawn++ >= 2) return 'Enough drawing for one turn.';
+                const bad = shapes.find((s) => (s.kind === 'arrow' ? !s.from || !s.to : s.kind === 'text' && !s.text?.trim()));
+                if (bad) return bad.kind === 'arrow' ? 'Not drawn: every arrow needs from and to.' : 'Not drawn: text needs its words.';
+                emit({ type: 'draw', label: clip(label.trim(), 120), shapes });
+                return `Drawn on the board: ${clip(label.trim(), 120)}. Say in a few words what you drew.`;
+            },
+        });
+    }
     const where = input.where;
     if (!client || !where) return list;
 

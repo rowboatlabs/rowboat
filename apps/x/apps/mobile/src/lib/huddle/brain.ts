@@ -97,7 +97,9 @@ export async function huddleTurn(
     },
   });
   const specs = Object.entries(tools).map(([name, tool]) => toolSpec(name, tool));
-  const messages: ChatMessage[] = [{ role: 'system', content: turn.system }, ...turn.messages];
+  // The phone sends no whiteboard (2026-12-24), so every message is words; one with a picture would be its text.
+  const words = turn.messages.map((m): ChatMessage => (typeof m.content === 'string' ? { role: m.role, content: m.content } : { role: m.role, content: m.content.map((p) => (p.type === 'text' ? p.text : '')).join('') }));
+  const messages: ChatMessage[] = [{ role: 'system', content: turn.system }, ...words];
   const said: string[] = [];
   for (let step = 0; step < MAX_STEPS; step++) {
     const last = step === MAX_STEPS - 1;

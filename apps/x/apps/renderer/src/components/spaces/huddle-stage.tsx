@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, ChevronUp, CircleAlert, ListX, Mic, MicOff, Phone, Search } from 'lucide-react'
+import { Check, ChevronUp, CircleAlert, ListX, Mic, MicOff, PenTool, Phone, Search } from 'lucide-react'
 import type { HuddleItem, HuddleLine } from '@x/shared/dist/huddle.js'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { Button, Pressable, RowButton, TextButton } from '@/components/kit/button'
@@ -84,6 +84,11 @@ export type HuddleStageProps = {
      * were last talking to, or tapped, and who answers when it isn't plain who should.
      */
     group?: { members: ReadonlyArray<{ id: string; name: string }>; focus?: string; talking: string | null; onFocus: (id: string) => void; orgId?: string; self?: HuddleSelf }
+    /**
+     * The call's whiteboard (2026-12-24, Arjun: "whiteboard something while I'm on the call"): a button by
+     * mute, and while it is open the board fills the window with the call in a column beside it.
+     */
+    board?: { open: boolean; onToggle: () => void; pane: ReactNode }
 }
 
 // Each connect step's words stay up at least this long, so a step that finishes at once (the mic, most
@@ -120,7 +125,10 @@ function useSteady<T>(value: T, ms: number): T {
 
 export function HuddleStage(props: HuddleStageProps) {
     const { agentId, agentName, status, started, muted, clock, checks, items } = props
-    const wide = useHuddleWide()
+    // With the board open the call is a column beside it, laid out as the small window is.
+    const fullView = useHuddleWide()
+    const beside = !!props.board?.open && fullView
+    const wide = fullView && !beside
     const [open, setOpen] = useState(false)
     // The panel has room in full view, so there it starts open.
     const [panel, setPanel] = useState(true)
@@ -164,6 +172,21 @@ export function HuddleStage(props: HuddleStageProps) {
     )
     const time = <span className="px-1 text-sm tabular-nums text-muted-foreground" title="Huddles end at 30 minutes." aria-label={`${clock} left`}>{clock}</span>
 
+    if (beside) {
+        return (
+            <div className="flex min-h-0 flex-1 flex-col">
+                <HuddleTitleBar right={time} />
+                <div className="flex min-h-0 flex-1 gap-3 px-3 pb-3">
+                    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-3xl border border-border bg-background">{props.board?.pane}</div>
+                    <div className="flex min-h-0 w-[380px] shrink-0 flex-col">
+                        {stage}
+                        <Controls started={started} muted={muted} onMute={props.onMute} onHangUp={props.onHangUp} board={props.board} className="py-5" />
+                    </div>
+                </div>
+            </div>
+        )
+    }
+
     if (!wide) {
         return (
             <div className="flex min-h-0 flex-1 flex-col">
@@ -185,7 +208,7 @@ export function HuddleStage(props: HuddleStageProps) {
                         </motion.div>
                     )}
                 </section>
-                <Controls started={started} muted={muted} onMute={props.onMute} onHangUp={props.onHangUp} className="py-6" />
+                <Controls started={started} muted={muted} onMute={props.onMute} onHangUp={props.onHangUp} board={props.board} className="py-6" />
             </div>
         )
     }
@@ -203,7 +226,7 @@ export function HuddleStage(props: HuddleStageProps) {
             />
             <div className={cn('huddle-move flex min-h-0 flex-1 flex-col transition-[padding]', panel ? 'pr-[400px]' : 'pr-0')}>
                 {stage}
-                <Controls wide started={started} muted={muted} onMute={props.onMute} onHangUp={props.onHangUp} className="pb-9 pt-5" />
+                <Controls wide started={started} muted={muted} onMute={props.onMute} onHangUp={props.onHangUp} board={props.board} className="pb-9 pt-5" />
             </div>
             <AnimatePresence initial={false}>
                 {panel && (
@@ -343,7 +366,7 @@ export function Started({ items, onOpenThread, tooltip = 'Opens in the main wind
 }
 
 /** Mute and hang up. */
-function Controls({ wide, started, muted, onMute, onHangUp, className }: { wide?: boolean; started: boolean; muted: boolean; onMute: () => void; onHangUp: () => void; className?: string }) {
+function Controls({ wide, started, muted, onMute, onHangUp, board, className }: { wide?: boolean; started: boolean; muted: boolean; onMute: () => void; onHangUp: () => void; board?: HuddleStageProps['board']; className?: string }) {
     const round = cn('grid place-items-center rounded-full transition-colors disabled:opacity-40', wide ? 'size-16' : 'size-14')
     const icon = wide ? 'size-6' : 'size-[22px]'
     return (
@@ -360,6 +383,20 @@ function Controls({ wide, started, muted, onMute, onHangUp, className }: { wide?
             >
                 {muted ? <MicOff className={icon} strokeWidth={1.9} /> : <Mic className={icon} strokeWidth={1.9} />}
             </motion.button>
+            {board && (
+                <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.94 }}
+                    onClick={board.onToggle}
+                    disabled={!started}
+                    aria-label={board.open ? 'Close the whiteboard' : 'Whiteboard'}
+                    aria-pressed={board.open}
+                    title={board.open ? 'Close the whiteboard' : 'Whiteboard'}
+                    className={cn(round, board.open ? 'bg-foreground text-background' : 'bg-muted text-foreground hover:bg-[var(--huddle-pill)]')}
+                >
+                    <PenTool className={icon} strokeWidth={1.9} />
+                </motion.button>
+            )}
             <motion.button
                 type="button"
                 whileTap={{ scale: 0.94 }}

@@ -126,7 +126,7 @@ export interface BoardListing {
     path: string
 }
 
-export default function WhiteboardPane({ org, space, boardId, memberNames, active, boards, onSelectBoard, onCreateBoard, onClose }: {
+export default function WhiteboardPane({ org, space, boardId, memberNames, active, boards, onSelectBoard, onCreateBoard, onClose, onApi }: {
     org: OrgWithSpaces
     space: spaces.Space
     /** The board's ASSET ID — the collab channel, the frames and the snapshot saves all key on it. */
@@ -141,6 +141,11 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
     onCreateBoard: (path: string) => void
     /** Closes the board's column; the chat takes the width. */
     onClose: () => void
+    /**
+     * The editor, once the board has loaded, and null when it goes (2026-12-24): the huddle reads the
+     * board to show the agent and draws what the agent drew. Never before the snapshot is in the scene.
+     */
+    onApi?: (api: ExcalidrawImperativeAPI | null) => void
 }) {
     const { member, writable } = useSpaceAccess()
     const { resolvedTheme } = useTheme()
@@ -483,6 +488,15 @@ export default function WhiteboardPane({ org, space, boardId, memberNames, activ
         send({ t: 'scene_request', clientId: clientIdRef.current })
         send({ t: 'idle', clientId: clientIdRef.current, state: activeRef.current ? 'active' : 'idle' })
     }
+
+    // Excalidraw hands its API over from its constructor, during this render; the effect runs after.
+    const onApiRef = useRef(onApi)
+    useEffect(() => { onApiRef.current = onApi })
+    useEffect(() => {
+        if (load.phase !== 'ready' || !apiRef.current) return
+        onApiRef.current?.(apiRef.current)
+        return () => onApiRef.current?.(null)
+    }, [load.phase])
 
     useEffect(() => {
         if (load.phase !== 'ready') return

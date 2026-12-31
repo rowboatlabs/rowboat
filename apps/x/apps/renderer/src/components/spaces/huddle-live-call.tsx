@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import type { HuddleLine, HuddleTeamMember } from '@x/shared/dist/huddle.js'
 import { liveHistory, liveInstructions, liveOpener, withNames } from '@x/spaces-client/dist/huddle-live.js'
 import { callState } from '@x/spaces-client/dist/huddle-tools.js'
@@ -14,6 +14,12 @@ import { asksSomething, quickResult } from '@x/spaces-client/dist/huddle-live-re
 import { humanizeModelError } from '@/lib/billing-error'
 import { toast } from '@/components/kit/toast'
 import { waitUntil } from '@/lib/wait-until'
+import { useHuddleWide } from '@/hooks/use-huddle-wide'
+import { LoadingState } from '@/components/kit/page'
+import type { HuddleBoardHandle } from '@/components/spaces/huddle-board'
+
+// The whiteboard (2026-12-24) is the Excalidraw editor: its own chunk, loaded the first time it opens.
+const HuddleBoard = lazy(() => import('@/components/spaces/huddle-board'))
 
 // A huddle on GPT-Live (2026-12-02, exp/huddles-gpt-live, docs/huddles.md):
 // the same call as huddle-call.tsx, with OpenAI's GPT-Live as the voice. It
@@ -174,7 +180,20 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             hangUpRef.current()
         })()
     }, [])
-    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), ...(card ? { card } : {}), agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall })
+    // The whiteboard (2026-12-24, Arjun: "whiteboard something while I'm on the call, and the agent can see
+    // it … and the agent can draw back as well"): open beside the call in full view. Each handover takes a
+    // snapshot of it for the backend, and what the backend draws is added to it here.
+    const [boardOpen, setBoardOpen] = useState(false)
+    const [boardId, setBoardId] = useState<string | null>(null)
+    const boardOpenRef = useRef(false)
+    const boardRef = useRef<HuddleBoardHandle | null>(null)
+    const onDraw = useCallback((event: { label: string; shapes: Parameters<HuddleBoardHandle['draw']>[0] }) => {
+        const board = boardOpenRef.current ? boardRef.current : null
+        if (!board) return
+        const { skipped } = board.draw(event.shapes)
+        if (skipped > 0) console.info(`[huddle] whiteboard: ${skipped} arrows left out, an end was no shape`)
+    }, [])
+    const work = useHuddleWork({ orgId, ...(spaceId ? { spaceId } : {}), ...(card ? { card } : {}), agentId, agentName, ...(team ? { team } : {}), ...(warm === false ? { warm } : {}), linesRef, endedRef, onAnswer: (a) => answerArrivedRef.current(a), onDoing, onEndCall, onDraw })
     const { turnState, onEvent: onToolEvent, stopAll, checksRef } = work
 
     /** A handover: work out what was asked, do it, and send back what to say. */
@@ -195,11 +214,14 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             // The words it was handed over for may still be arriving.
             await Promise.all([before, waitUntil(() => heardToMsRef.current >= offsetMs - 200 || endedRef.current, WORDS_WAIT_MS)])
             if (endedRef.current) return
+            // The board as it is now, after the words they said about it.
+            const board = boardOpenRef.current && boardRef.current ? await boardRef.current.snapshot().catch(() => null) : null
             const { reply, events } = await window.ipc.invoke('spaces:huddleTurn', {
                 agentName, briefing: backendBriefing, turnId, backend: true,
                 lines: transcriptRef.current.final(),
                 ...(spaceId ? { where: { orgId, spaceId, agentId, ...(await cardRoot(card)) } } : {}),
                 ...turnState(Date.now()),
+                ...(board ? { board } : {}),
             })
             for (const event of events ?? []) onToolEvent(event)
             if (endedRef.current) return
@@ -473,6 +495,18 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
         return () => clearInterval(timer)
     }, [started])
 
+    const fullView = useHuddleWide()
+    const toggleBoard = () => {
+        const next = !boardOpen
+        boardOpenRef.current = next
+        setBoardOpen(next)
+        // The board needs the room: it opens the window to full view, where it sits beside the call.
+        if (next && !fullView) void window.ipc.invoke('huddle:setExpanded', { expanded: true }).catch(() => { /* Best effort: it shows once the window is wide */ })
+        tell('thinking', next
+            ? 'They opened a whiteboard in the call; it is on their screen. You can\'t see it: hand over when they ask about it or want something drawn on it.'
+            : 'They closed the whiteboard.')
+    }
+
     const toggleMute = () => {
         const next = !muted
         setMuted(next)
@@ -508,6 +542,17 @@ export function HuddleLiveCall({ orgId, spaceId, agentId, agentName, briefing, k
             onOpenThread={work.openThread}
             onMute={toggleMute}
             onHangUp={hangUp}
+            {...(spaceId ? {
+                board: {
+                    open: boardOpen,
+                    onToggle: toggleBoard,
+                    pane: boardOpen ? (
+                        <Suspense fallback={<LoadingState align="center" label="Opening board…" className="flex-1 justify-center" />}>
+                            <HuddleBoard orgId={orgId} spaceId={spaceId} agentName={agentName} boardId={boardId} onBoardId={setBoardId} onHandle={(h) => { boardRef.current = h }} onClose={toggleBoard} />
+                        </Suspense>
+                    ) : null,
+                },
+            } : {})}
         />
     )
 }

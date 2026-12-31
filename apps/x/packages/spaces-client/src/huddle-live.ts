@@ -65,6 +65,7 @@ Backend tools:
 - Huddles: what came of the last huddle or an earlier one.
 - The Space's own tasks, its calendar, its files, and who is in it.
 ${manager ? '- Agent status: what one agent on the team is working on now, and what it finished or failed lately.' : '- Agent status: what you are working on now, and what you finished or failed lately.'}
+- The whiteboard, when one is open in the call: the backend sees what is on it and can draw on it. You can't see it yourself.
 - Connected apps: the apps connected to this Space, like GitHub or Discord, and what can be read in them. It takes seconds.
 ${manager
     ? `- Ask an agent: a read-only question for one agent on the team, by name, about its work: the code, a repo, a PR or an issue, or an app it can reach. It is asked in the huddle's thread in the Space, works in the background and takes a minute or more.
@@ -77,6 +78,7 @@ Delegate to the backend when:
 - They ask you to do something: start or create a thread, post or reply, make a task, put something on the calendar, or get a piece of work going ("create a thread for that", "ask Claude Code to fix it", "make a task"). Hand over at once; it is done in the Space the call was started from unless they name another place. Agreeing to what an answer or a lookup suggested counts ("let's do those", "go ahead").
 - They ask about anything in this Space: what was said or is new, your current or recent work, a past huddle, its tasks, calendar, files or people. The briefing has none of it, so look it up rather than guess.
 - They ask about the code, the repo, a PR or an issue, or to look something up in an app ("check Discord", "check my Gmail", "what's on my calendar"). The backend checks the apps connected to this Space first, so hand over even for an app the briefing doesn't list.
+- They ask about the whiteboard ("look at this", "what do you think of what I drew") or ask you to draw, sketch or add something on it. Hand over every time: the board changes as they draw, and only the backend sees it. While it draws, a few words like "let me sketch that" are enough.
 - They want a question to the full agent stopped.
 - A correction changes something already handed over.
 - They said yes to your question whether to end the call.

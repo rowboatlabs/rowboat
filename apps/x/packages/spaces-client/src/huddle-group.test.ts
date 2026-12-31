@@ -58,7 +58,7 @@ describe('a group huddle', () => {
         const turn = talkerTurn({ agentName: 'both', briefing: 'brief', lines: [{ who: 'you', text: 'Hi' }, { who: 'agent', text: 'Hey.', speaker: mimi }, { who: 'you', text: 'Talk it over.' }], team, focus: 'A2', expect: 'reply' })!;
         expect(turn.system).toMatch(/^You write what the agents say on a live voice call/);
         expect(turn.messages[1]).toEqual({ role: 'assistant', content: '[mimi] Hey.' });
-        expect(turn.messages.some((m) => m.content.includes('They were last talking to mimi.'))).toBe(true);
+        expect(turn.messages.some((m) => typeof m.content === 'string' && m.content.includes('They were last talking to mimi.'))).toBe(true);
         // What they ask for is done in the call, as in any huddle (2026-12-19), by the one whose work it is.
         expect(turn.system).toContain('post_message in this Space');
         expect(turn.system).toContain('one of you asks who should take it');

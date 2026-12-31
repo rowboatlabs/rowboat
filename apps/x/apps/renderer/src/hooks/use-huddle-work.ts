@@ -25,7 +25,7 @@ const TOLD_BACK = 10
 // Shared with the phone since 2026-12-12 (spaces-client's huddle-live-tasks.ts).
 export { answerLine }
 
-export function useHuddleWork({ orgId, spaceId, card, agentId, agentName, team, focus, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall }: {
+export function useHuddleWork({ orgId, spaceId, card, agentId, agentName, team, focus, warm = true, linesRef, endedRef, onAnswer, onDoing, onEndCall, onDraw }: {
     orgId: string
     /** The Space the call was started from: its questions go in one thread there (2026-12-20). Absent, in a DM per agent. */
     spaceId?: string
@@ -47,11 +47,15 @@ export function useHuddleWork({ orgId, spaceId, card, agentId, agentName, team, 
     onDoing?: (check: HuddleCheck) => void
     /** The person said yes to ending the call: say goodbye, then hang up. */
     onEndCall?: () => void
+    /** The backend drew on the call's whiteboard (2026-12-24): add it to the open board. */
+    onDraw?: (event: Extract<HuddleToolEvent, { type: 'draw' }>) => void
 }) {
     const onAnswerRef = useRef(onAnswer)
     const onDoingRef = useRef(onDoing)
     const onEndCallRef = useRef(onEndCall)
+    const onDrawRef = useRef(onDraw)
     useEffect(() => {
+        onDrawRef.current = onDraw
         onAnswerRef.current = onAnswer
         onDoingRef.current = onDoing
         onEndCallRef.current = onEndCall
@@ -193,6 +197,12 @@ export function useHuddleWork({ orgId, spaceId, card, agentId, agentName, team, 
             return note('did', event.label)
         }
         if (event.type === 'end_call') return onEndCallRef.current?.()
+        if (event.type === 'draw') {
+            // Told back as done, so a handover GPT-Live makes twice doesn't draw it twice.
+            doneRef.current.push({ tool: 'draw_on_board', label: `Drew ${event.label} on the whiteboard`, quote: '' })
+            onDrawRef.current?.(event)
+            return note('did', `Drew ${event.label}`)
+        }
         const question = cancelCheck(event.questionId)
         if (question) note('stopped', `Stopped checking: ${question}`)
     }, [ask, cancelCheck, endedRef, linesRef])
