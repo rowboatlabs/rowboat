@@ -1,4 +1,5 @@
 import { SlackImportDialog } from './spaces/slack-import-preview'
+import { RailApps } from '@/components/spaces/apps/rail-apps'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Archive, Bell, Bot, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
@@ -57,7 +58,7 @@ const AGENTS_SHOWN = 5
  * Your personal link is pinned to the foot; the host adds your account row
  * under it (SpaceRail's `account`).
  */
-function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onChanged, renderDiscussions, showArchived = false, activeDiscussionCount }: {
+function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenActivity, onOpenAgents, agentsActive = false, onOpenApps, appsActive = false, activityActive = false, onChanged, renderDiscussions, showArchived = false, activeDiscussionCount }: {
     org: OrgWithSpaces
     /** Your threads across the org's spaces, sessions among them (2026-11-05); absent = no row. */
     activeSpace: SpaceSelection
@@ -78,6 +79,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     /** Your agents (2026-10-21); absent = no Agents header row or "Add an agent". */
     onOpenAgents?: (orgId: string) => void
     agentsActive?: boolean
+    /** The server's own apps (2026-12-26, harbor spec §8 Server apps); absent = no Apps section. */
+    onOpenApps?: (orgId: string) => void
+    appsActive?: boolean
     onOpenActivity?: (orgId: string) => void
     activityActive?: boolean
     onChanged: () => void
@@ -437,6 +441,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                 </SidebarMenu>
             </section>
 
+            {/* The server's own apps (2026-12-26, harbor spec §8 Server apps): the ones an admin turned on, then the page with all of them. */}
+            {onOpenApps && !selfIsGuest && <RailApps orgId={org.id} active={appsActive} onOpen={() => onOpenApps(org.id)} head={sectionHead('Apps')} />}
+
             <section aria-label="People" className="spaces-sec mt-3.5">
                 {sectionHead('People')}
                 <SidebarMenu className="mt-0.5 gap-0.5">
@@ -514,7 +521,7 @@ function RailCollapse({ id, open, children }: { id?: string, open: boolean, chil
 }
 
 /** The Spaces rail's navigation: the server-level rows, then the chat list; nested discussions are optional for legacy consumers. */
-export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onOpenDiscussion, renderActiveDiscussions, activeDiscussionCount = 0, showArchived = false, showDiscussions = true }: {
+export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenActivity, onOpenAgents, agentsActive = false, onOpenApps, appsActive = false, activityActive = false, onOpenDiscussion, renderActiveDiscussions, activeDiscussionCount = 0, showArchived = false, showDiscussions = true }: {
     org: OrgWithSpaces
     spaceId: string
     onOpenSpace: (orgId: string, spaceId: string) => void
@@ -528,6 +535,8 @@ export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSetting
     /** Every agent in the org (2026-10-21); absent = no row. */
     onOpenAgents?: (orgId: string) => void
     agentsActive?: boolean
+    onOpenApps?: (orgId: string) => void
+    appsActive?: boolean
     onOpenActivity?: (orgId: string) => void
     activityActive?: boolean
     onOpenDiscussion?: (spaceId: string, selection: RailSelection) => void
@@ -542,7 +551,7 @@ export function ServerSpaceNavigation({ org, spaceId, onOpenSpace, onOpenSetting
     // A column that fills its scroller, so the Invite row can sit at the foot.
     return <div className="spaces-rail-nav flex min-h-full flex-1 flex-col">
         <ChatList org={org} activeSpace={{ orgId: org.id, spaceId }} unread={unread} showArchived={showArchived} activeDiscussionCount={activeDiscussionCount}
-            onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenBrowse={onOpenBrowse} onOpenThread={onOpenThread} onOpenSpaceThreads={onOpenSpaceThreads} selectedThreadId={selectedThreadId} onOpenActivity={onOpenActivity} onOpenAgents={onOpenAgents} agentsActive={agentsActive} activityActive={activityActive} onChanged={() => void refresh()}
+            onOpenSpace={onOpenSpace} onOpenSettings={onOpenSettings} onOpenBrowse={onOpenBrowse} onOpenThread={onOpenThread} onOpenSpaceThreads={onOpenSpaceThreads} selectedThreadId={selectedThreadId} onOpenActivity={onOpenActivity} onOpenAgents={onOpenAgents} agentsActive={agentsActive} onOpenApps={onOpenApps} appsActive={appsActive} activityActive={activityActive} onChanged={() => void refresh()}
             renderDiscussions={showDiscussions && renderActiveDiscussions ? (id) => <SpaceDiscussions orgId={org.id} spaceId={id}
                 active={id === spaceId} activeCount={activeDiscussionCount} showArchived={showArchived} renderActive={renderActiveDiscussions}
                 onSelect={(selection) => onOpenDiscussion?.(id, selection)} /> : undefined} />

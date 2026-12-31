@@ -1,4 +1,4 @@
-import type { ActivityKind, ActivityPage, LinkPreview, Reporting, ThreadListing } from '@rowboat/spaces-protocol';
+import type { ActivityKind, ActivityPage, App, AppDataEntry, AppDataScope, AppPatch, AppVersion, NewApp, LinkPreview, Reporting, ThreadListing } from '@rowboat/spaces-protocol';
 import {
   routes,
   type AcceptInviteResult,
@@ -902,6 +902,54 @@ export class SpacesClient {
   /** The org's settings any member reads (api.ts getOrgSettings, 2026-10-19). */
   async getOrgSettings(): Promise<OrgSettings> {
     return (await this.request('GET', routes.getOrgSettings.path, routes.getOrgSettings.response)).settings;
+  }
+
+  // --- server apps (harbor spec §8 Server apps, 2026-12-26) -------------------
+
+  /** The org's apps, drafts included (api.ts listApps). */
+  async listApps(): Promise<App[]> {
+    return (await this.request('GET', routes.listApps.path, routes.listApps.response)).apps;
+  }
+
+  /** One version of an app with its document: the one turned on, else the newest, unless `version` names another (api.ts getApp). */
+  async getApp(appId: string, version?: number): Promise<{ app: App; version: AppVersion; html: string }> {
+    return this.request('GET', `/v1/apps/${encodeURIComponent(appId)}${version !== undefined ? `?version=${version}` : ''}`, routes.getApp.response);
+  }
+
+  async createApp(input: NewApp): Promise<App> {
+    return (await this.request('POST', routes.createApp.path, routes.createApp.response, { ...input, actingMode: 'direct' })).app;
+  }
+
+  /** The app's next version, a draft (api.ts updateApp). */
+  async updateApp(appId: string, patch: AppPatch): Promise<App> {
+    return (await this.request('POST', `/v1/apps/${encodeURIComponent(appId)}/versions`, routes.updateApp.response, { ...patch, actingMode: 'direct' })).app;
+  }
+
+  async deleteApp(appId: string): Promise<void> {
+    await this.request('DELETE', `/v1/apps/${encodeURIComponent(appId)}`, routes.deleteApp.response);
+  }
+
+  /** Turn one version on for everyone, or with null the app off; admin only (api.ts enableApp). */
+  async enableApp(appId: string, version: number | null): Promise<App> {
+    return (await this.request('PUT', `/v1/apps/${encodeURIComponent(appId)}/enabled`, routes.enableApp.response, { version, actingMode: 'direct' })).app;
+  }
+
+  /** One tool call an app makes for this member (api.ts callApp): refused unless the version lists the tool. */
+  async callApp(appId: string, version: number, tool: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }> {
+    return this.request('POST', `/v1/apps/${encodeURIComponent(appId)}/call`, routes.callApp.response, { version, tool, arguments: args });
+  }
+
+  async listAppData(appId: string, opts: { scope?: AppDataScope; key?: string } = {}): Promise<AppDataEntry[]> {
+    const query = new URLSearchParams({ ...(opts.scope ? { scope: opts.scope } : {}), ...(opts.key !== undefined ? { key: opts.key } : {}) }).toString();
+    return (await this.request('GET', `/v1/apps/${encodeURIComponent(appId)}/data${query ? `?${query}` : ''}`, routes.listAppData.response)).entries;
+  }
+
+  async setAppData(appId: string, key: string, value: unknown, scope?: AppDataScope): Promise<AppDataEntry> {
+    return (await this.request('PUT', `/v1/apps/${encodeURIComponent(appId)}/data/${encodeURIComponent(key)}`, routes.setAppData.response, { value, ...(scope ? { scope } : {}) })).entry;
+  }
+
+  async deleteAppData(appId: string, key: string, scope?: AppDataScope): Promise<void> {
+    await this.request('DELETE', `/v1/apps/${encodeURIComponent(appId)}/data/${encodeURIComponent(key)}${scope ? `?scope=${scope}` : ''}`, routes.deleteAppData.response);
   }
 
   /** The org's own OpenRouter key as an admin sees it (api.ts getOrgModelKey, 2026-12-20): its last characters and the model, or nothing. */

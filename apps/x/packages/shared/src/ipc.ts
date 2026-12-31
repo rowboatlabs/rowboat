@@ -4368,6 +4368,48 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), invitePolicy: z.enum(['members', 'admins']) }),
     res: z.object({ settings: z.custom<SpacesTypes.OrgSettings>() }),
   },
+  // Server apps (2026-12-26, harbor spec §8 Server apps): an org's own pages. Each is one Harbor call.
+  'spaces:listApps': {
+    req: z.object({ orgId: z.string() }),
+    res: z.object({ apps: z.array(z.custom<SpacesTypes.App>()) }),
+  },
+  'spaces:getApp': {
+    req: z.object({ orgId: z.string(), appId: z.string(), version: z.number().int().positive().optional() }),
+    res: z.object({ app: z.custom<SpacesTypes.App>(), version: z.custom<SpacesTypes.AppVersion>(), html: z.string() }),
+  },
+  'spaces:createApp': {
+    req: z.object({ orgId: z.string(), app: z.custom<SpacesTypes.NewApp>() }),
+    res: z.object({ app: z.custom<SpacesTypes.App>() }),
+  },
+  'spaces:updateApp': {
+    req: z.object({ orgId: z.string(), appId: z.string(), patch: z.custom<SpacesTypes.AppPatch>() }),
+    res: z.object({ app: z.custom<SpacesTypes.App>() }),
+  },
+  'spaces:deleteApp': {
+    req: z.object({ orgId: z.string(), appId: z.string() }),
+    res: z.object({}),
+  },
+  'spaces:enableApp': {
+    req: z.object({ orgId: z.string(), appId: z.string(), version: z.number().int().positive().nullable() }),
+    res: z.object({ app: z.custom<SpacesTypes.App>() }),
+  },
+  // What an app's page asks for through its frame (components/spaces/apps/app-host.ts): a tool call as the person, and the app's storage.
+  'spaces:callApp': {
+    req: z.object({ orgId: z.string(), appId: z.string(), version: z.number().int().positive(), tool: z.string(), arguments: z.record(z.string(), z.unknown()) }),
+    res: z.object({ text: z.string(), isError: z.boolean() }),
+  },
+  'spaces:listAppData': {
+    req: z.object({ orgId: z.string(), appId: z.string(), scope: z.enum(['shared', 'mine']).optional(), key: z.string().optional() }),
+    res: z.object({ entries: z.array(z.custom<SpacesTypes.AppDataEntry>()) }),
+  },
+  'spaces:setAppData': {
+    req: z.object({ orgId: z.string(), appId: z.string(), key: z.string(), value: z.unknown(), scope: z.enum(['shared', 'mine']).optional() }),
+    res: z.object({ entry: z.custom<SpacesTypes.AppDataEntry>() }),
+  },
+  'spaces:deleteAppData': {
+    req: z.object({ orgId: z.string(), appId: z.string(), key: z.string(), scope: z.enum(['shared', 'mine']).optional() }),
+    res: z.object({}),
+  },
   // The org's own OpenRouter key (2026-12-20, harbor spec §8 The space agent): admin only.
   // The key goes up once and never comes back: what is read is its last characters and the model.
   'spaces:getOrgModelKey': {

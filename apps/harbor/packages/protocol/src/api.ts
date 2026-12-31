@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { App, AppDataEntry, AppDataKey, AppDataScope, AppId, AppPatch, AppVersion, NewApp } from './app.js';
 import { SlackSuggestion, ReviewSlackSuggestion, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview } from './slack-import.js';
 import { BlobInfo } from './blob.js';
 import {
@@ -2707,6 +2708,107 @@ export const routes = {
       agentName: z.string().min(1).max(64).optional(),
     }),
     response: z.object({ text: z.string(), isError: z.boolean() }),
+  },
+
+  // --- server apps (spec §8 Server apps, 2026-12-26) ------------------------
+  /**
+   * The org's apps, drafts included, newest change first: any member who
+   * browses the org, person or agent. A guest is told of none.
+   */
+  listApps: {
+    method: 'GET',
+    path: '/v1/apps',
+    response: z.object({ apps: z.array(App) }),
+  },
+  /**
+   * Make an app: its first version, a draft. `tools` names the agent-face
+   * tools it may call, each one an app may be given (mcp.ts `appToolNames`).
+   */
+  createApp: {
+    method: 'POST',
+    path: '/v1/apps',
+    request: NewApp.extend({ actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ app: App }),
+  },
+  /** One version of an app with its document: the one turned on, else the newest, unless `version` names another. */
+  getApp: {
+    method: 'GET',
+    path: '/v1/apps/:appId',
+    params: z.object({ appId: AppId }),
+    query: z.object({ version: z.coerce.number().int().positive().optional() }),
+    response: z.object({ app: App, version: AppVersion, html: z.string() }),
+  },
+  /**
+   * The app's next version: the newest one with what is sent changed. It is
+   * a draft; the version turned on stays as it is. Nothing changed is a no-op.
+   */
+  updateApp: {
+    method: 'POST',
+    path: '/v1/apps/:appId/versions',
+    params: z.object({ appId: AppId }),
+    request: AppPatch.extend({ actingMode: ActingMode, agentName: z.string().max(64).optional() }),
+    response: z.object({ app: App }),
+  },
+  /** Delete an app with its versions and what it stored: an admin, or whoever made it. */
+  deleteApp: {
+    method: 'DELETE',
+    path: '/v1/apps/:appId',
+    params: z.object({ appId: AppId }),
+    response: z.object({}),
+  },
+  /**
+   * Turn one version on for every member, or with `version: null` turn the
+   * app off: an admin, a person acting directly. Not an agent-face tool: it
+   * is a person's OK that a page may act as whoever opens it.
+   */
+  enableApp: {
+    method: 'PUT',
+    path: '/v1/apps/:appId/enabled',
+    params: z.object({ appId: AppId }),
+    request: z.object({ version: z.number().int().positive().nullable(), actingMode: ActingMode }),
+    response: z.object({ app: App }),
+  },
+  /**
+   * One tool call an app makes for the person using it, answered as
+   * `callTool` answers. `version` is the version they have open; the tool
+   * must be one that version lists. The act is the caller's, through their
+   * agent, with the app's name as the "via" label. People only: an app is a
+   * page a person is looking at.
+   */
+  callApp: {
+    method: 'POST',
+    path: '/v1/apps/:appId/call',
+    params: z.object({ appId: AppId }),
+    request: z.object({
+      version: z.number().int().positive(),
+      tool: z.string().min(1).max(64),
+      arguments: z.record(z.string(), z.unknown()).optional(),
+    }),
+    response: z.object({ text: z.string(), isError: z.boolean() }),
+  },
+  /** What an app has stored, in the store everyone shares or the caller's own; one key when `key` is given. */
+  listAppData: {
+    method: 'GET',
+    path: '/v1/apps/:appId/data',
+    params: z.object({ appId: AppId }),
+    query: z.object({ scope: AppDataScope.optional(), key: AppDataKey.optional() }),
+    response: z.object({ entries: z.array(AppDataEntry) }),
+  },
+  /** Store a JSON value under a key. The last write wins. */
+  setAppData: {
+    method: 'PUT',
+    path: '/v1/apps/:appId/data/:key',
+    params: z.object({ appId: AppId, key: AppDataKey }),
+    request: z.object({ value: z.unknown(), scope: AppDataScope.optional() }),
+    response: z.object({ entry: AppDataEntry }),
+  },
+  /** Remove a key. Idempotent. */
+  deleteAppData: {
+    method: 'DELETE',
+    path: '/v1/apps/:appId/data/:key',
+    params: z.object({ appId: AppId, key: AppDataKey }),
+    query: z.object({ scope: AppDataScope.optional() }),
+    response: z.object({}),
   },
 
   // --- live ----------------------------------------------------------------

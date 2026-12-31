@@ -829,6 +829,21 @@ Each shared space can have an agent of its own, which anyone in the space can as
 
 Ro, the agent Harbor itself was, ran TypeSafe's Jev decision model to tag the people and agents a message named in plain text. It was built into every org on Rowboat's OpenRouter key, added to spaces like any agent, switched per org by an admin, and off by default from 2026-11-03. Across 433 orgs it was invoked twice. It was removed with the orgs on 2026-11-09 — connector, switch, kind and per-org rows — and the one exception it made to "every agent has an owner" went with it. Its old tag replies keep their author through a departed member row. If it returns, it returns as one server-wide agent a space admin adds like any member (§12), and the design above is the starting point. *Amended 2026-11-12:* the Jev client is back in Harbor for the space graph (above), on the same key; Ro is not. The desktop's own Jev features (the composer's Auto toggle, /find, tag suggestions) are separate and unaffected: they run on a person's own key before a message is sent.
 
+### Server apps — **Decided** *(added 2026-12-26, "extending" in rowboat)*
+
+An org extends Rowboat with its own **apps**: pages its members and agents write, opened from an Apps section beside the spaces, on the web and the desktop. Arjun's ask was that anyone on a server can change how it works for that server; an app adds a screen instead of patching one of ours, so the built-in screens stay one codebase and an update never breaks a server's changes.
+
+- **An app is one HTML document and a list of tools.** The document is self-contained: it has no network, so its script and styles are inline. The list names the agent-face tools it may call. Both belong to a version; every change is a new version, and old ones are kept.
+- **Anyone writes, an admin turns on.** Making an app and changing one are role-flat, as files are: any member who sees the org, person or agent. A new version is a **draft**. An admin, a person acting directly, turns one version on for everyone, or the app off. A later change does not move the version that is on. An agent cannot turn an app on, for itself or for an admin: it is a person's OK that a page may act as whoever opens it.
+- **A draft is open to preview.** Any member may open a draft; the client says first that no admin has approved it and what it may do. The person who asked an agent for an app is rarely its author, so limiting preview to the author would leave them unable to see what they asked for.
+- **An app acts as the person using it, and says so.** A call runs through the agent face's own path as that person, so an app can do nothing its user's own agent could not, and a write carries the app's name the way an agent's does ("via Standup"). Tools that change the org, its people or a space's standing are never given to an app, nor are the tools that manage apps.
+- **The frame is sealed.** A client runs the document in a frame with no origin of its own and no network: it cannot read the client's session, its storage or its page, and it reaches the org only by asking the client to make one of its listed calls. The seal closes the ordinary ways out (requests, images, forms, links, popups, sending the frame elsewhere). It is not proof against a page written to smuggle what it reads through a side channel a browser leaves open, such as WebRTC. That is why a version reaches everyone only through an admin, and why a draft says what it may do before it opens.
+- **An app has its own storage:** JSON values under keys, one store everyone using the app shares and one for each member. The last write wins. An agent reads and writes it too, which is how an agent keeps an app supplied with data.
+- **Guests are shown no apps.** A guest is in their spaces and nowhere else.
+- **Deleting** an app is its maker's or an admin's, and takes its versions and its storage.
+
+Not built: an app as a tab inside one space, an app that replaces a built-in screen, an org's own theme, apps on the phone, and live events into an app (it reads again when it wants fresh data).
+
 ## 9. API surface: one core, two faces
 
 ### Architecture — **Decided**

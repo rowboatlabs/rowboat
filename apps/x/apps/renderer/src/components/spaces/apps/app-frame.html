@@ -1,0 +1,118 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  The frame a server app runs in (harbor spec §8 Server apps, 2026-12-26).
+
+  The client loads this page in a sandboxed iframe with no origin of its own,
+  hands it one app's document, and this page becomes that document. What is
+  here is the whole of what an app can reach:
+
+  - No network. The policy below allows inline script and style and nothing
+    remote, and a page written with document.write keeps the policy of the
+    page that wrote it. So an app cannot send what it reads anywhere.
+  - No session. With no origin, the frame has no cookies, no storage and no
+    way into the page around it.
+  - One door: window.rowboat, which asks the page around it (app-host.ts) to
+    make a call. That page, not this one, decides whether it may.
+
+  The same text is served to the web app and the desktop, by vite.config.ts's
+  appFrame(). Where the host can set headers (vercel.json, the desktop's app://
+  protocol) it repeats this policy with `sandbox`, which a meta tag cannot say.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'">
+<title>App</title>
+</head>
+<body>
+<script>
+(function () {
+  'use strict';
+  // Sealed, or nothing: opened as a page of its own, or in a frame that kept
+  // its origin, this would run an app's script with the client's origin.
+  if (window.origin !== 'null' || window.parent === window) return;
+
+  var host = window.parent;
+  var context = null;
+  var pending = new Map();
+  var themeListeners = [];
+  var nextId = 1;
+
+  function send(message) {
+    message.rowboatApp = 1;
+    // The frame has no origin to be addressed by, and is told none: what it sends is a request, never a secret.
+    host.postMessage(message, '*');
+  }
+
+  function request(method, params) {
+    return new Promise(function (resolve, reject) {
+      var id = nextId++;
+      pending.set(id, { resolve: resolve, reject: reject });
+      send({ type: 'request', id: id, method: method, params: params });
+    });
+  }
+
+  function showTheme(theme) {
+    var root = document.documentElement;
+    if (!root) return;
+    root.setAttribute('data-theme', theme);
+    root.style.colorScheme = theme;
+  }
+
+  function onMessage(event) {
+    if (event.source !== host) return;
+    var message = event.data;
+    if (!message || message.rowboatApp !== 1) return;
+    if (message.type === 'init') {
+      if (!context) start(message);
+    } else if (message.type === 'response') {
+      var waiting = pending.get(message.id);
+      if (!waiting) return;
+      pending.delete(message.id);
+      if (message.ok) waiting.resolve(message.result);
+      else waiting.reject(new Error(String(message.error || 'The call failed')));
+    } else if (message.type === 'theme' && context) {
+      context.theme = message.theme;
+      showTheme(message.theme);
+      themeListeners.slice().forEach(function (listener) {
+        try { listener(message.theme); } catch (err) { console.error(err); }
+      });
+    }
+  }
+
+  function store(mine) {
+    return mine && mine.mine === true;
+  }
+
+  function start(message) {
+    context = message.context;
+    var api = {
+      context: context,
+      call: function (tool, args) {
+        return request('call', { tool: String(tool), args: args === undefined ? {} : args });
+      },
+      onTheme: function (listener) {
+        if (typeof listener === 'function') themeListeners.push(listener);
+      },
+      data: Object.freeze({
+        get: function (key, opts) { return request('data.get', { key: String(key), mine: store(opts) }); },
+        set: function (key, value, opts) { return request('data.set', { key: String(key), value: value, mine: store(opts) }); },
+        delete: function (key, opts) { return request('data.delete', { key: String(key), mine: store(opts) }); },
+        list: function (opts) { return request('data.list', { mine: store(opts) }); },
+      }),
+    };
+    Object.defineProperty(window, 'rowboat', { value: Object.freeze(api), writable: false, configurable: false });
+    // Become the app's document. open() keeps this page's window, its globals and its policy, and drops its listeners.
+    document.open();
+    window.addEventListener('message', onMessage);
+    document.write(String(message.html));
+    document.close();
+    showTheme(context.theme);
+  }
+
+  window.addEventListener('message', onMessage);
+  send({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

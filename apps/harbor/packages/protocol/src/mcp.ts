@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SlackSuggestion, ReviewSlackSuggestion, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput } from './slack-import.js';
 import { MENTION_GRAMMAR } from './mentions.js';
+import { APP_AUTHORING_GUIDE, App, AppDataEntry, AppDataKey, AppDataScope, AppId, AppPatch, AppVersion, NewApp } from './app.js';
 import { ActivityKind, NewPoll, ThreadListing } from './api.js';
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
@@ -1526,6 +1527,76 @@ export const deleteAgent = tool({
   output: SuperAgentResult,
 });
 
+// --- server apps (spec §8 Server apps, 2026-12-26) ------------------------------
+
+export const listApps = tool({
+  name: 'list_apps',
+  description:
+    "The org's apps: custom pages its members and agents wrote, opened from the Apps section beside the spaces. " +
+    'Each has `latest`, its newest version, and `enabled`, the version an admin turned on for everyone (absent: ' +
+    'the app is a draft only shown under Apps → All apps). Not the apps a space connects to (list_connection_apps).',
+  input: z.object({}),
+  output: z.object({ apps: z.array(App) }),
+});
+
+export const readApp = tool({
+  name: 'read_app',
+  description:
+    "One version of an app with its HTML document: the one turned on, else the newest, unless `version` names " +
+    'another. Read the newest version before you change an app.',
+  input: z.object({ appId: AppId, version: z.number().int().positive().optional() }),
+  output: z.object({ app: App, version: AppVersion, html: z.string() }),
+});
+
+export const createApp = tool({
+  name: 'create_app',
+  description:
+    'Make an app for this org: a custom page every member can open beside the spaces, for anything the built-in ' +
+    'screens do not do (a dashboard, a form, a tracker, another view of tasks or messages). ' + APP_AUTHORING_GUIDE +
+    ' A new app is a draft: anyone can preview it from Apps → All apps, and it is shown to everyone once an admin ' +
+    'turns it on, which only a person can do. Say so in your reply, and name the tools it uses.',
+  input: NewApp,
+  output: z.object({ app: App }),
+});
+
+export const updateApp = tool({
+  name: 'update_app',
+  description:
+    "Change an app: pass only what changes (name, description, icon, tools, html; an empty icon removes it). It " +
+    'makes a new version, a draft; the version an admin turned on stays live until an admin turns the new one on. ' +
+    'Nothing changed is a no-op. `html` replaces the whole document, so read_app first. ' + APP_AUTHORING_GUIDE,
+  input: AppPatch.extend({ appId: AppId }),
+  output: z.object({ app: App }),
+});
+
+export const deleteApp = tool({
+  name: 'delete_app',
+  description:
+    'Delete an app, with its versions and everything it stored, for everyone. An admin, or whoever made it. ' +
+    'It cannot be undone. Only when your person asked for it.',
+  input: z.object({ appId: AppId }),
+  output: z.object({}),
+});
+
+export const readAppData = tool({
+  name: 'read_app_data',
+  description:
+    "What an app has stored (the page's `rowboat.data`): JSON values under keys, in the store everyone shares " +
+    '(`scope: "shared"`, the default) or your person\'s own (`"mine"`). One key when `key` is given.',
+  input: z.object({ appId: AppId, scope: AppDataScope.optional(), key: AppDataKey.optional() }),
+  output: z.object({ entries: z.array(AppDataEntry) }),
+});
+
+export const writeAppData = tool({
+  name: 'write_app_data',
+  description:
+    "Store a JSON value under a key in an app's storage, where its page reads it with `rowboat.data.get(key)`: " +
+    'how you keep an app supplied with fresh data. `value: null` removes the key. The last write wins.',
+  input: z.object({ appId: AppId, key: AppDataKey, value: z.unknown(), scope: AppDataScope.optional() }),
+  output: z.object({ entry: AppDataEntry.optional() }),
+});
+
+
 export const mcpTools = [
   getSlackProfile, linkSlackProfile,
   previewSlackPeople, startSlackImport, listSlackSuggestions, reviewSlackSuggestion, listSlackImports, getSlackImport, retrySlackImport,
@@ -1618,6 +1689,13 @@ export const mcpTools = [
   deleteAgent,
   listMyInvocations,
   updateInvocation,
+  listApps,
+  readApp,
+  createApp,
+  updateApp,
+  deleteApp,
+  readAppData,
+  writeAppData,
 ] as const;
 
 /**
@@ -1681,4 +1759,29 @@ export const readOnlyMcpToolNames: ReadonlySet<string> = new Set([
   getInvocations.name,
   getOrgSettings.name,
   listMyInvocations.name,
+  listApps.name,
+  readApp.name,
+  readAppData.name,
 ]);
+
+/**
+ * Agent-face tools an app is never given (spec §8 Server apps, 2026-12-26):
+ * what changes the org, its people or a space's standing, what an agent does
+ * on its own key, Slack's imports, and the apps themselves. An app does what
+ * a member does inside the spaces they are in, and no more.
+ */
+export const appWithheldToolNames: ReadonlySet<string> = new Set([
+  ...agentOnlyMcpToolNames,
+  updateProfile.name, createSpace.name, deleteSpace.name, renameSpace.name, archiveSpace.name, unarchiveSpace.name,
+  setSpaceVisibility.name, setDefaultSpace.name, leaveSpace.name, addMembers.name, removeMember.name,
+  removeOrgMember.name, setMemberRole.name, setMemberGuest.name, setInvitePolicy.name, createInvite.name,
+  setSpaceAgent.name, setSpaceGraph.name, setAutonomy.name, setReportsTo.name,
+  createConnection.name, authorizeConnection.name, updateConnection.name, deleteConnection.name,
+  setSlackMirror.name, removeSlackMirror.name,
+  getSlackProfile.name, linkSlackProfile.name, previewSlackPeople.name, startSlackImport.name, listSlackSuggestions.name,
+  reviewSlackSuggestion.name, listSlackImports.name, getSlackImport.name, retrySlackImport.name, previewSlackImport.name,
+  listApps.name, readApp.name, createApp.name, updateApp.name, deleteApp.name, readAppData.name, writeAppData.name,
+]);
+
+/** The agent-face tools an app may list in its `tools`. */
+export const appToolNames: ReadonlySet<string> = new Set(mcpTools.map((t) => t.name).filter((name) => !appWithheldToolNames.has(name)));

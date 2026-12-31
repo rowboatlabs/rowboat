@@ -3,7 +3,7 @@ import path from 'path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { excalidrawAssets } from './vite.config'
+import { appFrame, excalidrawAssets } from './vite.config'
 
 // The Spaces web app (2026-10-09): the same renderer source, a second entry
 // (web.html → src/web/main.tsx) served from a domain instead of app://. So:
@@ -79,7 +79,8 @@ export function pinToDeployment(deploymentId: string | undefined): Plugin {
 
 export default defineConfig({
   base: '/',
-  plugins: [react(), tailwindcss(), excalidrawAssets(OUT_DIR), spaFallback(), pinToDeployment(DEPLOYMENT_ID)],
+  // appFrame before spaFallback: the fallback would answer the frame's page with web.html.
+  plugins: [react(), tailwindcss(), excalidrawAssets(OUT_DIR), appFrame(), spaFallback(), pinToDeployment(DEPLOYMENT_ID)],
   resolve: {
     // Linked workspace dependencies must share the renderer's React instance.
     dedupe: ['react', 'react-dom'],

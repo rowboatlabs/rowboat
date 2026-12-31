@@ -35,6 +35,7 @@ import { Spaces } from './core/spaces.js';
 import { SuperAgents, type CompleteSetupInput } from './core/super-agents.js';
 import { OrgModelKeys, type SetOrgModelKeyInput } from './core/model-key.js';
 import type { OpenRouterApi } from './openrouter.js';
+import { Apps } from './core/apps.js';
 import type { AddMembersInput, ArchiveSpaceInput, CreateInviteInput, RemoveMemberInput, RenameSpaceInput, SetDefaultSpaceInput, SetMemberGuestInput, SetMemberRoleInput, SetSpaceVisibilityInput, UpdateOrgSettingsInput } from './core/spaces.js';
 import type { ArchiveThreadInput, SetSessionInput, CreateTopicInput, DeleteMessageInput, EditMessageInput, EndPollInput, ManageTopicAction, NewMessage, PageOpts, ReactInput, VotePollInput } from './core/feed.js';
 import type { MarkReadInput, UnreadSnapshot } from './core/read-state.js';
@@ -73,6 +74,12 @@ import type {
   OrgModel,
   OrgModelKey,
   OrgSettings,
+  App,
+  AppDataEntry,
+  AppDataScope,
+  AppPatch,
+  AppVersion,
+  NewApp,
   UpdateProfile,
   AgentKey,
   AgentCredential,
@@ -149,6 +156,7 @@ export class HarborService {
   private readonly slack: Slack;
   private readonly spaceAgents: SpaceAgents;
   private readonly orgModelKeys: OrgModelKeys;
+  private readonly apps: Apps;
 
   constructor(
     store: Store,
@@ -188,6 +196,7 @@ export class HarborService {
     this.spaceAgents = new SpaceAgents(this.k, this.spaces, this.feed, this.reporting, options.checkInAfterMs !== undefined ? { checkInAfterMs: options.checkInAfterMs } : {});
     this.feed.attachCheckIns(this.spaceAgents);
     this.orgModelKeys = new OrgModelKeys(this.k);
+    this.apps = new Apps(this.k);
   }
 
   /** The kernel's clock, for code outside the core that stamps rows (connectors/host.ts). */
@@ -915,6 +924,39 @@ export class HarborService {
   clearAvatar(ctx: ActorCtx): Promise<Member> {
     return this.images.clearAvatar(ctx);
   }
+  // --- server apps (spec §8 Server apps, 2026-12-26) --------------------------
+
+  listApps(ctx: ActorCtx): Promise<App[]> {
+    return this.apps.list(ctx);
+  }
+  readApp(ctx: ActorCtx, appId: string, version?: number): Promise<{ app: App; version: AppVersion; html: string }> {
+    return this.apps.read(ctx, appId, version);
+  }
+  createApp(ctx: ActorCtx, input: NewApp & { actingMode: ActingMode; agentName?: string }): Promise<App> {
+    return this.apps.create(ctx, input);
+  }
+  updateApp(ctx: ActorCtx, appId: string, input: AppPatch & { actingMode: ActingMode; agentName?: string }): Promise<App> {
+    return this.apps.update(ctx, appId, input);
+  }
+  deleteApp(ctx: ActorCtx, appId: string): Promise<void> {
+    return this.apps.delete(ctx, appId);
+  }
+  enableApp(ctx: ActorCtx, appId: string, input: { version: number | null; actingMode: ActingMode }): Promise<App> {
+    return this.apps.enable(ctx, appId, input);
+  }
+  authorizeAppCall(ctx: ActorCtx, appId: string, version: number, tool: string): Promise<{ agentName: string }> {
+    return this.apps.authorizeCall(ctx, appId, version, tool);
+  }
+  listAppData(ctx: ActorCtx, appId: string, query: { scope?: AppDataScope | undefined; key?: string | undefined }): Promise<AppDataEntry[]> {
+    return this.apps.listData(ctx, appId, query);
+  }
+  setAppData(ctx: ActorCtx, appId: string, key: string, input: { value?: unknown; scope?: AppDataScope | undefined }): Promise<AppDataEntry> {
+    return this.apps.setData(ctx, appId, key, input);
+  }
+  deleteAppData(ctx: ActorCtx, appId: string, key: string, scope?: AppDataScope): Promise<void> {
+    return this.apps.deleteData(ctx, appId, key, scope);
+  }
+
   orgLogoUrl(ctx: ActorCtx, origin: string): Promise<string | undefined> {
     return this.images.orgLogoUrl(ctx, origin);
   }

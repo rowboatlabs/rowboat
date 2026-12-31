@@ -191,6 +191,7 @@ export function WebApp({ signInError }: { signInError: string | null }) {
                                 onOpenBrowse={(id) => go(id, { view: 'browse' })}
                                 onOpenAgents={(id) => go(id, { view: 'agents' })}
                                 onOpenChart={(id) => go(id, { view: 'chart' })}
+                                onOpenApps={(id) => go(id, { view: 'apps' })}
                                 navigation={{
                                     canBack: location.canBack,
                                     canForward: location.canForward,

@@ -220,6 +220,20 @@ async function listSpaceAssets(orgId: string, spaceId: string): Promise<Array<{ 
   return entries;
 }
 
+// The renderer's app-frame-policy.ts, which this process cannot import: the renderer's vercel.test.ts holds the two to
+// each other.
+const APP_FRAME_PATH = "/app-frame.html";
+const APP_FRAME_CSP = "sandbox allow-scripts allow-forms allow-modals allow-downloads; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'";
+
+function isAppFrame(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    return new URL(url).pathname === APP_FRAME_PATH;
+  } catch {
+    return false;
+  }
+}
+
 function registerAppProtocol() {
   protocol.handle("app", async (request) => {
     const url = new URL(request.url);
@@ -340,6 +354,15 @@ function registerAppProtocol() {
     }
 
     const filePath = path.join(rendererPath, urlPath);
+    // The frame a server app runs in (harbor spec §8 Server apps, 2026-12-26) goes out with its policy as a
+    // header, as the web sends it: `sandbox` keeps it without an origin however it is loaded.
+    if (urlPath === APP_FRAME_PATH) {
+      const page = await net.fetch(pathToFileURL(filePath).toString());
+      return new Response(page.body, {
+        status: page.status,
+        headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": APP_FRAME_CSP, "x-content-type-options": "nosniff" },
+      });
+    }
     return net.fetch(pathToFileURL(filePath).toString());
   });
 }
@@ -641,6 +664,12 @@ function createWindow(options: { startHidden?: boolean } = {}) {
   // navigation untouched so the embeds keep working.
   win.webContents.on("will-frame-navigate", (event) => {
     if (event.isMainFrame) return;
+    // A server app's frame goes nowhere (harbor spec §8 Server apps, 2026-12-26): a page that could send its frame
+    // to another address could send what it read along with it. The web app says the same with frame-src.
+    if (isAppFrame(event.frame?.url)) {
+      event.preventDefault();
+      return;
+    }
     if (!event.frame?.url.startsWith("app://workspace/") && !event.frame?.url.startsWith("app://space-document/")) return;
     if (routeExternalNavigation(event.url)) event.preventDefault();
   });

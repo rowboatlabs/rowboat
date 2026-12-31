@@ -1032,6 +1032,62 @@ export function buildHttpApp(deps: {
     const input = await body(c, routes.callConnectionTool.request);
     return reply(c, routes.callConnectionTool.response, await service.callConnectionTool(actor(c), spaceId, connectionId, input));
   });
+  // --- server apps (spec §8 Server apps, 2026-12-26) --------------------------
+  app.get(routes.listApps.path, async (c) => reply(c, routes.listApps.response, { apps: await service.listApps(actor(c)) }));
+  app.post(routes.createApp.path, async (c) => {
+    const input = await body(c, routes.createApp.request);
+    return reply(c, routes.createApp.response, { app: await service.createApp(actor(c), input) });
+  });
+  app.get(routes.getApp.path, async (c) => {
+    const { appId } = parseWith(routes.getApp.params, c.req.param());
+    const q = parseWith(routes.getApp.query, { ...(c.req.query('version') !== undefined ? { version: c.req.query('version') } : {}) });
+    return reply(c, routes.getApp.response, await service.readApp(actor(c), appId, q.version));
+  });
+  app.post(routes.updateApp.path, async (c) => {
+    const { appId } = parseWith(routes.updateApp.params, c.req.param());
+    const input = await body(c, routes.updateApp.request);
+    return reply(c, routes.updateApp.response, { app: await service.updateApp(actor(c), appId, input) });
+  });
+  app.delete(routes.deleteApp.path, async (c) => {
+    const { appId } = parseWith(routes.deleteApp.params, c.req.param());
+    await service.deleteApp(actor(c), appId);
+    return reply(c, routes.deleteApp.response, {});
+  });
+  app.put(routes.enableApp.path, async (c) => {
+    const { appId } = parseWith(routes.enableApp.params, c.req.param());
+    const input = await body(c, routes.enableApp.request);
+    return reply(c, routes.enableApp.response, { app: await service.enableApp(actor(c), appId, input) });
+  });
+  // An app's call is callTool's, once the app's own gate has passed: the same path /mcp takes, as the person
+  // using the app, labelled with the app's name.
+  app.post(routes.callApp.path, async (c) => {
+    const { appId } = parseWith(routes.callApp.params, c.req.param());
+    const input = await body(c, routes.callApp.request);
+    const who = actor(c);
+    const { agentName } = await service.authorizeAppCall(who, appId, input.version, input.tool);
+    const result = await runMcpTool(service, { memberId: who.memberId, actingMode: 'agent', agentName }, publicOrigin(c), input.tool, input.arguments ?? {});
+    return reply(c, routes.callApp.response, { text: result.content.map((part) => part.text).join('\n\n'), isError: result.isError === true });
+  });
+  app.get(routes.listAppData.path, async (c) => {
+    const { appId } = parseWith(routes.listAppData.params, c.req.param());
+    const q = parseWith(routes.listAppData.query, {
+      ...(c.req.query('scope') !== undefined ? { scope: c.req.query('scope') } : {}),
+      ...(c.req.query('key') !== undefined ? { key: c.req.query('key') } : {}),
+    });
+    return reply(c, routes.listAppData.response, { entries: await service.listAppData(actor(c), appId, q) });
+  });
+  app.put(routes.setAppData.path, async (c) => {
+    const { appId, key } = parseWith(routes.setAppData.params, c.req.param());
+    const input = await body(c, routes.setAppData.request);
+    return reply(c, routes.setAppData.response, { entry: await service.setAppData(actor(c), appId, key, input) });
+  });
+  app.delete(routes.deleteAppData.path, async (c) => {
+    const { appId, key } = parseWith(routes.deleteAppData.params, c.req.param());
+    const q = parseWith(routes.deleteAppData.query, { ...(c.req.query('scope') !== undefined ? { scope: c.req.query('scope') } : {}) });
+    await service.deleteAppData(actor(c), appId, key, q.scope);
+    return reply(c, routes.deleteAppData.response, {});
+  });
+
   // One agent-face tool, run as the caller through /mcp's own path (2026-12-10, the huddle's backend).
   // A person is never handed an agent-only tool, as /mcp never lists one to them.
   app.post(routes.callTool.path, async (c) => {

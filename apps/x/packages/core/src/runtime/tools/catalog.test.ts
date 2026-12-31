@@ -315,6 +315,13 @@ const HISTORICAL_KEY_ORDER = [
     "list_connection_tools",
     "call_connection_tool",
     "list_connection_calls",
+    "list_apps",
+    "read_app",
+    "create_app",
+    "update_app",
+    "delete_app",
+    "read_app_data",
+    "write_app_data",
     "spaces-upload-blob",
     "spaces-download-blob",
     "schedule_message",
@@ -486,6 +493,12 @@ describe("BuiltinTools permission audit", () => {
             restore_asset: "prompt",
             // Pinning changes what the whole space sees at the top of Files (2026-12-21).
             pin_asset: "prompt",
+            // Server apps (2026-12-26): a new version is a draft the whole server can open, and an
+            // app's shared data is what everyone using it sees. Listing and reading only read.
+            create_app: "prompt",
+            update_app: "prompt",
+            delete_app: "prompt",
+            write_app_data: "prompt",
             "spaces-upload-blob": "prompt",
             // Local: a scheduled send still lands in front of the team.
             schedule_message: "prompt",

@@ -1,4 +1,4 @@
-import type { ActivityKind, LinkPreview, SessionMark } from '@rowboat/spaces-protocol';
+import type { ActivityKind, App, AppDataEntry, AppVersion, LinkPreview, SessionMark } from '@rowboat/spaces-protocol';
 import type {
   CalendarEntry,
   ChartProposal,
@@ -272,6 +272,11 @@ export interface StoredSpaceBlob {
 }
 
 /** An image the whole org may read (core/images.ts): an avatar or the logo. */
+/** A version of an app as stored: what the wire says of it, and its document. */
+export interface StoredAppVersion extends AppVersion {
+  html: string;
+}
+
 export interface StoredOrgImage {
   hash: string;
   size: number;
@@ -695,6 +700,32 @@ export interface Store {
   getOrgLogo(): Promise<string | undefined>;
   /** null clears it. */
   setOrgLogo(hash: string | null, by: string, at: string): Promise<void>;
+
+  // server apps (spec §8 Server apps, 2026-12-26; org-scoped, core/apps.ts)
+  /** Every app, most recently changed first. */
+  listApps(): Promise<App[]>;
+  getApp(id: string): Promise<App | undefined>;
+  countApps(): Promise<number>;
+  /** One version with its document. */
+  getAppVersion(id: string, version: number): Promise<StoredAppVersion | undefined>;
+  /** The app and its first version, together. */
+  createApp(app: { id: string; createdBy: string; createdAt: string }, first: StoredAppVersion): Promise<void>;
+  /**
+   * The app's next version. In one transaction with the app's row locked,
+   * `next` is given the newest version and returns the one after it, or
+   * nothing when there is no change; so two changes made at once never lose
+   * one. Answers the version written, undefined for no change, or 'missing'.
+   */
+  addAppVersion(id: string, next: (latest: StoredAppVersion) => Omit<StoredAppVersion, 'version'> | undefined): Promise<StoredAppVersion | undefined | 'missing'>;
+  /** Which version every member is shown; null turns the app off. */
+  setAppEnabled(id: string, version: number | null, by: string, at: string): Promise<void>;
+  /** The app, its versions and what it stored. */
+  deleteApp(id: string): Promise<void>;
+  /** `owner` is '' for the store everyone shares, else a member's id. */
+  listAppData(appId: string, owner: string, key?: string): Promise<AppDataEntry[]>;
+  countAppData(appId: string, owner: string): Promise<number>;
+  putAppData(appId: string, owner: string, entry: AppDataEntry): Promise<void>;
+  deleteAppData(appId: string, owner: string, key: string): Promise<void>;
 
   // change log (append-only). ChangeSet.assetId is the lineage key: per-file
   // history is a filter instead of a chain walk.

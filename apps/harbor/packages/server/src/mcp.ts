@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, type ReadFormat, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type InvocationUpdate, type NewCalendarEntry } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, mcpTools, NewPoll, type AppDataScope, type AppPatch, type NewApp, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, type ReadFormat, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type InvocationUpdate, type NewCalendarEntry } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
@@ -363,6 +363,34 @@ async function dispatch(
     case 'set_member_guest': {
       const a = args as { memberId: string; guest: boolean };
       return { member: await service.setMemberGuest(ctx, a.memberId, { guest: a.guest, ...attribution }) };
+    }
+    case 'list_apps':
+      return { apps: await service.listApps(ctx) };
+    case 'read_app': {
+      const a = args as { appId: string; version?: number };
+      return service.readApp(ctx, a.appId, a.version);
+    }
+    case 'create_app':
+      return { app: await service.createApp(ctx, { ...(args as NewApp), ...attribution }) };
+    case 'update_app': {
+      const { appId, ...patch } = args as AppPatch & { appId: string };
+      return { app: await service.updateApp(ctx, appId, { ...patch, ...attribution }) };
+    }
+    case 'delete_app':
+      await service.deleteApp(ctx, (args as { appId: string }).appId);
+      return {};
+    case 'read_app_data': {
+      const a = args as { appId: string; scope?: AppDataScope; key?: string };
+      return { entries: await service.listAppData(ctx, a.appId, { scope: a.scope, key: a.key }) };
+    }
+    case 'write_app_data': {
+      const a = args as { appId: string; key: string; value?: unknown; scope?: AppDataScope };
+      // null removes the key, as the tool says: a stored null would be one more thing a page has to tell from absent.
+      if (a.value === null || a.value === undefined) {
+        await service.deleteAppData(ctx, a.appId, a.key, a.scope);
+        return {};
+      }
+      return { entry: await service.setAppData(ctx, a.appId, a.key, { value: a.value, scope: a.scope }) };
     }
     case 'get_org_settings':
       return { settings: await service.getOrgSettings(ctx) };

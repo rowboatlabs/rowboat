@@ -1,4 +1,4 @@
-import type { ActivityKind, Attribution, LinkPreview, SessionKind, SessionMark } from '@rowboat/spaces-protocol';
+import type { ActivityKind, App, AppDataEntry, AppVersion, Attribution, LinkPreview, SessionKind, SessionMark } from '@rowboat/spaces-protocol';
 import type { ActivityQuery, ActivityRow, StoredSlackIdentity, StoredSlackInbound, StoredSlackInstall, StoredSlackMessage, StoredSlackMirror, StoredSlackOutbound } from './store.js';
 import type { GraphTopicCategory } from '@rowboat/spaces-protocol';
 import type { BrowserLoginCard, ConnectionAgentAccess, ConnectionCallStatus, ConnectionEventOutcome, ConnectionStatus } from '@rowboat/spaces-protocol';
@@ -60,6 +60,7 @@ import {
   type StoredPosition,
   type StoredTeam,
   type StoredOrgImage,
+  type StoredAppVersion,
   type ThreadReadMark,
   type UnreadThreadRow,
   type UnreadSpaceRow,
@@ -1361,6 +1362,142 @@ export class PgStore implements Store {
       [hashes],
     );
     return rows.map((r) => r.hash);
+  }
+
+  // --- server apps (spec §8 Server apps, 2026-12-26) --------------------------
+
+  private appFrom(r: AppRow): App {
+    const version = (p: 'l' | 'e'): AppVersion => ({
+      version: Number(r[`${p}_version`]),
+      name: r[`${p}_name`]!,
+      description: r[`${p}_description`]!,
+      ...(r[`${p}_icon`] ? { icon: r[`${p}_icon`]! } : {}),
+      tools: r[`${p}_tools`]!,
+      by: r[`${p}_by`]!,
+      at: r[`${p}_at`]!,
+    });
+    return {
+      id: r.id,
+      createdBy: r.created_by,
+      createdAt: r.created_at,
+      latest: version('l'),
+      ...(r.e_version !== null && r.enabled_by !== null && r.enabled_at !== null
+        ? { enabled: { ...version('e'), enabledBy: r.enabled_by, enabledAt: r.enabled_at } }
+        : {}),
+    };
+  }
+
+  private async selectApps(where: string, params: unknown[]): Promise<App[]> {
+    const cols = (p: 'l' | 'e') => ['version', 'name', 'description', 'icon', 'tools', 'by', 'at'].map((c) => `${p}.${c} as ${p}_${c}`).join(', ');
+    const rows = await this.sql.query<AppRow>(
+      `select a.id, a.created_by, a.created_at, a.enabled_by, a.enabled_at, ${cols('l')}, ${cols('e')}
+       from org_apps a
+       join org_app_versions l on l.org_id = a.org_id and l.app_id = a.id and l.version = a.latest_version
+       left join org_app_versions e on e.org_id = a.org_id and e.app_id = a.id and e.version = a.enabled_version
+       where a.org_id = $1 ${where}
+       order by a.updated_at desc, a.id desc`,
+      [this.orgId, ...params],
+    );
+    return rows.map((r) => this.appFrom(r));
+  }
+
+  listApps(): Promise<App[]> {
+    return this.selectApps('', []);
+  }
+
+  async getApp(id: string): Promise<App | undefined> {
+    return (await this.selectApps('and a.id = $2', [id]))[0];
+  }
+
+  async countApps(): Promise<number> {
+    const rows = await this.sql.query<{ n: number | string }>('select count(*) as n from org_apps where org_id = $1', [this.orgId]);
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  private async selectAppVersion(sql: SqlExecutor, id: string, version: number | 'latest'): Promise<StoredAppVersion | undefined> {
+    const rows = await sql.query<{ version: number | string; name: string; description: string; icon: string | null; tools: string[]; html: string; by: Attribution; at: string }>(
+      `select v.version, v.name, v.description, v.icon, v.tools, v.html, v.by, v.at from org_app_versions v
+       where v.org_id = $1 and v.app_id = $2 and v.version = ${version === 'latest' ? '(select latest_version from org_apps where org_id = $1 and id = $2)' : '$3'}`,
+      version === 'latest' ? [this.orgId, id] : [this.orgId, id, version],
+    );
+    const r = rows[0];
+    if (!r) return undefined;
+    return { version: Number(r.version), name: r.name, description: r.description, ...(r.icon ? { icon: r.icon } : {}), tools: r.tools, html: r.html, by: r.by, at: r.at };
+  }
+
+  getAppVersion(id: string, version: number): Promise<StoredAppVersion | undefined> {
+    return this.selectAppVersion(this.sql, id, version);
+  }
+
+  private async insertAppVersion(sql: SqlExecutor, id: string, v: StoredAppVersion): Promise<void> {
+    await sql.query(
+      `insert into org_app_versions (org_id, app_id, version, name, description, icon, tools, html, by, at)
+       values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9::jsonb, $10)`,
+      [this.orgId, id, v.version, v.name, v.description, v.icon ?? null, JSON.stringify(v.tools), v.html, JSON.stringify(v.by), v.at],
+    );
+  }
+
+  async createApp(app: { id: string; createdBy: string; createdAt: string }, first: StoredAppVersion): Promise<void> {
+    await this.transaction(async (tx) => {
+      await tx.query(
+        `insert into org_apps (org_id, id, created_by, created_at, updated_at, latest_version) values ($1, $2, $3, $4, $4, $5)`,
+        [this.orgId, app.id, app.createdBy, app.createdAt, first.version],
+      );
+      await this.insertAppVersion(tx, app.id, first);
+    });
+  }
+
+  async addAppVersion(id: string, next: (latest: StoredAppVersion) => Omit<StoredAppVersion, 'version'> | undefined): Promise<StoredAppVersion | undefined | 'missing'> {
+    return this.transaction(async (tx) => {
+      // The row lock is what makes two changes made at once take turns.
+      const locked = await tx.query('select id from org_apps where org_id = $1 and id = $2 for update', [this.orgId, id]);
+      if (locked.length === 0) return 'missing';
+      const latest = await this.selectAppVersion(tx, id, 'latest');
+      if (!latest) return 'missing';
+      const change = next(latest);
+      if (!change) return undefined;
+      const written: StoredAppVersion = { ...change, version: latest.version + 1 };
+      await this.insertAppVersion(tx, id, written);
+      await tx.query('update org_apps set latest_version = $3, updated_at = $4 where org_id = $1 and id = $2', [this.orgId, id, written.version, written.at]);
+      return written;
+    });
+  }
+
+  async setAppEnabled(id: string, version: number | null, by: string, at: string): Promise<void> {
+    await this.sql.query(
+      `update org_apps set enabled_version = $3, enabled_by = $4, enabled_at = $5, updated_at = $6 where org_id = $1 and id = $2`,
+      [this.orgId, id, version, version === null ? null : by, version === null ? null : at, at],
+    );
+  }
+
+  async deleteApp(id: string): Promise<void> {
+    await this.sql.query('delete from org_apps where org_id = $1 and id = $2', [this.orgId, id]);
+  }
+
+  async listAppData(appId: string, owner: string, key?: string): Promise<AppDataEntry[]> {
+    const rows = await this.sql.query<{ key: string; value: unknown; updated_by: string; updated_at: string }>(
+      `select key, value, updated_by, updated_at from org_app_data
+       where org_id = $1 and app_id = $2 and owner = $3 ${key === undefined ? '' : 'and key = $4'} order by key`,
+      key === undefined ? [this.orgId, appId, owner] : [this.orgId, appId, owner, key],
+    );
+    return rows.map((r) => ({ key: r.key, value: r.value, updatedBy: r.updated_by, updatedAt: r.updated_at }));
+  }
+
+  async countAppData(appId: string, owner: string): Promise<number> {
+    const rows = await this.sql.query<{ n: number | string }>('select count(*) as n from org_app_data where org_id = $1 and app_id = $2 and owner = $3', [this.orgId, appId, owner]);
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async putAppData(appId: string, owner: string, entry: AppDataEntry): Promise<void> {
+    await this.sql.query(
+      `insert into org_app_data (org_id, app_id, owner, key, value, updated_by, updated_at) values ($1, $2, $3, $4, $5::jsonb, $6, $7)
+       on conflict (org_id, app_id, owner, key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+      [this.orgId, appId, owner, entry.key, JSON.stringify(entry.value), entry.updatedBy, entry.updatedAt],
+    );
+  }
+
+  async deleteAppData(appId: string, owner: string, key: string): Promise<void> {
+    await this.sql.query('delete from org_app_data where org_id = $1 and app_id = $2 and owner = $3 and key = $4', [this.orgId, appId, owner, key]);
   }
 
   async putOrgImage(image: StoredOrgImage): Promise<void> {
@@ -3688,3 +3825,9 @@ export class PgStore implements Store {
     return rows.map((r) => ({ offset: r.stream_offset, at: r.at, event: r.event }));
   }
 }
+
+/** An app joined to its newest version (`l_`) and the one turned on (`e_`, all null when none is). */
+type AppVersionCols<P extends string> = {
+  [K in `${P}_version`]: number | string | null;
+} & { [K in `${P}_name` | `${P}_description` | `${P}_icon` | `${P}_at`]: string | null } & { [K in `${P}_tools`]: string[] | null } & { [K in `${P}_by`]: Attribution | null };
+type AppRow = { id: string; created_by: string; created_at: string; enabled_by: string | null; enabled_at: string | null } & AppVersionCols<'l'> & AppVersionCols<'e'>;
