@@ -7,7 +7,7 @@ export type { MessageKey }
 export type TranslationVars = Record<string, string | number>
 
 const STORAGE_KEY = 'rowboat-locale'
-const DEFAULT_LOCALE: Locale = 'zh-CN'
+const FALLBACK_LOCALE: Locale = 'en'
 
 const CATALOGS: Record<Locale, Record<MessageKey, string>> = {
   en,
@@ -20,7 +20,21 @@ function isLocale(value: string | null | undefined): value is Locale {
   return value === 'zh-CN' || value === 'en'
 }
 
-function readStoredLocale(): Locale {
+export function detectBrowserLocale(): Locale {
+  try {
+    if (typeof navigator !== 'undefined') {
+      const lang = navigator.language || navigator.languages?.[0]
+      if (typeof lang === 'string' && lang.trim().toLowerCase().startsWith('zh')) {
+        return 'zh-CN'
+      }
+    }
+  } catch {
+    // Ignore navigator access errors
+  }
+  return FALLBACK_LOCALE
+}
+
+export function resolveInitialLocale(): Locale {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       const stored = window.localStorage.getItem(STORAGE_KEY)
@@ -29,10 +43,10 @@ function readStoredLocale(): Locale {
   } catch {
     // Ignore storage access errors
   }
-  return DEFAULT_LOCALE
+  return detectBrowserLocale()
 }
 
-let currentLocale: Locale = readStoredLocale()
+let currentLocale: Locale = resolveInitialLocale()
 
 function syncDocumentLang(locale: Locale): void {
   if (typeof document !== 'undefined' && document.documentElement) {
@@ -72,7 +86,7 @@ export function subscribeLocale(listener: () => void): () => void {
 }
 
 export function useLocale(): Locale {
-  return useSyncExternalStore(subscribeLocale, getLocale, () => DEFAULT_LOCALE)
+  return useSyncExternalStore(subscribeLocale, getLocale, () => FALLBACK_LOCALE)
 }
 
 function interpolate(template: string, vars?: TranslationVars): string {

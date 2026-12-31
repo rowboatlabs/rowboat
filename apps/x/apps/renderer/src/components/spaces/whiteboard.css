@@ -78,7 +78,7 @@
     display: none;
 }
 
-/* V03 & V04: Keep top toolbar within narrow split panes with >=8px margin and readable welcome text. */
+/* Keep top toolbar within narrow split panes with >=8px margin and readable welcome text. */
 .excalidraw .App-top-bar {
     padding-inline: 8px;
     box-sizing: border-box;

@@ -136,7 +136,7 @@ export const en = {
   'tabs.graph': 'Graph',
   'tabs.activity': 'Activity',
 
-  // Batch 2a: tabs, server switcher, profile, space header
+  // Tabs, server switcher, profile, space header
   'common.saving': "Saving…",
   'common.pleaseTryAgain': "Please try again.",
   'common.couldNotCopy': "Could not copy",
@@ -211,7 +211,7 @@ export const en = {
   'spaceHeader.addMembersToSpace': "Add members to the space",
   'spaceHeader.copyInviteLink': "Copy invite link",
 
-  // Batch 2b: notification-menu & availability-menu
+  // Notification-menu & availability-menu
   'availability.notifications': "Notifications",
   'availability.paused': "Paused",
   'availability.availabilityOn': "Availability on",
@@ -262,7 +262,7 @@ export const en = {
   'availability.statusAndAvailability': "Status & availability",
   'availability.manageStatusDesc': "Manage your status and notifications on each server.",
 
-  // Batch 2c: spaces-sidebar-section & server-dialogs
+  // Spaces-sidebar-section & server-dialogs
   'sidebar.signedBackIn': "Signed back into {org}",
   'sidebar.renameSpaceFailed': "Could not rename the space",
   'sidebar.renameSpace': "Rename space",
@@ -351,7 +351,7 @@ export const en = {
   'serverDialog.memberId': "Member id",
   'serverDialog.memberIdPlaceholder': "e.g. ramnique",
 
-  // Batch 2d: rail-sessions & nav-history
+  // Rail-sessions & nav-history
   'common.undo': "Undo",
   'common.forward': "Forward",
   'sessions.empty': "No active sessions. Start one with + above, or /session in any channel.",
@@ -374,7 +374,7 @@ export const en = {
   'nav.recent': "Recent",
   'nav.nothingYet': "Nothing yet",
 
-  // Batch 2e: spaces-view
+  // Spaces-view
   'spacesView.signedInNoServers': "Signed in — no servers yet. Create one or join with an invite link.",
   'spacesView.couldNotJoinSpace': "Could not join this space",
   'spacesView.hideSidebar': "Hide sidebar",
@@ -413,7 +413,7 @@ export const en = {
   'spacesView.openingBoard': "Opening board…",
   'spacesView.fileInOtherSpace': "That file is in a space you are not in",
 
-  // Batch 2f: spaces-search-bar
+  // Spaces-search-bar
   'search.filterFrom': "Messages from a person",
   'search.filterMentions': "Messages that mention a person",
   'search.filterInSpace': "Search one space",
@@ -463,7 +463,7 @@ export const en = {
   'search.keyClear': "Clear",
   'search.titleWithShortcut': "Search ({shortcut})",
 
-  // Batch 3a: empty-space-start, find-banner, edit-box, bookmarks, composer-toolbar
+  // Empty-space-start, find-banner, edit-box, bookmarks, composer-toolbar
   'emptySpace.regionAria': "Get this space going",
   'emptySpace.welcomeTitle': "Welcome to #{name}",
   'emptySpace.guestDesc': "Nothing here yet. Say hello, or add a file to get it going.",
@@ -500,10 +500,10 @@ export const en = {
   'toolbar.link': "Link",
   'toolbar.text': "Text",
 
-  // Batch 3a extra: composer-toolbar unlink
+  // Composer-toolbar unlink
   'toolbar.unlink': "Unlink",
 
-  // Batch 3b1: forward-dialog & gif-picker
+  // Forward-dialog & gif-picker
   'forward.inSpace': ", in {space}",
   'forward.attachmentsNotForwarded': " _(attachments not forwarded)_",
   'forward.forwardedTo': "Forwarded to {label}",
@@ -518,7 +518,7 @@ export const en = {
   'gif.sendAria': "Send {title}",
   'gif.searchPlaceholder': "Search GIFs…",
 
-  // Batch 3b2: poll, emoji-picker, composer-attachments
+  // Poll, emoji-picker, composer-attachments
   'poll.createTitle': "Create a poll",
   'poll.question': "Question",
   'poll.questionPlaceholder': "What should we do?",
@@ -567,7 +567,7 @@ export const en = {
   'attachments.uploadingLower': "uploading…",
   'attachments.failed': "failed",
 
-  // Batch 3c: activity-view, activity-tasks, activity-calendar, space-threads-view
+  // Activity-view, activity-tasks, activity-calendar, space-threads-view
   'activity.caughtUpTitle': "You’re all caught up",
   'activity.caughtUpBody': "Nothing unread for you.",
   'activity.needsYouTitle': "Nothing needs you",
@@ -654,7 +654,7 @@ export const en = {
   'threads.noThreadsBody': "Reply to a message to start a thread.",
   'threads.loadOlder': "Load older threads",
 
-  // Batch 3d: task-layout, thread-list, activity-conversation-row, space-tasks-view
+  // Task-layout, thread-list, activity-conversation-row, space-tasks-view
   'common.copyLink': "Copy link",
   'common.rename': "Rename",
   'common.archive': "Archive",
@@ -690,7 +690,7 @@ export const en = {
   'activity.earlierUpdateOne': "{count} earlier update from {actor}",
   'activity.earlierUpdates': "{count} earlier updates from {actor}",
 
-  // Batch 4a: spaces-tasks & task-views
+  // Spaces-tasks & task-views
   'tasks.statusOpen': "Open",
   'tasks.statusInProgress': "In progress",
   'tasks.statusBlocked': "Blocked",
@@ -709,7 +709,7 @@ export const en = {
   'tasks.nothingMineHere': "Nothing here is yours to do or to review",
   'tasks.groupTasksAria': "{label} tasks",
 
-  // Batch 4b: task-dialog & task-pickers
+  // Task-dialog & task-pickers
   'tasks.assigneeNotified': "{name} will get a message in {place} about this task.",
   'tasks.createFailed': "Could not create the task",
   'tasks.openTaskInDesc': "Open a task in {place}.",
@@ -736,7 +736,7 @@ export const en = {
   'picker.noOtherTasks': "No other tasks in this space yet.",
   'picker.noTaskMatches': "No task matches.",
 
-  // Batch 4c: task-actions, task-card, task-view
+  // Task-actions, task-card, task-view
   'tasks.handOn': "Hand on",
   'tasks.handOnAbout': "Pass this task to another member. Your note goes in the task’s thread, where they are told.",
   'tasks.noteField': "Note",
@@ -819,7 +819,7 @@ export const en = {
   'tasks.noThreadHint': "The first message about this task starts it, with the task’s card.",
   'tasks.writeAboutTask': "Write about this task…",
 
-  // Batch 4d: space-admin, new-space, new-direct, add-members, invite
+  // Space-admin, new-space, new-direct, add-members, invite
   'spaceAdmin.archivedToast': "Archived {name}",
   'spaceAdmin.archiveTitle': "Archive {name}?",
   'spaceAdmin.archiveDesc': "Members can still read it, but nobody can post, upload or change anything until an admin unarchives it.",
@@ -897,7 +897,7 @@ export const en = {
   'invite.fallbackGuest': "Anyone with it joins the spaces you picked, as a guest.",
   'invite.fallbackAny': "Anyone with it can join.",
 
-  // Batch 4e1: member-directory & space-browser
+  // Member-directory & space-browser
   'members.noPeople': "No people in this space.",
   'members.noAgents': "No agents in this space.",
   'members.connections': "Connections",
@@ -917,7 +917,7 @@ export const en = {
   'browse.defaultTooltip': "Everyone who joins the server joins this space",
   'browse.defaultBadge': "Default",
 
-  // Batch 4e2: member-admin, space-settings, space-team-view
+  // Member-admin, space-settings, space-team-view
   'memberAdmin.nowGuest': "{name} is now a guest",
   'memberAdmin.nowFullMember': "{name} is now a full member",
   'memberAdmin.changeFailed': "Could not change that",
@@ -1087,13 +1087,13 @@ export const en = {
   'team.noPersonActivity': "Has not asked an agent for anything here in this time.",
   'team.messageMember': "Message {name}",
 
-  // Batch 4f1: calendar-card
+  // Calendar-card
   'calendar.cancelledPrefix': "Cancelled · ",
   'calendar.repeatsPrefix': "Repeats {rule}",
   'calendar.forAria': "For",
   'calendar.openInCalendar': "Open in calendar",
 
-  // Batch 4f2: space-graph-view, space-calendar-view, calendar-event-dialog, scheduled-dialog
+  // Space-graph-view, space-calendar-view, calendar-event-dialog, scheduled-dialog
   'graph.typeTopics': "Topics",
   'graph.typePrsIssues': "PRs and issues",
   'graph.oneAgent': "Agent",
@@ -1194,7 +1194,7 @@ export const en = {
   'scheduled.sends': "Sends",
   'scheduled.empty': "Nothing scheduled. The clock button beside Send schedules a message; /remind sets a reminder.",
 
-  // Batch 4g: message-row & composer
+  // Message-row & composer
   'message.reactionAria': "{emoji}, {count} reactions, {names}",
   'message.reactionAriaMine': "{emoji}, {count} reactions, {names}, including you",
   'message.reactedWith': " reacted with {emoji}",
@@ -1277,7 +1277,7 @@ export const en = {
   'composer.waitingForUploads': "Waiting for uploads…",
   'composer.sendTooltip': "Send (↵ · Shift+↵ for a new line)",
 
-  // Batch 4h1: files-browser
+  // Files-browser
   'files.showAs': "Show files as",
   'files.list': "List",
   'files.gallery': "Gallery",
@@ -1311,7 +1311,7 @@ export const en = {
   'files.noFilesYet': "No files yet",
   'files.emptyHint': "Use New, or drop files here.",
 
-  // Batch 4h2: files search, actions & view
+  // Files search, actions & view
   'files.filterAll': "All",
   'files.filterRecents': "Recents",
   'files.filterUnread': "Unread",
@@ -1368,7 +1368,7 @@ export const en = {
   'files.filesCount': "{count} files",
   'files.uploadFilesEllipsis': "Upload files…",
 
-  // Batch 4i: thread-pane & general-stream
+  // Thread-pane & general-stream
   'thread.loadEarlierFailed': "Could not load earlier replies",
   'thread.loadLatestFailed': "Could not load the latest replies",
   'thread.updateFollowFailed': "Could not update following",
@@ -1464,10 +1464,9 @@ export const en = {
   'stream.themFallback': "them",
   'stream.markedRead': "Marked read",
 
-  // Fix missing common.unarchive
   'common.unarchive': "Unarchive",
 
-  // Batch 4j1: add-server, org-logo, auto-banner, activity-row
+  // Add-server, org-logo, auto-banner, activity-row
   'addServer.title': "Add an organization",
   'addServer.desc': "Start one with your people, or join one you were invited to.",
   'addServer.createTitle': "Create an organization",
@@ -1490,7 +1489,7 @@ export const en = {
   'activityRow.youPrefix': "You: ",
   'activityRow.noText': "(no text)",
 
-  // Batch 4j2: atoms, approval, browser-login, secrets, follow-up, invocations, dialogs
+  // Atoms, approval, browser-login, secrets, follow-up, invocations, dialogs
   'atoms.connection': "Connection",
   'atoms.online': "Online",
   'atoms.away': "Away",
@@ -1624,7 +1623,7 @@ export const en = {
   'imageCrop.cropping': "Cropping…",
   'imageCrop.useImage': "Use image",
 
-  // Batch 4k: files-tab
+  // Files-tab
   'filesTab.applied': "Applied — now v{version}",
   'filesTab.appliedMerged': "Applied with concurrent changes folded in — now v{version}",
   'filesTab.couldNotApply': "Could not apply",
@@ -1716,7 +1715,7 @@ export const en = {
   'filesTab.cancelledSuffix': " — cancelled",
   'filesTab.uploadFilesCount': "Upload {count} files",
 
-  // Batch 4l1: agents-view, agent-menu, delete-agent-dialog, agent-tabs
+  // Agents-view, agent-menu, delete-agent-dialog, agent-tabs
   'agents.pageDesc': "Every agent in {org}, what it runs on, and who added it.",
   'agents.newTooltip': "New agent or space",
   'agents.createAgent': "Create agent",
@@ -1751,7 +1750,7 @@ export const en = {
   'agents.deleteTypeConfirm': "{what} Type its name to confirm.",
   'agents.deleteNameBtn': "Delete {name}",
 
-  // Batch 4l2: agents-chart, agent-access, agent-personality, agent-wake-url, agent-signal, agent-super
+  // Agents-chart, agent-access, agent-personality, agent-wake-url, agent-signal, agent-super
   'agentsChart.noAgentsTitle': "No agents yet",
   'agentsChart.noAgentsBody': "Add one with the + above, and it shows here with the spaces it works in.",
   'agentsChart.reportingLines': "Reporting lines",
@@ -1826,7 +1825,7 @@ export const en = {
   'agentSuper.on': "on",
   'agentSuper.off': "off",
 
-  // Batch 4m1: space-mermaid, link-preview-card, message-link
+  // Space-mermaid, link-preview-card, message-link
   'mermaid.copySource': "Copy Mermaid source",
   'mermaid.expand': "Expand",
   'mermaid.expandDiagram': "Expand diagram",
@@ -1837,7 +1836,7 @@ export const en = {
   'messageLink.unavailable': "Not available to you",
   'messageLink.goTo': "Go to message",
 
-  // Batch 4m2: artifacts, blob-preview, code-file-view
+  // Artifacts, blob-preview, code-file-view
   'artifacts.foldTooltip': "Ask your Rowboat to fold this topic’s decision into a file",
   'artifacts.foldBtn': "Fold into file…",
   'artifacts.foldLabel': "Fold this topic into",
@@ -1864,7 +1863,7 @@ export const en = {
   'codeFile.tooLargeBody': "Download the file to read it.",
   'codeFile.openFailedTitle': "Could not open this file",
 
-  // Batch 4n1: file-conflict & whiteboard-pane
+  // File-conflict & whiteboard-pane
   'fileConflict.changedWhileSaving': "“{path}” changed while saving. Choose how to continue.",
   'fileConflict.alreadyExists': "“{path}” already exists in this folder.",
   'fileConflict.desc': "Keep both saves a numbered copy. Replace saves a new version and preserves the existing file’s history.",
@@ -1876,7 +1875,7 @@ export const en = {
   'whiteboard.switch': "Switch board",
   'whiteboard.newPlaceholder': "New board…",
 
-  // Batch 4n2: space-markdown & todo-list-view
+  // Space-markdown & todo-list-view
   'markdown.saveToSpaceFiles': "Save to space files",
   'markdown.saveToSpaceFilesEllipsis': "Save to space files…",
   'markdown.downloadEllipsis': "Download…",
@@ -1940,11 +1939,10 @@ export const en = {
   'todo.assignToPlaceholder': "Assign to…",
   'todo.addSection': "Add section",
 
-  // Fix missing keys
   'activity.noActivityYet': "No activity yet",
   'common.loadingEllipsis': "Loading…",
 
-  // Batch 4o: dialog, link-gate, notify-toast, resize, skeleton, chart-draft/edit/position/review
+  // Dialog, link-gate, notify-toast, resize, skeleton, chart-draft/edit/position/review
   'linkGate.title': "Leaving Rowboat",
   'linkGate.desc': "This link opens in your browser:",
   'linkGate.trustDomain': "Trust {domain}",
@@ -2026,7 +2024,7 @@ export const en = {
   'chart.nothingChangedDraftIntact': "Nothing was changed. Your draft is as you left it.",
   'chart.backToDraft': "Back to the draft",
 
-  // Batch 4p1: chart-palette & chart-view
+  // Chart-palette & chart-view
   'chart.dragMemberTooltip': "Drag {name} onto a position to fill it, or under one for a new report",
   'chart.paletteAria': "Chart palette",
   'chart.blocks': "Blocks",
@@ -2050,7 +2048,7 @@ export const en = {
   'chart.startFromNamedTemplate': "Start from the {name} template",
   'chart.nothingMadeUntilApply': " Nothing is made until you apply the draft.",
 
-  // Batch 4p2: chart-proposal-card, chart-view, chart-team-dialog, chart-canvas, chart-live
+  // Chart-proposal-card, chart-view, chart-team-dialog, chart-canvas, chart-live
   'chart.draftAlreadyOpenToast': "You have a chart draft open: apply or discard it, then review this proposal.",
   'chart.dismissProposalFailed': "Could not dismiss the proposal",
   'chart.proposedChange': "Proposed chart change",
@@ -2109,7 +2107,7 @@ export const en = {
   'chart.appliedSaid': "{said} applied",
   'chart.changeFailed': "Could not change the org chart",
 
-  // Batch 4q: lib conventions, membership, activity, agent-kinds
+  // Lib conventions, membership, activity, agent-kinds
   'conventions.reopenSession': "Reopen session",
   'conventions.endSession': "End session",
   'membership.viaAgent': "{name} (via {agent})",
@@ -2131,7 +2129,7 @@ export const en = {
   'agentKind.viaPlatform': "{what} · via {platform}",
   'agentKind.personalName': "{first}'s {base}",
 
-  // Batch 4r1: spaces-file-kind
+  // Spaces-file-kind
   'fileKind.folder': "Folder",
   'fileKind.page': "Page",
   'fileKind.todo': "Todo list",
@@ -2139,7 +2137,7 @@ export const en = {
   'fileKind.image': "Image",
   'fileKind.file': "File",
 
-  // Batch 4r2: copy-link, direct, invites, jump, response-chat
+  // Copy-link, direct, invites, jump, response-chat
   'copyLink.copied': "Link copied",
   'copyLink.failed': "Could not copy link",
   'direct.notesNeedNewerServer': "Notes to self need a newer server — {org} hasn't been updated yet",
@@ -2155,7 +2153,7 @@ export const en = {
   'responseChat.gone': "The agent chat that wrote this reply is no longer available",
   'responseChat.noneRecorded': "No agent chat recorded for this reply",
 
-  // Batch 4s1: agent-page.tsx
+  // Agent-page.tsx
   'agentPage.never': "never",
   'agentPage.itsOwner': "its owner",
   'agentPage.createKeyFailed': "Could not create a key",
@@ -2288,7 +2286,7 @@ export const en = {
   'agentPage.keyRejected': " · Key rejected: replace it to bring the agent back",
   'agentPage.newPlatformKey': "New {platform} key",
 
-  // Batch 4s2: space-connections.tsx
+  // Space-connections.tsx
   'connections.title': "Connections",
   'connections.intro': "Connect an app, and what happens in it is posted here by the connection itself. Agents in this space can use it too, if you allow that.",
   'connections.connectApp': "Connect an app",
@@ -2385,7 +2383,7 @@ export const en = {
   'connections.disconnectTitle': "Disconnect {name}?",
   'connections.disconnectDesc': "{app} stops posting in {space}, agents here can no longer use it, and its authorisation is removed. What it already posted stays.",
 
-  // Batch 4t1: local-agent, instance/maritime pickers, agent-sign-in, agent-setup
+  // Local-agent, instance/maritime pickers, agent-sign-in, agent-setup
   'localAgent.policyYolo': "Approve everything",
   'localAgent.policyYoloNote': "It edits files and runs commands without asking.",
   'localAgent.policyAutoReads': "Ask before changes",
@@ -2473,7 +2471,7 @@ export const en = {
   'agentSetup.shortenedNote': "Long values are shortened on screen; Copy copies them in full.",
   'agentSetup.setupDocs': "{label} setup docs",
 
-  // Batch 4t2: agent-terminal, slack-sign-in, slack-profile, slack-identities, slack-suggestion-queue, slack-import-guide
+  // Agent-terminal, slack-sign-in, slack-profile, slack-identities, slack-suggestion-queue, slack-import-guide
   'agentTerminal.noChatgptSignIn': "No ChatGPT sign-in on {name}'s VM yet. Use Sign in with ChatGPT on Overview, or run codex login --device-auth here.",
   'agentTerminal.openFailed': "Could not open a console",
   'agentTerminal.opening': "Opening a console…",
@@ -2549,7 +2547,7 @@ export const en = {
   'slackGuide.s4P2': "Up to 100 channels per import. ZIP files can be up to 100 MiB; the export must also stay within 100 MiB unpacked, 10 MiB per file, and 100,000 records. If a limit is reached, export a smaller date range and import in batches. A smaller ZIP alone may not reduce the unpacked size.",
   'slackGuide.collapse': "Collapse guide",
 
-  // Batch 4u1: slack-app-dialog & slack-channel
+  // Slack-app-dialog & slack-channel
   'slackApp.loadFailed': "Could not load Slack",
   'slackApp.desc': "Add Rowboat to {org}’s Slack workspaces, so spaces can mirror their channels.",
   'slackApp.noApp': "This server has no Slack app.",
@@ -2605,7 +2603,7 @@ export const en = {
   'slackChannel.stopTitle': "Stop mirroring #{channel}?",
   'slackChannel.stopDesc': "Messages stop going between {space} and #{channel}. What was already posted stays on both sides.",
 
-  // Batch 4u2: slack-import-preview.tsx
+  // Slack-import-preview.tsx
   'slackImport.readFileFailed': "Could not read this file. Please choose it again.",
   'slackImport.selectChannelAria': "Select {name}",
   'slackImport.archivedSuffix': " · Archived",
@@ -2684,7 +2682,7 @@ export const en = {
   'slackImport.importAnother': "Import another export",
   'slackImport.finishImport': "Finish import",
 
-  // Batch 4v1: agent-hosting.tsx
+  // Agent-hosting.tsx
   'hosting.awake': "Awake",
   'hosting.asleep': "Asleep",
   'hosting.restarting': "Restarting",
@@ -2801,7 +2799,7 @@ export const en = {
   'hosting.deleteAutoQ': "Delete this automation?",
   'hosting.deleteAutoDesc': "It stops running, and it cannot be brought back.",
 
-  // Batch 4v2: agents-dialog.tsx
+  // Agents-dialog.tsx
   'agentsDialog.billingHermes': "Runs on your Rowboat credits: its model calls and its machine (at cost) come from the same plan as the desktop app.",
   'agentsDialog.billingCodex': "Runs on your ChatGPT plan or OpenAI key, which you add on its page once it is ready. Its machine bills to your Rowboat plan, at cost.",
   'agentsDialog.billingClaude': "Runs on your Anthropic key. Its machine bills to your Rowboat plan, at cost.",
@@ -2907,7 +2905,6 @@ export const en = {
   'agentsDialog.connectTitle': "Connect {name}",
   'agentsDialog.connectDesc': "This is the only time its key is shown. Finish these steps before you close this.",
 
-  // Fix 6 missing keys
   'account.signOut': "Sign out",
   'approval.approve': "Approve",
   'common.clear': "Clear",
@@ -2915,7 +2912,7 @@ export const en = {
   'sidebar.activity': "Activity",
   'spaceHeader.tabFiles': "Files",
 
-  // Batch 4w1: live-UI screenshot leaks
+  // Empty states & view descriptions
   'files.dropToUpload': "Drop files anywhere to upload — or click to choose",
   'calendar.pageDesc': "Events everyone in this space can see.",
   'whiteboard.welcomeHeading': "Draw together — everyone in this space sees it live.",
@@ -2934,7 +2931,7 @@ export const en = {
   'stream.emptySpace': "Nothing here yet — say hello.",
   'stream.emptySpaceLocal': "Nothing here yet — say hello, or @rowboat-local to ask your agent.",
 
-  // Batch 4w2: lib/spaces-activity-conversations.ts
+  // Activity conversations
   'activityConv.dmWith': "DM · {name}",
   'activityConv.threadFallback': "Thread",
   'activityConv.newReplyOne': "1 new reply",
@@ -2950,7 +2947,7 @@ export const en = {
   'activityConv.whoNotifiedEveryone': "{who} notified everyone",
   'activityConv.reactedOnYourMessage': "{emoji} {who} on your message",
 
-  // Batch 4w3: activityActor & conversation kind
+  // Activity actors & conversation kinds
   'activityActor.two': "{a} and {b}",
   'activityActor.three': "{a}, {b} and {c}",
   'activityActor.more': "{a}, {b} and {count} others",
@@ -2958,7 +2955,7 @@ export const en = {
   'activityConv.kindSession': "Session",
   'activityConv.kindHuddle': "Huddle",
 
-  // Dieter R1 fixes
+  // Files, threads, org logo & team labels
   'files.countFiles': "{count} files",
   'files.pinnedGroup': "Pinned",
   'files.allFilesGroup': "All files",
@@ -2973,12 +2970,12 @@ export const en = {
   'orgLogo.tryAgainPeriod': "Please try again.",
   'team.ownerPossessive': "{name}’s",
 
-  // Batch 4x: spaces-search-bar hitDay & DM label
+  // Search bar date & direct message labels
   'search.directWith': "Direct message with {name}",
   'search.dayToday': "Today",
   'search.dayYesterday': "Yesterday",
 
-  // Batch 4y: Dieter R2 fixes (L09-L12)
+  // Agent choices, hosting places & search filter chips
   'agentsDialog.choiceBlurb.hermes': "A general agent with tools, memory and skills",
   'agentsDialog.choiceBlurb.claude-code': "Anthropic’s coding agent",
   'agentsDialog.choiceBlurb.codex': "OpenAI’s coding agent",

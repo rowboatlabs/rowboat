@@ -138,7 +138,7 @@ export const zhCN: Record<MessageKey, string> = {
   'tabs.graph': '图谱',
   'tabs.activity': '动态',
 
-  // Batch 2a: tabs, server switcher, profile, space header
+  // Tabs, server switcher, profile, space header
   'common.saving': "保存中…",
   'common.pleaseTryAgain': "请重试。",
   'common.couldNotCopy': "复制失败",
@@ -213,7 +213,7 @@ export const zhCN: Record<MessageKey, string> = {
   'spaceHeader.addMembersToSpace': "添加成员到此空间",
   'spaceHeader.copyInviteLink': "复制邀请链接",
 
-  // Batch 2b: notification-menu & availability-menu
+  // Notification-menu & availability-menu
   'availability.notifications': "通知",
   'availability.paused': "已暂停",
   'availability.availabilityOn': "在线状态所属服务器",
@@ -264,7 +264,7 @@ export const zhCN: Record<MessageKey, string> = {
   'availability.statusAndAvailability': "状态与通知",
   'availability.manageStatusDesc': "管理你在各个服务器上的状态与通知设置。",
 
-  // Batch 2c: spaces-sidebar-section & server-dialogs
+  // Spaces-sidebar-section & server-dialogs
   'sidebar.signedBackIn': "已重新登录 {org}",
   'sidebar.renameSpaceFailed': "无法重命名该空间",
   'sidebar.renameSpace': "重命名空间",
@@ -353,7 +353,7 @@ export const zhCN: Record<MessageKey, string> = {
   'serverDialog.memberId': "成员 ID",
   'serverDialog.memberIdPlaceholder': "例如：ramnique",
 
-  // Batch 2d: rail-sessions & nav-history
+  // Rail-sessions & nav-history
   'common.undo': "撤销",
   'common.forward': "前进",
   'sessions.empty': "暂无活跃会话。点击上方 + 或在任意空间输入 /session 发起。",
@@ -376,7 +376,7 @@ export const zhCN: Record<MessageKey, string> = {
   'nav.recent': "最近访问",
   'nav.nothingYet': "暂无记录",
 
-  // Batch 2e: spaces-view
+  // Spaces-view
   'spacesView.signedInNoServers': "已登录 — 暂无服务器。创建一个服务器或通过邀请链接加入。",
   'spacesView.couldNotJoinSpace': "无法加入该空间",
   'spacesView.hideSidebar': "隐藏侧边栏",
@@ -415,7 +415,7 @@ export const zhCN: Record<MessageKey, string> = {
   'spacesView.openingBoard': "正在打开白板…",
   'spacesView.fileInOtherSpace': "该文件位于你尚未加入的空间中",
 
-  // Batch 2f: spaces-search-bar
+  // Spaces-search-bar
   'search.filterFrom': "来自某人的消息",
   'search.filterMentions': "提及某人的消息",
   'search.filterInSpace': "在单个空间内搜索",
@@ -465,7 +465,7 @@ export const zhCN: Record<MessageKey, string> = {
   'search.keyClear': "清空",
   'search.titleWithShortcut': "搜索 ({shortcut})",
 
-  // Batch 3a: empty-space-start, find-banner, edit-box, bookmarks, composer-toolbar
+  // Empty-space-start, find-banner, edit-box, bookmarks, composer-toolbar
   'emptySpace.regionAria': "开始使用此空间",
   'emptySpace.welcomeTitle': "欢迎来到 #{name}",
   'emptySpace.guestDesc': "这里还没有内容。打个招呼，或添加文件开始协作吧。",
@@ -502,10 +502,10 @@ export const zhCN: Record<MessageKey, string> = {
   'toolbar.link': "链接",
   'toolbar.text': "显示文本",
 
-  // Batch 3a extra: composer-toolbar unlink
+  // Composer-toolbar unlink
   'toolbar.unlink': "取消链接",
 
-  // Batch 3b1: forward-dialog & gif-picker
+  // Forward-dialog & gif-picker
   'forward.inSpace': "，来自 {space}",
   'forward.attachmentsNotForwarded': " _（未转发附件）_",
   'forward.forwardedTo': "已转发至 {label}",
@@ -520,7 +520,7 @@ export const zhCN: Record<MessageKey, string> = {
   'gif.sendAria': "发送 {title}",
   'gif.searchPlaceholder': "搜索 GIF…",
 
-  // Batch 3b2: poll, emoji-picker, composer-attachments
+  // Poll, emoji-picker, composer-attachments
   'poll.createTitle': "发起投票",
   'poll.question': "问题",
   'poll.questionPlaceholder': "输入投票问题…",
@@ -569,7 +569,7 @@ export const zhCN: Record<MessageKey, string> = {
   'attachments.uploadingLower': "上传中…",
   'attachments.failed': "失败",
 
-  // Batch 3c: activity-view, activity-tasks, activity-calendar, space-threads-view
+  // Activity-view, activity-tasks, activity-calendar, space-threads-view
   'activity.caughtUpTitle': "已全部处理完毕",
   'activity.caughtUpBody': "没有未读消息。",
   'activity.needsYouTitle': "暂无待你回复",
@@ -656,7 +656,7 @@ export const zhCN: Record<MessageKey, string> = {
   'threads.noThreadsBody': "回复任意消息即可开启讨论串。",
   'threads.loadOlder': "加载更早的讨论串",
 
-  // Batch 3d: task-layout, thread-list, activity-conversation-row, space-tasks-view
+  // Task-layout, thread-list, activity-conversation-row, space-tasks-view
   'common.copyLink': "复制链接",
   'common.rename': "重命名",
   'common.archive': "归档",
@@ -692,7 +692,7 @@ export const zhCN: Record<MessageKey, string> = {
   'activity.earlierUpdateOne': "{actor} 的 {count} 条更早动态",
   'activity.earlierUpdates': "{actor} 的 {count} 条更早动态",
 
-  // Batch 4a: spaces-tasks & task-views
+  // Spaces-tasks & task-views
   'tasks.statusOpen': "待处理",
   'tasks.statusInProgress': "进行中",
   'tasks.statusBlocked': "已阻塞",
@@ -711,7 +711,7 @@ export const zhCN: Record<MessageKey, string> = {
   'tasks.nothingMineHere': "这里暂无分配给你或待你审阅的任务",
   'tasks.groupTasksAria': "{label}任务",
 
-  // Batch 4b: task-dialog & task-pickers
+  // Task-dialog & task-pickers
   'tasks.assigneeNotified': "{name} 将在 {place} 收到关于此任务的消息通知。",
   'tasks.createFailed': "无法创建任务",
   'tasks.openTaskInDesc': "在 {place} 中新建任务。",
@@ -738,7 +738,7 @@ export const zhCN: Record<MessageKey, string> = {
   'picker.noOtherTasks': "此空间暂无其他任务。",
   'picker.noTaskMatches': "没有匹配的任务。",
 
-  // Batch 4c: task-actions, task-card, task-view
+  // Task-actions, task-card, task-view
   'tasks.handOn': "转交",
   'tasks.handOnAbout': "将此任务转交给其他成员。你的说明会发送到任务讨论串并通知对方。",
   'tasks.noteField': "说明",
@@ -821,7 +821,7 @@ export const zhCN: Record<MessageKey, string> = {
   'tasks.noThreadHint': "关于此任务的首条消息将自动附带任务卡片并开启讨论串。",
   'tasks.writeAboutTask': "讨论此任务…",
 
-  // Batch 4d: space-admin, new-space, new-direct, add-members, invite
+  // Space-admin, new-space, new-direct, add-members, invite
   'spaceAdmin.archivedToast': "已归档 {name}",
   'spaceAdmin.archiveTitle': "确定归档 {name}？",
   'spaceAdmin.archiveDesc': "成员仍可浏览历史记录，但在管理员取消归档前，任何人都无法发消息、上传或修改内容。",
@@ -899,7 +899,7 @@ export const zhCN: Record<MessageKey, string> = {
   'invite.fallbackGuest': "持有此链接的人将以访客身份加入你选择的空间。",
   'invite.fallbackAny': "任何持有此链接的人均可加入。",
 
-  // Batch 4e1: member-directory & space-browser
+  // Member-directory & space-browser
   'members.noPeople': "此空间暂无成员。",
   'members.noAgents': "此空间暂无 Agent。",
   'members.connections': "已连接应用",
@@ -919,7 +919,7 @@ export const zhCN: Record<MessageKey, string> = {
   'browse.defaultTooltip': "所有加入服务器的新成员都会自动加入此空间",
   'browse.defaultBadge': "默认",
 
-  // Batch 4e2: member-admin, space-settings, space-team-view
+  // Member-admin, space-settings, space-team-view
   'memberAdmin.nowGuest': "{name} 现已设为访客",
   'memberAdmin.nowFullMember': "{name} 现已设为正式成员",
   'memberAdmin.changeFailed': "无法更改该设置",
@@ -1089,13 +1089,13 @@ export const zhCN: Record<MessageKey, string> = {
   'team.noPersonActivity': "该时间段内未在此调用过 Agent。",
   'team.messageMember': "给 {name} 发私信",
 
-  // Batch 4f1: calendar-card
+  // Calendar-card
   'calendar.cancelledPrefix': "已取消 · ",
   'calendar.repeatsPrefix': "重复：{rule}",
   'calendar.forAria': "参与者",
   'calendar.openInCalendar': "在日历中打开",
 
-  // Batch 4f2: space-graph-view, space-calendar-view, calendar-event-dialog, scheduled-dialog
+  // Space-graph-view, space-calendar-view, calendar-event-dialog, scheduled-dialog
   'graph.typeTopics': "主题",
   'graph.typePrsIssues': "PR 与议题",
   'graph.oneAgent': "Agent",
@@ -1196,7 +1196,7 @@ export const zhCN: Record<MessageKey, string> = {
   'scheduled.sends': "定时发送",
   'scheduled.empty': "暂无定时消息。点击发送按钮旁的时钟图标可定时发送消息，输入 /remind 可设置提醒。",
 
-  // Batch 4g: message-row & composer
+  // Message-row & composer
   'message.reactionAria': "{emoji}，{count} 个表情回应，{names}",
   'message.reactionAriaMine': "{emoji}，{count} 个表情回应，{names}（包括你）",
   'message.reactedWith': " 回应了 {emoji}",
@@ -1279,7 +1279,7 @@ export const zhCN: Record<MessageKey, string> = {
   'composer.waitingForUploads': "正在等待附件上传…",
   'composer.sendTooltip': "发送 (↵ · Shift+↵ 换行)",
 
-  // Batch 4h1: files-browser
+  // Files-browser
   'files.showAs': "文件视图",
   'files.list': "列表",
   'files.gallery': "画廊",
@@ -1313,7 +1313,7 @@ export const zhCN: Record<MessageKey, string> = {
   'files.noFilesYet': "暂无文件",
   'files.emptyHint': "点击“新建”或将文件拖放到此处。",
 
-  // Batch 4h2: files search, actions & view
+  // Files search, actions & view
   'files.filterAll': "全部",
   'files.filterRecents': "最近",
   'files.filterUnread': "未读",
@@ -1370,7 +1370,7 @@ export const zhCN: Record<MessageKey, string> = {
   'files.filesCount': "{count} 个文件",
   'files.uploadFilesEllipsis': "上传文件…",
 
-  // Batch 4i: thread-pane & general-stream
+  // Thread-pane & general-stream
   'thread.loadEarlierFailed': "无法加载更早的回复",
   'thread.loadLatestFailed': "无法加载最新回复",
   'thread.updateFollowFailed': "无法更新关注状态",
@@ -1466,10 +1466,9 @@ export const zhCN: Record<MessageKey, string> = {
   'stream.themFallback': "对方",
   'stream.markedRead': "已标为已读",
 
-  // Fix missing common.unarchive
   'common.unarchive': "取消归档",
 
-  // Batch 4j1: add-server, org-logo, auto-banner, activity-row
+  // Add-server, org-logo, auto-banner, activity-row
   'addServer.title': "添加组织",
   'addServer.desc': "与团队一起创建新组织，或加入受邀的组织。",
   'addServer.createTitle': "创建组织",
@@ -1492,7 +1491,7 @@ export const zhCN: Record<MessageKey, string> = {
   'activityRow.youPrefix': "你：",
   'activityRow.noText': "（无文本）",
 
-  // Batch 4j2: atoms, approval, browser-login, secrets, follow-up, invocations, dialogs
+  // Atoms, approval, browser-login, secrets, follow-up, invocations, dialogs
   'atoms.connection': "应用连接",
   'atoms.online': "在线",
   'atoms.away': "离开",
@@ -1626,7 +1625,7 @@ export const zhCN: Record<MessageKey, string> = {
   'imageCrop.cropping': "正在裁剪…",
   'imageCrop.useImage': "使用此图片",
 
-  // Batch 4k: files-tab
+  // Files-tab
   'filesTab.applied': "已应用 — 当前版本 v{version}",
   'filesTab.appliedMerged': "已合并并发修改并应用 — 当前版本 v{version}",
   'filesTab.couldNotApply': "无法应用更改",
@@ -1718,7 +1717,7 @@ export const zhCN: Record<MessageKey, string> = {
   'filesTab.cancelledSuffix': " — 已取消",
   'filesTab.uploadFilesCount': "上传 {count} 个文件",
 
-  // Batch 4l1: agents-view, agent-menu, delete-agent-dialog, agent-tabs
+  // Agents-view, agent-menu, delete-agent-dialog, agent-tabs
   'agents.pageDesc': "{org} 中的所有 Agent、运行环境及添加者。",
   'agents.newTooltip': "新建 Agent 或空间",
   'agents.createAgent': "创建 Agent",
@@ -1753,7 +1752,7 @@ export const zhCN: Record<MessageKey, string> = {
   'agents.deleteTypeConfirm': "{what}请输入其名称以确认。",
   'agents.deleteNameBtn': "删除 {name}",
 
-  // Batch 4l2: agents-chart, agent-access, agent-personality, agent-wake-url, agent-signal, agent-super
+  // Agents-chart, agent-access, agent-personality, agent-wake-url, agent-signal, agent-super
   'agentsChart.noAgentsTitle': "暂无 Agent",
   'agentsChart.noAgentsBody': "点击右上角的 + 添加 Agent 后，它会与所在空间一同显示在这里。",
   'agentsChart.reportingLines': "汇报关系",
@@ -1828,7 +1827,7 @@ export const zhCN: Record<MessageKey, string> = {
   'agentSuper.on': "已开启",
   'agentSuper.off': "已关闭",
 
-  // Batch 4m1: space-mermaid, link-preview-card, message-link
+  // Space-mermaid, link-preview-card, message-link
   'mermaid.copySource': "复制 Mermaid 源码",
   'mermaid.expand': "放大查看",
   'mermaid.expandDiagram': "放大图表",
@@ -1839,7 +1838,7 @@ export const zhCN: Record<MessageKey, string> = {
   'messageLink.unavailable': "你无权查看此消息",
   'messageLink.goTo': "跳转到消息",
 
-  // Batch 4m2: artifacts, blob-preview, code-file-view
+  // Artifacts, blob-preview, code-file-view
   'artifacts.foldTooltip': "让你的 Rowboat 将此讨论的结论整理并写入文件",
   'artifacts.foldBtn': "整理到文件…",
   'artifacts.foldLabel': "将此讨论整理到",
@@ -1866,7 +1865,7 @@ export const zhCN: Record<MessageKey, string> = {
   'codeFile.tooLargeBody': "请下载文件后查看。",
   'codeFile.openFailedTitle': "无法打开此文件",
 
-  // Batch 4n1: file-conflict & whiteboard-pane
+  // File-conflict & whiteboard-pane
   'fileConflict.changedWhileSaving': "“{path}” 在保存期间已变更，请选择处理方式。",
   'fileConflict.alreadyExists': "此文件夹中已存在“{path}”。",
   'fileConflict.desc': "“保留两者”会保存为编号副本；“替换”会保存为新版本并保留原文件的历史记录。",
@@ -1878,7 +1877,7 @@ export const zhCN: Record<MessageKey, string> = {
   'whiteboard.switch': "切换白板",
   'whiteboard.newPlaceholder': "新建白板…",
 
-  // Batch 4n2: space-markdown & todo-list-view
+  // Space-markdown & todo-list-view
   'markdown.saveToSpaceFiles': "保存到空间文件",
   'markdown.saveToSpaceFilesEllipsis': "保存到空间文件…",
   'markdown.downloadEllipsis': "下载…",
@@ -1942,11 +1941,10 @@ export const zhCN: Record<MessageKey, string> = {
   'todo.assignToPlaceholder': "分配给…",
   'todo.addSection': "添加分组",
 
-  // Fix missing keys
   'activity.noActivityYet': "暂无动态",
   'common.loadingEllipsis': "加载中…",
 
-  // Batch 4o: dialog, link-gate, notify-toast, resize, skeleton, chart-draft/edit/position/review
+  // Dialog, link-gate, notify-toast, resize, skeleton, chart-draft/edit/position/review
   'linkGate.title': "即将离开 Rowboat",
   'linkGate.desc': "此链接将在浏览器中打开：",
   'linkGate.trustDomain': "信任 {domain}",
@@ -2028,7 +2026,7 @@ export const zhCN: Record<MessageKey, string> = {
   'chart.nothingChangedDraftIntact': "未做任何更改，你的草稿已原样保留。",
   'chart.backToDraft': "返回草稿",
 
-  // Batch 4p1: chart-palette & chart-view
+  // Chart-palette & chart-view
   'chart.dragMemberTooltip': "将 {name} 拖到岗位上以指派负责人，或拖到岗位下方以新建下级岗位",
   'chart.paletteAria': "架构图组件栏",
   'chart.blocks': "模块",
@@ -2052,7 +2050,7 @@ export const zhCN: Record<MessageKey, string> = {
   'chart.startFromNamedTemplate': "使用“{name}”模板开始",
   'chart.nothingMadeUntilApply': " 在你应用草稿前不会创建任何内容。",
 
-  // Batch 4p2: chart-proposal-card, chart-view, chart-team-dialog, chart-canvas, chart-live
+  // Chart-proposal-card, chart-view, chart-team-dialog, chart-canvas, chart-live
   'chart.draftAlreadyOpenToast': "你当前有一个打开的架构图草稿：请先应用或放弃它，再审阅此提案。",
   'chart.dismissProposalFailed': "无法驳回此提案",
   'chart.proposedChange': "组织架构图变更提案",
@@ -2111,7 +2109,7 @@ export const zhCN: Record<MessageKey, string> = {
   'chart.appliedSaid': "已应用：{said}",
   'chart.changeFailed': "无法更新组织架构图",
 
-  // Batch 4q: lib conventions, membership, activity, agent-kinds
+  // Lib conventions, membership, activity, agent-kinds
   'conventions.reopenSession': "重新开启会话",
   'conventions.endSession': "结束会话",
   'membership.viaAgent': "{name}（通过 {agent}）",
@@ -2133,7 +2131,7 @@ export const zhCN: Record<MessageKey, string> = {
   'agentKind.viaPlatform': "{what} · 通过 {platform}",
   'agentKind.personalName': "{first} 的 {base}",
 
-  // Batch 4r1: spaces-file-kind
+  // Spaces-file-kind
   'fileKind.folder': "文件夹",
   'fileKind.page': "页面",
   'fileKind.todo': "待办清单",
@@ -2141,7 +2139,7 @@ export const zhCN: Record<MessageKey, string> = {
   'fileKind.image': "图片",
   'fileKind.file': "文件",
 
-  // Batch 4r2: copy-link, direct, invites, jump, response-chat
+  // Copy-link, direct, invites, jump, response-chat
   'copyLink.copied': "链接已复制",
   'copyLink.failed': "无法复制链接",
   'direct.notesNeedNewerServer': "个人笔记需要更新版本的服务器 — {org} 尚未升级",
@@ -2157,7 +2155,7 @@ export const zhCN: Record<MessageKey, string> = {
   'responseChat.gone': "生成此回复的 Agent 对话已不可用",
   'responseChat.noneRecorded': "此回复未关联 Agent 对话记录",
 
-  // Batch 4s1: agent-page.tsx
+  // Agent-page.tsx
   'agentPage.never': "从未",
   'agentPage.itsOwner': "其所有者",
   'agentPage.createKeyFailed': "无法创建密钥",
@@ -2290,7 +2288,7 @@ export const zhCN: Record<MessageKey, string> = {
   'agentPage.keyRejected': " · 密钥被拒绝，请更换以恢复 Agent",
   'agentPage.newPlatformKey': "新的 {platform} 密钥",
 
-  // Batch 4s2: space-connections.tsx
+  // Space-connections.tsx
   'connections.title': "应用连接",
   'connections.intro': "连接应用后，应用内的动态会自动推送到此空间；如你允许，本空间的 Agent 也可调用该应用。",
   'connections.connectApp': "连接应用",
@@ -2387,7 +2385,7 @@ export const zhCN: Record<MessageKey, string> = {
   'connections.disconnectTitle': "确定断开 {name}？",
   'connections.disconnectDesc': "{app} 将停止向 {space} 推送消息，本空间 Agent 将无法再调用它，且其授权将被移除。已推送的历史消息会保留。",
 
-  // Batch 4t1: local-agent, instance/maritime pickers, agent-sign-in, agent-setup
+  // Local-agent, instance/maritime pickers, agent-sign-in, agent-setup
   'localAgent.policyYolo': "自动批准全部操作",
   'localAgent.policyYoloNote': "无需确认即可直接编辑文件并运行命令。",
   'localAgent.policyAutoReads': "修改前请求确认",
@@ -2475,7 +2473,7 @@ export const zhCN: Record<MessageKey, string> = {
   'agentSetup.shortenedNote': "较长的密钥在屏幕上已缩略显示，点击复制可获取完整内容。",
   'agentSetup.setupDocs': "{label} 配置文档",
 
-  // Batch 4t2: agent-terminal, slack-sign-in, slack-profile, slack-identities, slack-suggestion-queue, slack-import-guide
+  // Agent-terminal, slack-sign-in, slack-profile, slack-identities, slack-suggestion-queue, slack-import-guide
   'agentTerminal.noChatgptSignIn': "{name} 的虚拟机上尚未登录 ChatGPT。请在“概览”页点击“使用 ChatGPT 登录”，或在此运行 codex login --device-auth。",
   'agentTerminal.openFailed': "无法打开终端控制台",
   'agentTerminal.opening': "正在打开终端…",
@@ -2551,7 +2549,7 @@ export const zhCN: Record<MessageKey, string> = {
   'slackGuide.s4P2': "单次最多导入 100 个频道。ZIP 上限 100 MiB，解压后总大小 ≤ 100 MiB、单文件 ≤ 10 MiB、总记录数 ≤ 100,000 条。超限时请缩小日期范围分批导入。",
   'slackGuide.collapse': "收起指南",
 
-  // Batch 4u1: slack-app-dialog & slack-channel
+  // Slack-app-dialog & slack-channel
   'slackApp.loadFailed': "无法加载 Slack 配置",
   'slackApp.desc': "将 Rowboat 添加到 {org} 的 Slack 工作区，以便空间镜像其频道。",
   'slackApp.noApp': "此服务器未配置 Slack 应用。",
@@ -2607,7 +2605,7 @@ export const zhCN: Record<MessageKey, string> = {
   'slackChannel.stopTitle': "确定停止镜像 #{channel}？",
   'slackChannel.stopDesc': "{space} 与 #{channel} 之间将停止同步消息，已发布的历史消息会保留在双方。",
 
-  // Batch 4u2: slack-import-preview.tsx
+  // Slack-import-preview.tsx
   'slackImport.readFileFailed': "无法读取此文件，请重新选择。",
   'slackImport.selectChannelAria': "选择 {name}",
   'slackImport.archivedSuffix': " · 已归档",
@@ -2686,7 +2684,7 @@ export const zhCN: Record<MessageKey, string> = {
   'slackImport.importAnother': "导入其他导出包",
   'slackImport.finishImport': "完成导入",
 
-  // Batch 4v1: agent-hosting.tsx
+  // Agent-hosting.tsx
   'hosting.awake': "已唤醒",
   'hosting.asleep': "已休眠",
   'hosting.restarting': "正在重启",
@@ -2803,7 +2801,7 @@ export const zhCN: Record<MessageKey, string> = {
   'hosting.deleteAutoQ': "确定删除此自动化任务？",
   'hosting.deleteAutoDesc': "删除后将停止运行且无法恢复。",
 
-  // Batch 4v2: agents-dialog.tsx
+  // Agents-dialog.tsx
   'agentsDialog.billingHermes': "使用你的 Rowboat 额度运行：模型调用与主机费用（按成本）均从与桌面端共享的方案中扣除。",
   'agentsDialog.billingCodex': "使用你的 ChatGPT 订阅或 OpenAI 密钥运行（就绪后在其设置页配置），主机按成本计入你的 Rowboat 方案。",
   'agentsDialog.billingClaude': "使用你的 Anthropic 密钥运行，主机按成本计入你的 Rowboat 方案。",
@@ -2909,7 +2907,6 @@ export const zhCN: Record<MessageKey, string> = {
   'agentsDialog.connectTitle': "连接 {name}",
   'agentsDialog.connectDesc': "此密钥仅显示这一次，请在关闭窗口前完成以下步骤。",
 
-  // Fix 6 missing keys
   'account.signOut': "退出登录",
   'approval.approve': "批准",
   'common.clear': "清除",
@@ -2917,7 +2914,7 @@ export const zhCN: Record<MessageKey, string> = {
   'sidebar.activity': "动态",
   'spaceHeader.tabFiles': "文件",
 
-  // Batch 4w1: live-UI screenshot leaks
+  // Empty states & view descriptions
   'files.dropToUpload': "将文件拖到此处上传，或点击选择文件",
   'calendar.pageDesc': "本空间内所有成员可见的日程。",
   'whiteboard.welcomeHeading': "协同绘制 — 本空间内所有成员实时可见。",
@@ -2936,7 +2933,7 @@ export const zhCN: Record<MessageKey, string> = {
   'stream.emptySpace': "这里还没有消息 — 打个招呼吧。",
   'stream.emptySpaceLocal': "这里还没有消息 — 打个招呼，或 @rowboat-local 调用你的 Agent。",
 
-  // Batch 4w2: lib/spaces-activity-conversations.ts
+  // Activity conversations
   'activityConv.dmWith': "私信 · {name}",
   'activityConv.threadFallback': "讨论串",
   'activityConv.newReplyOne': "1 条新回复",
@@ -2952,7 +2949,7 @@ export const zhCN: Record<MessageKey, string> = {
   'activityConv.whoNotifiedEveryone': "{who} 通知了所有人",
   'activityConv.reactedOnYourMessage': "{emoji} {who} 回应了你的消息",
 
-  // Batch 4w3: activityActor & conversation kind
+  // Activity actors & conversation kinds
   'activityActor.two': "{a} 和 {b}",
   'activityActor.three': "{a}、{b} 和 {c}",
   'activityActor.more': "{a}、{b} 等 {count} 人",
@@ -2960,7 +2957,7 @@ export const zhCN: Record<MessageKey, string> = {
   'activityConv.kindSession': "会话",
   'activityConv.kindHuddle': "语音会议",
 
-  // Dieter R1 fixes
+  // Files, threads, org logo & team labels
   'files.countFiles': "{count} 个文件",
   'files.pinnedGroup': "已置顶",
   'files.allFilesGroup': "全部文件",
@@ -2975,12 +2972,12 @@ export const zhCN: Record<MessageKey, string> = {
   'orgLogo.tryAgainPeriod': "请重试。",
   'team.ownerPossessive': "{name} 的",
 
-  // Batch 4x: spaces-search-bar hitDay & DM label
+  // Search bar date & direct message labels
   'search.directWith': "与 {name} 的私信",
   'search.dayToday': "今天",
   'search.dayYesterday': "昨天",
 
-  // Batch 4y: Dieter R2 fixes (L09-L12)
+  // Agent choices, hosting places & search filter chips
   'agentsDialog.choiceBlurb.hermes': "具备工具、记忆和技能的通用 Agent",
   'agentsDialog.choiceBlurb.claude-code': "Anthropic 的编程 Agent",
   'agentsDialog.choiceBlurb.codex': "OpenAI 的编程 Agent",
