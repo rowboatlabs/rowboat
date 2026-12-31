@@ -66,7 +66,7 @@ If the user explicitly says "live note" / "live-note", the host loads the \`live
 4. **Pick triggers.** All three are independently optional; mix freely.
 
    - \`cronExpr\` — exact times. \`"0 7 * * *"\` = 7am daily.
-   - \`windows\` — time-of-day bands. Each fires once per day inside the band, anywhere — forgiving when the app was offline.
+   - \`windows\` — time-of-day bands. Each fires once per day inside the band, anywhere — forgiving when the app was offline. An end before the start is on the next day (22:00–06:00 runs overnight).
    - \`eventMatchCriteria\` — a natural-language description of which incoming events should wake the task (e.g. "Emails about Q3 OKRs from the leadership team"). Pass-1 routing matches; the agent does Pass-2 before acting.
 
    No triggers at all = manual-only. The user clicks Run.
