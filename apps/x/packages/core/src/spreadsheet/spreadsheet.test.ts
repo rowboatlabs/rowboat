@@ -200,6 +200,34 @@ describe("applyWorkbookOps", () => {
         expect(win.rows).toEqual([["a"], ["b"], ["c"]]);
     });
 
+    it("leaves the CSV cells an edit does not touch as they were written", async () => {
+        const spreadsheet = await loadModule();
+        const filePath = path.join(workspaceDir, "orders.csv");
+        // Dates and anything that looks like one: SheetJS reads "10-12" as October 12th.
+        const rows = [
+            "id,ordered,birthday,size,total,status",
+            "0007,2026-01-02 10:15:00,1926-01-02,10-12,12.50,open",
+            "0008,2026-01-03 08:00:00,1931-05-06,3-4,1000.00,open",
+        ];
+        await fs.writeFile(filePath, rows.join("\n"));
+
+        await spreadsheet.applyWorkbookOps("orders.csv", [
+            { op: "setCells", cells: { F2: "closed" } },
+            { op: "appendRows", rows: [["0009", "2026-01-04 09:30:00", "1990-07-08", "5-6", 7.5, "open"]] },
+        ]);
+
+        expect((await fs.readFile(filePath, "utf8")).split("\n")).toEqual([
+            rows[0],
+            rows[1]!.replace("open", "closed"),
+            rows[2],
+            "0009,2026-01-04 09:30:00,1990-07-08,5-6,7.5,open",
+        ]);
+
+        // The viewer still reads numbers as numbers.
+        const win = await spreadsheet.loadSheetWindow("orders.csv", undefined, 0, 10);
+        expect(win.rows.map((row) => row[4])).toEqual(["total", 12.5, 1000, 7.5]);
+    });
+
     it("propagates fresh etags across sequential edits and errors on missing files", async () => {
         const spreadsheet = await loadModule();
         await seed(spreadsheet);
