@@ -13,7 +13,7 @@ import { defaultSpaceAgentName, isConnectionMember } from '@x/shared/dist/spaces
 import { refreshMembers, useOrgRoster, useSpaceMembers } from '@/hooks/use-space-members'
 import { reportingHere, reportsToAgentChoices, reportsToChoices, visitingFrom } from '@/lib/spaces-reporting'
 import { useSpaceConnections } from '@/hooks/use-space-connections'
-import { memberLabel } from '@/lib/spaces-direct'
+import { isHomeSpace, memberLabel } from '@/lib/spaces-direct'
 import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { toast } from '@/components/kit/toast'
 import { AgentsDialog, type AgentsDialogStart } from './agents-dialog'
@@ -36,7 +36,11 @@ type Confirmation = { title: string; description: string; confirmLabel: string; 
 export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
     org: OrgWithSpaces; space: spaces.Space; members: readonly spaces.Member[]; onBack: () => void; onShowSidebar: () => void
 }) {
-    const [tab, setTab] = useState<Tab>('general')
+    // Your Home (2026-12-26, harbor spec §8 Your Rowboat on the server; Arjun: "Just make it a channel") has a
+    // channel's settings, yours to open, admin or not. What it shows is what applies: its agents and its
+    // connections. Its name, who is in it and whether it exists are fixed, and its agent's switches are in your profile.
+    const home = isHomeSpace(space, org.memberId)
+    const [tab, setTab] = useState<Tab>(home ? 'connections' : 'general')
     const [name, setName] = useState(space.name)
     // The space agent's name before it is turned on; empty = the default the server gives it (2026-12-02).
     const [agentName, setAgentName] = useState('')
@@ -75,7 +79,8 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
         catch (error) { toast.error(error instanceof Error ? error.message : 'Could not save changes') }
         finally { setBusy(false) }
     }
-    const tabs: {id: Tab; label: string; count?: number}[] = [{id:'general',label:'General'}, {id:'people',label:'People',count:people.length}, {id:'agents',label:'Agents',count:agents.length}, {id:'connections',label:'Connections',...(connections ? {count:connections.length} : {})}, ...(slackAvailable ? [{id:'slack' as const,label:'Slack channel'}] : []), {id:'imports',label:'Imports'}, {id:'actions',label:'Space actions'}]
+    const allTabs: {id: Tab; label: string; count?: number}[] = [{id:'general',label:'General'}, {id:'people',label:'People',count:people.length}, {id:'agents',label:'Agents',count:agents.length}, {id:'connections',label:'Connections',...(connections ? {count:connections.length} : {})}, ...(slackAvailable ? [{id:'slack' as const,label:'Slack channel'}] : []), {id:'imports',label:'Imports'}, {id:'actions',label:'Space actions'}]
+    const tabs = home ? allTabs.filter(t => t.id === 'agents' || t.id === 'connections') : allTabs
     const roster = (tab === 'agents' ? agents : people).filter(m => m.displayName.toLowerCase().includes(query.trim().toLowerCase())).sort((a,b) => a.displayName.localeCompare(b.displayName))
     // The bar every pane has, at its height (2026-12-10, "pages look the same"; it was
     // 59px beside the 56px space header), with the thread pane's way back: the space's
@@ -90,7 +95,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
         <span className="truncate text-base font-medium">Settings</span>
         {space.archived && <span className="text-sm text-muted-foreground">Archived</span>}
     </PaneHeader>
-    if (!admin) return <div className="spaces-surface flex min-h-0 flex-1 flex-col">
+    if (!admin && !home) return <div className="spaces-surface flex min-h-0 flex-1 flex-col">
         {bar}
         <Page title="Space settings" width="narrow" description={<span role="status">Only organization admins can open settings.</span>}>
             <div><Button variant="outline" onClick={onBack}>Back to space</Button></div>
@@ -99,7 +104,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
     return <div className="spaces-surface flex min-h-0 flex-1 flex-col">
         {bar}
         <Tabs value={tab} onValueChange={(next) => { setTab(next as Tab); setQuery('') }} className="flex min-h-0 flex-1 flex-col">
-        <Page title="Space settings" width="narrow" description={<>Manage {space.name}, the people and agents who work here, and the apps that post here.</>}
+        <Page title="Space settings" width="narrow" description={home ? <>Manage your Home: the agents you work with here, and the apps your Rowboat can use. Your Rowboat’s own switches are in your profile.</> : <>Manage {space.name}, the people and agents who work here, and the apps that post here.</>}
             toolbar={<>
             <TabsList aria-label="Space settings sections">{tabs.map(t => <TabsTrigger key={t.id} value={t.id} count={t.count}>{t.label}</TabsTrigger>)}</TabsList>
             </>}>
@@ -183,7 +188,7 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                 </div>)}{roster.length === 0 && <EmptyState title={query ? 'No matches' : `No ${tab} in this space`} />}</div>
             </section></TabsContent>)}
             {/* Connections (2026-11-28, harbor spec §8 Space connections): the apps that post into this space. Settings is not offered on a DM, which has none. */}
-            <TabsContent value="connections"><SpaceConnectionsPanel key={space.id} org={org} space={space} names={names} writable={writable} /></TabsContent>
+            <TabsContent value="connections"><SpaceConnectionsPanel key={space.id} org={org} space={space} names={names} writable={writable} home={home} /></TabsContent>
             {slackAvailable && <TabsContent value="slack"><SlackChannelPanel key={space.id} org={org} space={space} names={names} writable={writable} /></TabsContent>}
             <TabsContent value="actions"><section className="divide-y divide-border py-3"><div className="flex flex-wrap items-center justify-between gap-4 py-6"><div><SectionTitle>{space.archived ? 'Restore this space' : 'Archive this space'}</SectionTitle><p className="mt-1 text-base text-muted-foreground">{space.archived ? 'Allow members to work here again.' : 'Keep the history and close the space to new work.'}</p></div><Button variant="outline" disabled={!admin || busy || space.isDefault} onClick={() => space.archived ? void perform(() => window.ipc.invoke('spaces:unarchiveSpace',{orgId:org.id,spaceId:space.id}),'Space restored') : setArchiveOpen(true)}>{space.archived ? 'Restore space' : 'Archive space'}</Button></div><div className="flex flex-wrap items-center justify-between gap-4 py-6"><div><SectionTitle tone="destructive">Delete this space</SectionTitle><p className="mt-1 text-base text-muted-foreground">Permanently delete the space and its contents.</p></div><Button variant="destructive" disabled={!admin || busy || space.isDefault} onClick={() => setDeleteOpen(true)}>Delete space</Button></div>{!admin && <p className="py-4 text-sm text-muted-foreground">Only an org admin can manage these actions.</p>}</section></TabsContent>
         </Page>

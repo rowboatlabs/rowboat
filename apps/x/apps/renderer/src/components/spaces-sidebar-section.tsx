@@ -1,7 +1,7 @@
 import { SlackImportDialog } from './spaces/slack-import-preview'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Archive, Bell, Bot, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
+import { Archive, Bell, Bot, ChevronDown, ChevronRight, CornerDownRight, Hash, Home as HomeIcon, LogIn, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/kit/sidebar'
@@ -22,7 +22,7 @@ import { UnreadBadge } from '@/components/spaces/unread-badge'
 import { MemberStatus, MemberAvatar } from '@/components/spaces/atoms'
 import { NewDirectDialog } from '@/components/spaces/new-direct-dialog'
 import { InviteDialog } from '@/components/spaces/invite-dialog'
-import { directAvatarId, isSelfDirect, isSelfDirectUnsupported, markSelfDirectUnsupported, selfDirectFailureMessage, selfDirectRefused, spaceDisplayName } from '@/lib/spaces-direct'
+import { HOME_LABEL, directAvatarId, hasHome, isHomeSpace, isSelfDirect, isSelfDirectUnsupported, markSelfDirectUnsupported, selfDirectFailureMessage, selfDirectRefused, spaceDisplayName } from '@/lib/spaces-direct'
 import { prefetchMembers, useOrgRoster, useSelfDisplayName, usePeopleOnline } from '@/hooks/use-space-members'
 import { isSpaceExpanded, setSpaceExpanded, useSpaceExpansionVersion } from '@/lib/spaces-expansion'
 import type { RailSelection } from '@/lib/spaces-selection'
@@ -149,6 +149,13 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     )
     const selfName = useSelfDisplayName(org.id, org.memberId, selfRosterIds)
         ?? (selfDm ? spaceDisplayName(org, selfDm).replace(/ \(you\)$/, '') : org.memberId)
+    // Home (2026-12-24, harbor spec §8 Your Rowboat on the server) is one row at the top of the
+    // rail. Its own space since 2026-12-25, beside notes to self, which keeps its row under
+    // People, and a channel since 2026-12-26: it comes among the org's spaces and is shown here
+    // in place of a row under Spaces. Harbor lists it only while the person's Rowboat is on;
+    // the roster, once it lands, says so sooner than the next listing.
+    const homeDm = org.spaces.find((space) => isHomeSpace(space, org.memberId))
+    const homeOn = !!homeDm && (selfMember ? hasHome(selfMember) : true)
     const [openingSelf, setOpeningSelf] = useState(false)
     const [selfUnsupported, setSelfUnsupported] = useState(() => isSelfDirectUnsupported(org.id))
     const openSelf = async () => {
@@ -178,7 +185,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     type Direct = { space: OrgWithSpaces['directs'][number]; otherId: string; agent: boolean }
     const lastActivity = (space: { id: string; createdAt: string }) => spaceLastActivityAt(org.id, space.id) ?? space.createdAt
     const byActivity = <T extends { space: { id: string; createdAt: string } }>(a: T, b: T) => lastActivity(b.space).localeCompare(lastActivity(a.space))
-    const groups = org.spaces.filter((space) => !space.archived).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    const groups = org.spaces.filter((space) => !space.archived && space.id !== homeDm?.id).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     const directs: Direct[] = org.directs.map((space) => {
         const otherId = directAvatarId(space, org.memberId)
         return { space, otherId, agent: (org.directKinds?.[space.id] ?? profileRoster.find((m) => m.id === otherId)?.kind) === 'agent' }
@@ -330,7 +337,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     const railTab = sessionsTab ? savedRailTab : 'channels'
     const railSessions = useRailSessions(org.id).shown
     const sessionsUnread = railSessions.filter((t) => hasUnread(org.id, t)).length
-    const navRows = !!(onOpenActivity || onOpenAgents || needsSignIn || org.error)
+    const navRows = !!(onOpenActivity || onOpenAgents || needsSignIn || org.error || homeOn)
+    const homeActive = !!homeDm && activeSpace?.orgId === org.id && activeSpace.spaceId === homeDm.id
+    const homeBadge = (homeDm && unread.get(`${org.id}/${homeDm.id}`)) || NO_BADGE
     return (
         <>
             {/* The rail starts with its navigation (2026-12-07, "clean up the sidebar" in
@@ -355,6 +364,20 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         </SidebarMenuButton>
                     </SidebarMenuItem>
                 ) : null}
+                {/* Home leads the rail (2026-12-24): what your Rowboat found for you is the first thing to read. */}
+                {homeOn && homeDm && (
+                    <SidebarMenuItem>
+                        <SidebarMenuButton isActive={homeActive} onClick={() => onOpenSpace(org.id, homeDm.id)}
+                            onMouseEnter={() => prefetchStream(org.id, homeDm.id)}
+                            title="Home — your own channel, where your Rowboat answers"
+                            className="spaces-rail-row"
+                            data-rail-unread={railUnread(homeBadge, homeActive, true)}>
+                            <HomeIcon className="size-4 shrink-0 text-muted-foreground" />
+                            <span className={cn('flex-1 truncate', homeBadge.unread > 0 && !homeActive && 'font-semibold text-foreground')}>{HOME_LABEL}</span>
+                            {!homeActive && <UnreadBadge badge={homeBadge} direct />}
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                )}
                 {onOpenActivity && <ActivityRow orgId={org.id} forYou={forYou} active={activityActive} onOpen={() => onOpenActivity(org.id)} />}
                 {/* The Agents page, one click from the top (2026-12-20, Arjun in rowboat): it is the chart of spaces and who reports to whom
                     now, not only a list, and its only way in was "View all" under five agent chats. That row stays, for the chats it counts. */}

@@ -19,6 +19,8 @@ import { openRouterApi, type OpenRouterApi } from './openrouter.js';
 import { spaceAgentModelsFromEnv, type SpaceAgentModels } from './connectors/space-agent/models.js';
 import { WakeUps, wakeUpFailedBody } from './connectors/space-agent/wake-ups.js';
 import { CheckIns } from './connectors/space-agent/check-ins.js';
+import { OwnAgents } from './connectors/own-agent/index.js';
+import { Looks } from './connectors/own-agent/looks.js';
 import { maritimeProvisioner } from './connectors/maritime/provisioning.js';
 import type { HostingProvider } from './core/hosting.js';
 import { buildHttpApp } from './http.js';
@@ -84,7 +86,7 @@ export interface OrgRuntimeInput {
    */
   /** OpenRouter, for an org's own model key (2026-12-20): a stand-in in tests; absent = openrouter.ai. */
   openRouter?: OpenRouterApi;
-  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number; wakeRetryMs?: number; checkInTickMs?: number; checkInAfterMs?: number };
+  spaceAgent?: { models: SpaceAgentModels; billing?: Pick<BillingAccounts, 'accountFor' | 'mintGatewayKey' | 'revokeGatewayKey'>; pollMs?: number; wakeMs?: number; wakeRetryMs?: number; checkInTickMs?: number; checkInAfterMs?: number; lookTickMs?: number; lookAfterMs?: number };
   /**
    * Slack channels (spec §8 Slack channels, 2026-12-10): a stand-in Slack in
    * tests; absent = Rowboat's Slack app from HARBOR_SLACK_CLIENT_ID, _SECRET and
@@ -199,7 +201,20 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       stop: (agentId) => connectors.stop(agentId),
     });
   }
+  // People's own agents (spec §8 Your Rowboat on the server, 2026-12-24): run on the model a space's agent runs on,
+  // so where the deployment has that. A read-only org takes no message, so none is ever asked there.
+  const ownAgents = spaceAgent
+    ? new OwnAgents({
+        store, service, orgId: input.orgId,
+        orgUrl: () => orgUrl(service.org.address),
+        models: spaceAgent.models,
+        ...(spaceAgent.billing ? { billing: spaceAgent.billing } : {}),
+        ...(spaceAgent.pollMs !== undefined ? { pollMs: spaceAgent.pollMs } : {}),
+      })
+    : undefined;
+  if (ownAgents) service.attachOwnAgents(ownAgents, { ...(spaceAgent?.lookAfterMs !== undefined ? { lookAfterMs: spaceAgent.lookAfterMs } : {}) });
   await connectors.startAll();
+  ownAgents?.start();
   service.startImports();
   service.startInvocations(input.silentCheckMs);
   // The space agents' wake-ups (spec §8 The space agent, 2026-12-05): one scheduler for the org, where it can run a space agent at all.
@@ -225,6 +240,15 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       )
     : undefined;
   checkIns?.start();
+  // People's own agents' looks across their spaces (spec §8 Your Rowboat on the server, 2026-12-24): the same, per person with a Home. A read-only org runs none.
+  const looks = ownAgents
+    ? new Looks(
+        store,
+        (memberId, look, signal) => (service.readOnly ? Promise.resolve({ status: 'cancelled' as const }) : ownAgents.look(memberId, look, signal)),
+        { ...(spaceAgent?.lookTickMs !== undefined ? { tickMs: spaceAgent.lookTickMs } : {}) },
+      )
+    : undefined;
+  looks?.start();
   if (provider) service.startHosting(input.hosting?.tickMs);
   // The space graph (spec §8 Space graph, 2026-11-12): judged with Jev, when the deployment has its key.
   const jev = input.graph?.jev ?? jevFromEnv();
@@ -308,9 +332,12 @@ export async function buildOrgRuntime(input: OrgRuntimeInput): Promise<OrgRuntim
       // Before the connectors, whose stop ends the turns its runs wait on.
       const wakeUpsStopped = wakeUps?.stop();
       const checkInsStopped = checkIns?.stop();
+      const looksStopped = looks?.stop();
       await connectors.stopAll();
+      await ownAgents?.stop();
       await wakeUpsStopped;
       await checkInsStopped;
+      await looksStopped;
     },
   };
 }

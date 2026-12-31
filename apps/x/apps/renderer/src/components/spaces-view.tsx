@@ -58,7 +58,7 @@ import { useSlackMirrorOf } from '@/hooks/use-slack'
 import { findSpace, refreshSpacesAccountState, refreshSpacesOrgs, useSpaceFeed, useSpaceLive, useSpaceNames, useSpacesAccountState, useSpacesOrgs, type OrgWithSpaces } from '@/hooks/use-spaces'
 import { messageLinkThread, onServer } from '@x/shared/dist/spaces.js'
 import { noteListingFromEntries } from '@/hooks/use-space-boards'
-import { directAvatarId, directLabel, isDeparted, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
+import { directAvatarId, directLabel, isDeparted, isHomeSpace, isSelfDirect, memberLabel } from '@/lib/spaces-direct'
 import { requestJump } from '@/lib/spaces-jump'
 import { chord } from '@/lib/shortcuts'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
@@ -1172,12 +1172,15 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     const [headerCompact, setHeaderCompact] = useState(false)
     useTitlebarTabsClearance(titleRef)
     // Archive and delete are a space admin's, on a shared space (harbor #1186, #1189; spec §4 Roles, 2026-11-09).
-    const canAdminSpace = selfIsAdmin && !isDirect
+    // Your Home (2026-12-26, harbor spec §8 Your Rowboat on the server; Arjun: "Just make it a channel") is a channel of
+    // yours alone: its settings are yours to open, admin or not, and it takes agents and no second person.
+    const isHome = isHomeSpace(space, org.memberId)
+    const canAdminSpace = (selfIsAdmin && !isDirect) || isHome
     // Anyone in a space invites to it (2026-11-09): no policy knob.
     const inviteSettings = useOrgSettings(org.id)
     // A guest brings nobody in (harbor spec §4 Guests, 2026-12-10): no invite, and no adding people or agents either.
     const selfIsGuest = profiles.find((m) => m.id === org.memberId)?.guest === true
-    const mayInvite = member && !isDirect && !selfIsGuest && canInvite(inviteSettings, selfIsAdmin)
+    const mayInvite = member && !isDirect && !isHome && !selfIsGuest && canInvite(inviteSettings, selfIsAdmin)
     const [unarchiving, setUnarchiving] = useState(false)
     const unarchive = async () => {
         setUnarchiving(true)
@@ -1587,7 +1590,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             </div>
             {writable && scheduledOpen && <ScheduledDialog orgId={org.id} spaceId={space.id} onClose={() => setScheduledOpen(false)} />}
             {writable && !isDirect && (
-                <AddMembersDialog org={org} space={space} members={members} open={addMembersOpen} onOpenChange={setAddMembersOpen} />
+                <AddMembersDialog org={org} space={space} members={members} open={addMembersOpen} onOpenChange={setAddMembersOpen} {...(isHome ? { kind: 'agents' as const } : {})} />
             )}
             {writable && trashOpen && (
                 <TrashDialog org={org} space={space} onClose={() => { setTrashOpen(false); setFilesTick((t) => t + 1) }} />

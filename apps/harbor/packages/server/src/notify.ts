@@ -88,7 +88,9 @@ export async function decideNotifications(store: Store, space: Space, message: M
     if (notificationsPaused(m.availability)) continue;
     const kind = classifyFor(m.id, space, message, followers);
     // A long message's summary is its point (2026-10-25): the notification reads that.
-    const text = buildNotifyText({ kind, space, authorName, body: message.summary ?? message.body, names });
+    // Told by your own agent, the title says so, not your own name (2026-12-24, spec §8 Your Rowboat on the server).
+    const from = m.id === message.author.memberId ? `Your ${message.author.agentName ?? 'agent'}` : authorName;
+    const text = buildNotifyText({ kind, space, authorName: from, body: message.summary ?? message.body, names });
     rows.push({ memberId: m.id, kind, ...text });
   }
   return rows;

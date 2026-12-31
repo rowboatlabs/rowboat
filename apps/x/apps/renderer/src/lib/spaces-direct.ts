@@ -10,6 +10,25 @@ import { isConnectionMember } from '@x/shared/dist/spaces.js'
 /** The sidebar's name for your notes-to-self DM. Elsewhere it is "<your name> (you)". */
 export const SELF_DIRECT_LABEL = 'You'
 
+/**
+ * Your Home (2026-12-24, harbor spec §8 Your Rowboat on the server): the space your
+ * Rowboat answers in without being asked, and reports in. Its own space beside your
+ * notes to self since 2026-12-25 (`Space.home`), so notes nothing reads stay possible,
+ * and a channel since 2026-12-26 (Arjun: "Just make it a channel"): a private space
+ * with a channel's settings, connections and agents, and only you in it.
+ */
+export const HOME_LABEL = 'Home'
+
+/** Whether this member turned their Rowboat on, which is what shows their Home. */
+export function hasHome(member: Pick<spaces.Member, 'home'> | undefined): boolean {
+    return member?.home === true
+}
+
+/** Your Home: the channel marked as yours (`Space.home` is whose it is). Never your notes to self, which is a DM. */
+export function isHomeSpace(space: spaces.Space, selfId: string): boolean {
+    return space.home !== undefined && space.home === selfId
+}
+
 // An org whose server predates self-DMs refuses your own id. Remember that
 // per org (this session) so the "You" row says so instead of failing again.
 const selfUnsupported = new Set<string>()

@@ -35,8 +35,30 @@ import { EmptyState, LoadingState, SectionTitle, Spinner } from '@/components/ki
 // whether agents in the space may use the app through the connection, and
 // reviews how they did. An app that sends no events is connected for that
 // alone, and then nothing here speaks of posts.
+//
+// Home (harbor spec §8 Your Rowboat on the server, 2026-12-25): the same panel
+// in a person's Home, where they connect apps for their own agent (`home`). A
+// channel since 2026-12-26 (Arjun: "why isn't this experience the same as a
+// channel"), so it is this tab of Home's settings and offers what a channel
+// is offered. The words differ only where the fact does: the agent is their
+// Rowboat, a change is made in Home alone, and what a read reaches is said
+// plainly, since their agent reads the app when it answers a mention of them
+// too.
 
 const POLL_MS = 2_000
+
+/** In Home, what each choice lets a person's own agent do (agentAccessConsequence is a shared space's). */
+function homeAccessConsequence(access: spaces.SpaceConnection['agentAccess'], app: string, posts: boolean): string {
+    if (access === 'off') return posts ? 'The connection only posts updates in Home.' : `${app} stays connected, and your Rowboat does not use it.`
+    if (access === 'read') return `Your Rowboat can look things up in ${app} wherever it is asked, also when it answers a mention of you. It is told to use its discretion with your privacy in mind. It changes nothing.`
+    return `It reads ${app} the same way. A change is made only when you ask for it in Home, and waits there on a card until you allow it.`
+}
+
+/** In Home, a row's line for what the person's own agent may do (agentAccessSummary is a shared space's). */
+function homeAccessSummary(access: spaces.SpaceConnection['agentAccess'], askBeforeChanges: boolean): string | undefined {
+    if (access === 'write') return askBeforeChanges ? 'Your Rowboat can read it and, with your OK, change it' : 'Your Rowboat can read it, and change it when you ask in Home'
+    return access === 'read' ? 'Your Rowboat can read it' : undefined
+}
 
 type Org = { id: string }
 
@@ -60,13 +82,15 @@ function openAuthorisation(url: string): void {
     window.open(url, '_blank', 'noopener,noreferrer')
 }
 
-export function SpaceConnectionsPanel({ org, space, names, writable }: {
+export function SpaceConnectionsPanel({ org, space, names, writable, home = false }: {
     org: Org
     space: spaces.Space
     /** Member id to display name, for who connected each one. */
     names: ReadonlyMap<string, string>
     /** False on an archived space, where nothing new is connected. */
     writable: boolean
+    /** The space is the person's Home (2026-12-25): what they connect is for their own agent. */
+    home?: boolean
 }) {
     const listed = useSpaceConnections(org.id, space.id)
     const [loadError, setLoadError] = useState<string | null>(null)
@@ -134,7 +158,11 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-xl">
                     <SectionTitle id="space-connections-heading">Connections</SectionTitle>
-                    <p className="mt-1 text-base text-muted-foreground">Connect an app, and what happens in it is posted here by the connection itself. Agents in this space can use it too, if you allow that.</p>
+                    <p className="mt-1 text-base text-muted-foreground">
+                        {home
+                            ? 'Connect an app, like your email or a browser, and what happens in it is posted here by the connection itself. Your Rowboat can use it too, if you allow that: it reads it wherever you ask it, and changes something only when you ask here in Home.'
+                            : 'Connect an app, and what happens in it is posted here by the connection itself. Agents in this space can use it too, if you allow that.'}
+                    </p>
                 </div>
                 {listed?.available && <Button disabled={!writable} onClick={() => setConnecting(true)}>Connect an app</Button>}
             </div>
@@ -147,7 +175,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
                 </Card>
             )}
             {listed && !listed.available && <Card asChild size="sm" className="mt-6 text-base text-muted-foreground"><p role="status">This server connects no apps to spaces.</p></Card>}
-            {listed?.available && listed.connections.length === 0 && <EmptyState title="No apps are connected to this space" />}
+            {listed?.available && listed.connections.length === 0 && <EmptyState title={home ? 'No apps are connected yet' : 'No apps are connected to this space'} />}
 
             {listed && listed.connections.length > 0 && (
                 <ul className="mt-3 divide-y divide-border">
@@ -156,6 +184,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
                             key={connection.id}
                             org={org}
                             space={space}
+                            home={home}
                             connection={connection}
                             creator={names.get(connection.createdBy)}
                             names={names}
@@ -176,6 +205,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
                 <ConnectAppDialog
                     org={org}
                     space={space}
+                    home={home}
                     onClose={() => setConnecting(false)}
                     onConnected={(connection, url) => {
                         setConnecting(false)
@@ -192,6 +222,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
                 <DisconnectDialog
                     org={org}
                     space={space}
+                    home={home}
                     connection={disconnecting}
                     onClose={() => setDisconnecting(null)}
                     onDisconnected={() => {
@@ -206,9 +237,10 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
     )
 }
 
-function ConnectionRow({ org, space, connection, creator, names, events, filterAvailable, editing, link, onEdit, onAuthorise, onChanged, onDisconnect }: {
+function ConnectionRow({ org, space, home, connection, creator, names, events, filterAvailable, editing, link, onEdit, onAuthorise, onChanged, onDisconnect }: {
     org: Org
     space: spaces.Space
+    home: boolean
     connection: spaces.SpaceConnection
     creator: string | undefined
     names: ReadonlyMap<string, string>
@@ -260,7 +292,8 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
     const eventless = connection.triggers.length === 0 && events?.types?.length === 0
     // Until the catalogue answers, a connection with nothing chosen is not yet known to be one that could post.
     const postsLine = posts.length > 0 ? `Posts: ${posts.join(', ')}` : eventless || !events ? undefined : 'Posts nothing yet'
-    const does = [postsLine, agentAccessSummary(connection.agentAccess, connection.askBeforeChanges) ?? (eventless ? 'Agents can’t use it yet' : undefined)].filter(Boolean).join(' · ')
+    const access = home ? homeAccessSummary(connection.agentAccess, connection.askBeforeChanges) : agentAccessSummary(connection.agentAccess, connection.askBeforeChanges)
+    const does = [postsLine, access ?? (eventless ? (home ? 'Your Rowboat can’t use it yet' : 'Agents can’t use it yet') : undefined)].filter(Boolean).join(' · ')
     const id = useId()
     const [skippedOpen, setSkippedOpen] = useState(false)
     const [activityOpen, setActivityOpen] = useState(false)
@@ -318,7 +351,7 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
             {/* The step after authorising: what it posts, or for an app that sends no events, what agents may do with it. */}
             {connection.status === 'active' && connection.triggers.length === 0 && !editing && events?.types && (!eventless || connection.agentAccess === 'off') && (
                 <p className="mt-3 text-base text-muted-foreground sm:ml-12">
-                    {app} is authorised. <TextButton type="button" variant="link" onClick={() => onEdit(true)}>{eventless ? 'Choose what agents can do with it' : 'Choose what it posts'}</TextButton>
+                    {app} is authorised. <TextButton type="button" variant="link" onClick={() => onEdit(true)}>{eventless ? (home ? 'Choose what your Rowboat can do with it' : 'Choose what agents can do with it') : 'Choose what it posts'}</TextButton>
                 </p>
             )}
             {error && <p role="alert" className="mt-3 text-base text-destructive">{error}</p>}
@@ -327,6 +360,7 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                 <ConnectionEditor
                     org={org}
                     space={space}
+                    home={home}
                     connection={connection}
                     creator={creator}
                     events={events}
@@ -338,7 +372,7 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
             {/* What an admin reviews, side by side and indented to the row's text column: what the filter kept out, and how agents used the app. */}
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 sm:ml-12">
                 {!eventless && <DisclosureButton open={skippedOpen} controls={`${id}-skipped`} onToggle={() => setSkippedOpen((v) => !v)}>Skipped events</DisclosureButton>}
-                <DisclosureButton open={activityOpen} controls={`${id}-activity`} onToggle={() => setActivityOpen((v) => !v)}>Agent activity</DisclosureButton>
+                <DisclosureButton open={activityOpen} controls={`${id}-activity`} onToggle={() => setActivityOpen((v) => !v)}>{home ? 'What your Rowboat did with it' : 'Agent activity'}</DisclosureButton>
             </div>
             {skippedOpen && !eventless && <SkippedEvents id={`${id}-skipped`} org={org} space={space} connection={connection} showScore={filterAvailable} />}
             {activityOpen && <AgentActivity id={`${id}-activity`} org={org} space={space} connection={connection} names={names} />}
@@ -354,9 +388,10 @@ interface Draft {
     values: ConfigValues
 }
 
-function ConnectionEditor({ org, space, connection, creator, events, filterAvailable, onChanged, onClose }: {
+function ConnectionEditor({ org, space, home, connection, creator, events, filterAvailable, onChanged, onClose }: {
     org: Org
     space: spaces.Space
+    home: boolean
     connection: spaces.SpaceConnection
     /** Who connected it, and so who its use bills to. */
     creator: string | undefined
@@ -483,14 +518,14 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                 <div>
                     <label htmlFor={`${id}-name`} className="mb-2 block text-base">Name</label>
                     <Input id={`${id}-name`} className="max-w-sm" value={name} maxLength={CONNECTION_NAME_MAX} disabled={saving} onChange={(e) => setName(e.target.value)} />
-                    <p className="mt-1 text-sm text-muted-foreground">{eventless ? 'What this space calls it.' : 'What this space calls it. Its posts carry this name.'}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{home ? 'What it is called in your Home.' : 'What this space calls it.'}{!eventless && ' Its posts carry this name.'}</p>
                     {attempted && !name.trim() && <p role="alert" className="mt-1 text-sm text-destructive">A connection needs a name</p>}
                 </div>
 
                 {filterAvailable && !eventless && (
                     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
                         <div className="max-w-xl">
-                            <SectionTitle as="h3" size="sm" id={`${id}-filter`}>Only post what matters to this space</SectionTitle>
+                            <SectionTitle as="h3" size="sm" id={`${id}-filter`}>{home ? 'Only post what matters' : 'Only post what matters to this space'}</SectionTitle>
                             <p className="mt-1 text-sm text-muted-foreground">While this is on, each event from {app} is sent to Jev, a decision model from TypeSafe, which decides whether it is worth a post here. The events it skips are listed under Skipped events below.</p>
                         </div>
                         <Switch aria-labelledby={`${id}-filter`} checked={connection.filter} disabled={filtering} onCheckedChange={(on) => void setFilter(on)} />
@@ -498,9 +533,11 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                 )}
 
                 <div className="border-t border-border pt-5">
-                    <SectionTitle as="h3" size="sm" id={`${id}-agents`}>Agents in this space</SectionTitle>
+                    <SectionTitle as="h3" size="sm" id={`${id}-agents`}>{home ? 'Your Rowboat' : 'Agents in this space'}</SectionTitle>
                     <p id={`${id}-agents-about`} className="mt-1 max-w-xl text-sm text-muted-foreground">
-                        Whether agents here may use {app} through this connection. Each use is billed to {creator ? `${creator}, who connected it` : 'whoever connected it'}.
+                        {home
+                            ? `Whether your Rowboat may use ${app} through this connection. Each use is billed to your Rowboat account.`
+                            : `Whether agents here may use ${app} through this connection. Each use is billed to ${creator ? `${creator}, who connected it` : 'whoever connected it'}.`}
                     </p>
                     <div role="radiogroup" aria-labelledby={`${id}-agents`} aria-describedby={`${id}-agents-about`} className="mt-3 space-y-3">
                         {AGENT_ACCESS_OPTIONS.map((option) => {
@@ -512,7 +549,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                                         disabled={accessing !== null || (!active && option !== 'off')} aria-describedby={`${optionId}-about`} onChange={() => void setAccess(option)} />
                                     <div className="min-w-0 max-w-xl">
                                         <label htmlFor={optionId} className="text-base font-medium">{agentAccessLabel(option)}</label>
-                                        <p id={`${optionId}-about`} className="text-sm text-muted-foreground">{agentAccessConsequence(option, app, !eventless)}</p>
+                                        <p id={`${optionId}-about`} className="text-sm text-muted-foreground">{home ? homeAccessConsequence(option, app, !eventless) : agentAccessConsequence(option, app, !eventless)}</p>
                                     </div>
                                 </div>
                             )
@@ -523,7 +560,11 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                             <div className="max-w-xl">
                                 <SectionTitle as="h4" size="sm" id={`${id}-ask`}>Ask before each change</SectionTitle>
                                 <p className="mt-1 text-sm text-muted-foreground">
-                                    {connection.askBeforeChanges
+                                    {home
+                                        ? connection.askBeforeChanges
+                                            ? 'Each change waits on a card in Home until you allow it.'
+                                            : `Your Rowboat changes ${app} as soon as you ask it to in Home, with no card. From any other space it still changes nothing.`
+                                        : connection.askBeforeChanges
                                         ? 'Each change waits on a card until someone here allows it.'
                                         : `Agents change ${app} as soon as they decide to, as this connection’s account. Anyone who can ask an agent here can have it make changes.`}
                                 </p>
@@ -531,12 +572,12 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                             <Switch aria-labelledby={`${id}-ask`} checked={connection.askBeforeChanges} disabled={asking || accessing !== null} onCheckedChange={(on) => void setAsk(on)} />
                         </div>
                     )}
-                    {!active && <p className="mt-3 text-sm text-muted-foreground">Authorise {app} first, then choose what agents can do with it.</p>}
+                    {!active && <p className="mt-3 text-sm text-muted-foreground">Authorise {app} first, then choose what {home ? 'your Rowboat' : 'agents'} can do with it.</p>}
                     {accessError && <p role="alert" className="mt-3 text-sm text-destructive">{accessError}</p>}
                 </div>
 
                 {eventless ? (
-                    <p className="border-t border-border pt-5 text-sm text-muted-foreground">This app sends no events; it is connected for agents to use.</p>
+                    <p className="border-t border-border pt-5 text-sm text-muted-foreground">This app sends no events; it is connected for {home ? 'your Rowboat' : 'agents'} to use.</p>
                 ) : (
                 <div className="border-t border-border pt-5">
                     <SectionTitle as="h3" size="sm">What it posts</SectionTitle>
@@ -764,9 +805,10 @@ function AgentActivity({ id, org, space, connection, names }: {
     )
 }
 
-function ConnectAppDialog({ org, space, onClose, onConnected }: {
+function ConnectAppDialog({ org, space, home, onClose, onConnected }: {
     org: Org
     space: spaces.Space
+    home: boolean
     onClose: () => void
     onConnected: (connection: spaces.SpaceConnection, authorizeUrl: string) => void
 }) {
@@ -825,7 +867,11 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
                 <DialogHeader className="px-5 pt-5 pb-3">
                     <DialogTitle>{picked ? `Connect ${picked.name}` : 'Connect an app'}</DialogTitle>
                     <DialogDescription>
-                        {!picked ? `Choose an app to connect to ${space.name}.`
+                        {home
+                            ? !picked ? 'Choose an app to connect to your Home.'
+                                : picked.triggersCount === 0 ? 'It sends no events: it is connected for your Rowboat to use.'
+                                : 'Your Rowboat can use it, and the updates you choose are posted in Home.'
+                            : !picked ? `Choose an app to connect to ${space.name}.`
                             : picked.triggersCount === 0 ? `It sends no events: it is connected for agents in ${space.name} to use.`
                             : `Its updates are posted in ${space.name}.`}
                     </DialogDescription>
@@ -861,7 +907,7 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
                         <div>
                             <label htmlFor={`${id}-name`} className="mb-2 block text-base">Name</label>
                             <Input id={`${id}-name`} value={name} maxLength={CONNECTION_NAME_MAX} placeholder={picked.name} disabled={busy} onChange={(e) => setName(e.target.value)} />
-                            <p className="mt-1 text-sm text-muted-foreground">What this space calls it, for example “{picked.name} – Eng”.{picked.triggersCount > 0 && ' Its posts carry this name.'}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">{home ? 'What it is called in your Home.' : <>What this space calls it, for example “{picked.name} – Eng”.</>}{picked.triggersCount > 0 && ' Its posts carry this name.'}</p>
                         </div>
                         <p className="text-sm text-muted-foreground">Next, you authorise {picked.name} in your browser. What the connection uses is billed to your Rowboat account.</p>
                         {error && <p role="alert" className="text-base text-destructive">{error}</p>}
@@ -876,9 +922,10 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
     )
 }
 
-function DisconnectDialog({ org, space, connection, onClose, onDisconnected }: {
+function DisconnectDialog({ org, space, home, connection, onClose, onDisconnected }: {
     org: Org
     space: spaces.Space
+    home: boolean
     connection: spaces.SpaceConnection
     onClose: () => void
     onDisconnected: () => void
@@ -897,7 +944,9 @@ function DisconnectDialog({ org, space, connection, onClose, onDisconnected }: {
     return (
         <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={disconnect}
             title={`Disconnect ${connection.name}?`}
-            description={`${connection.app.name} stops posting in ${space.name}, agents here can no longer use it, and its authorisation is removed. What it already posted stays.`}
+            description={home
+                ? `${connection.app.name} stops posting in Home, your Rowboat can no longer use it, and its authorisation is removed. What it already posted stays.`
+                : `${connection.app.name} stops posting in ${space.name}, agents here can no longer use it, and its authorisation is removed. What it already posted stays.`}
             confirmLabel="Disconnect" destructive />
     )
 }

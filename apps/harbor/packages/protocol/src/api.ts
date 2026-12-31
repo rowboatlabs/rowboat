@@ -179,7 +179,9 @@ export type TopicListing = z.infer<typeof TopicListing>;
 /**
  * One space in the unread snapshot (read state, 2026-09-09). Counts exclude
  * the member's own messages and tombstones; `threads` lists only FOLLOWED
- * threads with live replies past the member's mark.
+ * threads with live replies past the member's mark. One exception
+ * (2026-12-24): what the member's agent starts in their Home (`Space.home`)
+ * counts, since it is how their agent tells them something.
  */
 export const UnreadSpace = z.object({
   spaceId: SpaceId,
@@ -326,10 +328,19 @@ export const routes = {
     path: '/v1/session',
     response: z.object({ ok: z.literal(true) }),
   },
+  /**
+   * Who the caller is. `serverRowboat` (2026-12-24, spec §8 Your Rowboat on
+   * the server) is true where this server runs a person's own agent, so a
+   * client offers its switch only there, and its address
+   * (`[@rowboat](#rowboat-server)`) only where posting it starts a turn:
+   * since 2026-12-25, once the person turned it on (`member.home`). Absent on
+   * a server that has no model for it, and for an agent member, which has no
+   * agent of its own.
+   */
   me: {
     method: 'GET',
     path: '/v1/me',
-    response: z.object({ member: Member }),
+    response: z.object({ member: Member, serverRowboat: z.boolean().optional() }),
   },
   /**
    * Your own display name and title (spec §4 Member profile, 2026-10-19).
@@ -340,6 +351,24 @@ export const routes = {
     method: 'PUT',
     path: '/v1/me',
     request: UpdateProfile,
+    response: z.object({ member: Member }),
+  },
+  /**
+   * Your switches for your own agent on the server (2026-12-24, spec §8 Your
+   * Rowboat on the server; one switch over the others since 2026-12-25).
+   * `home` turns it on: your Home, `@rowboat`, and connecting your own apps.
+   * `answersMentions` (it answers when someone mentions you) and `proactive`
+   * (it looks at your spaces unasked) are on only while `home` is: turning
+   * either on with `home` off is refused, and turning `home` off turns both
+   * off, and is refused while an app is connected in your Home. Yours alone
+   * to set, and a person's own decision: no tool, and an agent is refused.
+   * Refused where the server runs no such agent (`me` without
+   * `serverRowboat`). A switch left out is left alone; unchanged is a no-op.
+   */
+  setOwnAgent: {
+    method: 'PUT',
+    path: '/v1/me/own-agent',
+    request: z.object({ answersMentions: z.boolean().optional(), home: z.boolean().optional(), proactive: z.boolean().optional() }),
     response: z.object({ member: Member }),
   },
   // --- profile images (2026-10-02) -------------------------------------------

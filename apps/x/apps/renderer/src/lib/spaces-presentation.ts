@@ -298,12 +298,15 @@ export function rewriteMentionLinks(body: string): string {
     return mapMentionTokens(body, (ref) => {
         if (ref.kind === 'member') return `[@${ref.label}](${spaceMemberAppUrl(ref.id)})`
         if (ref.kind === 'space') return `[#${ref.label}](${spaceRefAppUrl(ref.id)})`
+        if (ref.kind === 'rowboat' && ref.on === 'server') return `[@rowboat](${SERVER_ROWBOAT_APP_URL})`
         return `[@${ref.kind}](${ref.kind === 'here' ? HERE_APP_URL : ROWBOAT_APP_URL})`
     })
 }
 
 export const HERE_APP_URL = 'app://space-mention/here'
 export const ROWBOAT_APP_URL = 'app://space-mention/rowboat'
+/** The author's own agent on the server (2026-12-24): its own chip, reading `@rowboat`. */
+export const SERVER_ROWBOAT_APP_URL = 'app://space-mention/rowboat-server'
 
 export function spaceMemberAppUrl(memberId: string): string {
     return `app://space-member/${encodeURIComponent(memberId)}`

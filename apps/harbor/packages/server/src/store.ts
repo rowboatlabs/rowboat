@@ -299,6 +299,8 @@ export interface StoredInvite {
  * displayed: clients label a DM by its other participant's current name.
  */
 export const DIRECT_SPACE_NAME = 'Direct message';
+/** What a person's Home is named (`Space.home`, 2026-12-25): a channel's name, and what a client that knows no Home shows it as. */
+export const HOME_SPACE_NAME = 'Home';
 
 /**
  * A DM's identity: its sorted participant ids, JSON-encoded (unambiguous for
@@ -569,6 +571,23 @@ export interface Store {
   listMemberIdsSharingSpaceWith(memberId: string): Promise<Set<string>>;
   /** Make a person a guest or a full member again; a guest is never an admin, so the caller has checked the role. */
   setMemberGuest(memberId: string, guest: boolean): Promise<void>;
+  /** A person's switch for their own agent on the server (2026-12-24): whether it answers a message that mentions them. */
+  setMemberAnswersMentions(memberId: string, on: boolean): Promise<void>;
+  /** A person's switch for their own agent on the server as a whole (2026-12-24 as Home; the one switch since 2026-12-25). */
+  setMemberHome(memberId: string, on: boolean): Promise<void>;
+  /** A person's switch for their agent looking at their spaces unasked (2026-12-25). */
+  setMemberProactive(memberId: string, on: boolean): Promise<void>;
+  // People's own agents' looks across their spaces (2026-12-24, connectors/own-agent/looks.ts): one row per person.
+  /** Something was said in a space: every person in it whose agent looks unasked (`proactive`), but the author, is owed a look at `dueAt`, unless one is already owed. */
+  noteLookActivity(input: { spaceId: string; authorId: string; dueAt: string; sinceAt: string; at: string }): Promise<void>;
+  listDueLooks(now: string, lockedBefore: string, limit: number): Promise<Array<{ memberId: string; dueAt: string }>>;
+  /** Take a due look in one statement: clears `due_at`, sets the lock, answers the time it has read up to. Undefined when another worker took it. */
+  claimLook(input: { memberId: string; expected: string; lockedBefore: string; at: string }): Promise<{ sinceAt: string } | undefined>;
+  /** End a look: release the lock, and with `readTo` move on how far it has read. */
+  settleLook(input: { memberId: string; lockedAt: string; readTo?: string; at: string }): Promise<void>;
+  getLook(memberId: string): Promise<{ dueAt?: string; sinceAt: string; lockedAt?: string } | undefined>;
+  /** What was said in these spaces in a stretch of time by anyone but one member, newest first. */
+  listMessagesSaidSince(input: { spaceIds: string[]; after: string; upTo: string; exceptAuthor: string; limit: number }): Promise<Message[]>;
   /** A space's roster in join order — one statement (2026-09-22). */
   listSpaceMembers(spaceId: string): Promise<Member[]>;
   /**
@@ -639,6 +658,8 @@ export interface Store {
   getSpaceOfAgent(agentId: string): Promise<Space | undefined>;
   /** The DM whose participants encode to `directKey` (directKeyFor), if it exists. */
   getDirectSpace(directKey: string): Promise<Space | undefined>;
+  /** A person's Home (`Space.home`, 2026-12-25), if they ever turned their own agent on. */
+  getHomeSpace(memberId: string): Promise<Space | undefined>;
 
   // membership
   getMembership(spaceId: string, memberId: string): Promise<Membership | undefined>;
@@ -975,6 +996,8 @@ export interface Store {
   getInvocation(id: string): Promise<Invocation | undefined>;
   /** One agent's invocations in the given states, oldest first. */
   listInvocationsForAgent(agentId: string, states: InvocationState[]): Promise<Invocation[]>;
+  /** Every person's own agent's invocations in these states (2026-12-24, Invocation.ownAgent), oldest first: what Harbor's runner of them picks up. */
+  listOwnAgentInvocations(states: InvocationState[]): Promise<Invocation[]>;
   /** One agent's invocations in one conversation, in the order their messages were posted. */
   listConversationInvocations(agentId: string, spaceId: string, threadRootId: string): Promise<Invocation[]>;
   /** Conversations where a message is queued behind a working turn last heard from before `before`. */

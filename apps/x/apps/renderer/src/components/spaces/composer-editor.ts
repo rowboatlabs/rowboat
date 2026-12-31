@@ -151,6 +151,7 @@ const ChatStarterKit = StarterKit.extend({
 
 function refOf(attrs: MentionAttrs): MentionRef {
     if (attrs.kind === 'member' || attrs.kind === 'space') return { kind: attrs.kind, id: attrs.id ?? '', label: attrs.label }
+    if (attrs.kind === 'rowboat-server') return { kind: 'rowboat', on: 'server' }
     return { kind: attrs.kind }
 }
 
@@ -199,6 +200,7 @@ export const MentionNode = Node.create({
             },
             { tag: 'a[href="#here"]', priority: 1001, getAttrs: () => ({ kind: 'here', id: null, label: 'here' }) },
             { tag: 'a[href="#rowboat"]', priority: 1001, getAttrs: () => ({ kind: 'rowboat', id: null, label: 'rowboat' }) },
+            { tag: 'a[href="#rowboat-server"]', priority: 1001, getAttrs: () => ({ kind: 'rowboat-server', id: null, label: 'rowboat' }) },
             {
                 tag: 'span[data-mention]',
                 priority: 1001,

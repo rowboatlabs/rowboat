@@ -127,7 +127,9 @@ export const listSpaces = tool({
     'also list your direct messages (kind "direct": a private conversation with exactly one other ' +
     'member — its participants are listed; label it by the other member, its name is a placeholder). ' +
     "A DM flagged self: true is your person's own notes-to-self space (they are its only participant) — " +
-    'the right place for "save this for me". Every other tool works on a DM exactly as on a space.',
+    'the right place for "save this for me". Every other tool works on a DM exactly as on a space. ' +
+    'A shared space flagged home: true is your person\'s Home: a private channel of theirs alone, where what they type ' +
+    'is put to their own agent on the server. Not a place for notes.',
   input: z.object({
     /** Also list the member's direct messages (kind 'direct'). Default false: pre-DM skills never see one. */
     includeDirect: z.boolean().optional(),
@@ -143,6 +145,8 @@ export const listSpaces = tool({
         participants: z.array(MemberId).optional(),
         /** Direct spaces only: true when the caller is the only participant — their notes to self. */
         self: z.boolean().optional(),
+        /** True on the caller's Home (2026-12-25, `Space.home`; a channel since 2026-12-26), which is not their notes to self. */
+        home: z.boolean().optional(),
         memberCount: z.number().int().nonnegative(),
         /** Every live file: its id (what every file tool takes), its path (the display name), version, and blob metadata for binaries. */
         assets: z.array(Asset.omit({ state: true })),
@@ -307,7 +311,7 @@ export const listConnectionTriggers = tool({
 export const createConnection = tool({
   name: 'create_connection',
   description:
-    'Connect an app to a shared space (org admins only; DMs refuse). Returns the connection, still pending, and an ' +
+    'Connect an app to a shared space (org admins only; DMs refuse, but a person connects their own apps in their Home). Returns the connection, still pending, and an ' +
     '`authorizeUrl`: give it to your person to authorise the app, then check list_connections until it is active and ' +
     'set what it listens for with update_connection. What it uses bills to your person\'s Rowboat account. Only when ' +
     'your person asked for it.',

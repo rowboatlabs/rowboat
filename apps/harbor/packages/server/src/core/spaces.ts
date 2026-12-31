@@ -20,7 +20,7 @@ import { detachReporting, homeOf, joinAsVisitor, publishVisits } from './reporti
 import { chartSpaceChanged, defaultSpaceChanged, vacateOnLeave } from './positions.js';
 import { HarborError } from '../errors.js';
 import { browsesOrg, canAddMembers, canAddToSpace, canCreateSpace, canInviteGuest, canSelfJoin, canSetGuest, canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
-import { DIRECT_SPACE_NAME, directKeyFor, type PushLevel, type StoredEvent, type StoredInvite } from '../store.js';
+import { DIRECT_SPACE_NAME, HOME_SPACE_NAME, directKeyFor, type PushLevel, type StoredEvent, type StoredInvite } from '../store.js';
 import { rememberProfileEmail } from '../auth.js';
 import { Kernel, type ActorCtx, type BindIdentity } from './kernel.js';
 
@@ -133,8 +133,14 @@ export class Spaces {
 
   // --- spaces & membership ---------------------------------------------------
 
+  /**
+   * A person's Home (`Space.home`) is listed while their own agent is on (`Member.home`, 2026-12-26): off, it is
+   * kept and listed nowhere, so no client, old or new, shows a channel that nothing answers in.
+   */
   async listSpaces(ctx: ActorCtx, opts: { includeDirect?: boolean } = {}): Promise<Space[]> {
-    return this.k.store.listSpacesFor(ctx.memberId, opts);
+    const spaces = await this.k.store.listSpacesFor(ctx.memberId, { includeDirect: opts.includeDirect });
+    if (!spaces.some((s) => s.home !== undefined)) return spaces;
+    return (await this.k.store.getMember(ctx.memberId))?.home ? spaces : spaces.filter((s) => s.home === undefined);
   }
 
 
@@ -436,6 +442,40 @@ export class Spaces {
       spaceKind: 'direct',
       by: ctx.memberId,
       at: now,
+    });
+    return { space, created: true };
+  }
+
+  /**
+   * A person's Home (spec §8 Your Rowboat on the server, 2026-12-25): a
+   * space of theirs alone, beside their notes to self, where what they type
+   * reaches their own agent. A channel since 2026-12-26 (Arjun: "Just make
+   * it a channel"): a private shared space made as `createSpace` makes one,
+   * marked with whose it is (`Space.home`), so its settings, connections and
+   * agents are a channel's. Made the first time they turn that agent on
+   * (`Invocations.setOwnAgent`) and kept after, so turning it on again finds
+   * the same one. The mark is what keeps it theirs (policy.ts `homeKeeps`).
+   * No route opens it: a client finds it among the member's spaces by
+   * `Space.home`. Telling their devices is the caller's, once the switch
+   * that lists it is written.
+   */
+  async openHome(ctx: ActorCtx): Promise<{ space: Space; created: boolean }> {
+    const existing = await this.k.store.getHomeSpace(ctx.memberId);
+    if (existing) return { space: existing, created: false };
+    this.k.guardWrite();
+    const now = this.k.now();
+    const space: Space = { id: this.k.ulid(), name: HOME_SPACE_NAME, createdAt: now, kind: 'shared', visibility: 'private', home: ctx.memberId, archived: false, graph: false, isDefault: false, autonomous: false };
+    try {
+      await this.k.store.putSpace(space);
+    } catch (err) {
+      const raced = await this.k.store.getHomeSpace(ctx.memberId);
+      if (raced) return { space: raced, created: false };
+      throw err;
+    }
+    await this.k.locked(space.id, async () => {
+      const membership: Membership = { spaceId: space.id, memberId: ctx.memberId, joinedAt: now };
+      await this.k.store.putMembership(membership);
+      await this.k.appendNext(space.id, now, { type: 'membership', membership, action: 'joined' });
     });
     return { space, created: true };
   }
@@ -848,7 +888,8 @@ export class Spaces {
    * conversation. Idempotent.
    */
   async deactivateSelf(ctx: ActorCtx): Promise<void> {
-    for (const space of await this.k.store.listSpacesFor(ctx.memberId)) await this.leaveSpace(ctx, space.id);
+    // Their Home is not left (2026-12-26): it is theirs alone, and kept as a DM is.
+    for (const space of await this.k.store.listSpacesFor(ctx.memberId)) if (space.home === undefined) await this.leaveSpace(ctx, space.id);
     const at = this.k.now();
     await this.k.store.deactivateMember(ctx.memberId, at);
     const member = (await this.k.store.getMember(ctx.memberId))!;

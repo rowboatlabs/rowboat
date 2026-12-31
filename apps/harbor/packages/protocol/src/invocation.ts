@@ -67,8 +67,16 @@ export type InvocationActivity = z.infer<typeof InvocationActivity>;
 
 export const Invocation = z.object({
   id: InvocationId,
-  /** The agent member invoked. */
+  /** The agent member invoked. With `ownAgent`, the person whose own agent it is. */
   agentId: MemberId,
+  /**
+   * The work is for a person's own agent, run by the org (2026-12-24, spec §8
+   * Your Rowboat on the server): `agentId` is that person, not an agent
+   * member, and what the turn posts is theirs, attributed "via Rowboat". No
+   * connector outside Harbor is ever sent one. A client that does not know
+   * the field shows the person's name where it shows an agent's.
+   */
+  ownAgent: z.literal(true).optional(),
   /** The conversation: a thread. Each connector maps it to one session of its own. */
   conversation: z.object({ spaceId: SpaceId, threadRootId: MessageId }),
   /** The message that invoked the agent. Its author is the invoker. */

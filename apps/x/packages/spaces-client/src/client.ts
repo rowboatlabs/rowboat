@@ -329,13 +329,18 @@ export class SpacesClient {
   // --- identity -------------------------------------------------------------
 
   /** Who this token is on the org — the only client-side source of our memberId under OAuth. */
-  async me(): Promise<{ member: Member }> {
+  async me(): Promise<{ member: Member; serverRowboat?: boolean }> {
     return this.request('GET', routes.me.path, routes.me.response);
   }
 
   /** Your name and title on this org (CONTRACT.md, 2026-10-19). Leave a field out to keep it; an empty title removes it. */
   async updateProfile(input: UpdateProfile): Promise<Member> {
     return (await this.request('PUT', routes.updateMe.path, routes.updateMe.response, input)).member;
+  }
+
+  /** Your own agent on the server: `home` turns it on, and with it on whether it answers your mentions and looks at your spaces unasked (CONTRACT.md, Your Rowboat on the server, 2026-12-24; The switches, 2026-12-25). A switch left out stays as it is. */
+  async setOwnAgent(input: { answersMentions?: boolean; home?: boolean; proactive?: boolean }): Promise<Member> {
+    return (await this.request('PUT', routes.setOwnAgent.path, routes.setOwnAgent.response, input)).member;
   }
 
   // --- profile images (CONTRACT.md, 2026-10-02) ------------------------------

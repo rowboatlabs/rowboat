@@ -490,6 +490,10 @@ function applyFrame(orgId: string, frame: spaces.ServerFrame): void {
                             s.readOffset = m.offset
                             streamCaughtUp(s)
                         }
+                        // What my agent starts in my notes to self is mine to read (2026-12-24, harbor spec
+                        // §8 Your Rowboat on the server): its report in Home. Which space that is the org
+                        // knows, so its count is asked for, not guessed here.
+                        if (!direct) scheduleReload(orgId)
                     } else if (m.offset > s.readOffset) {
                         s.unreadRoots += 1
                         if (addressesMe) s.unreadRootMentions += 1
