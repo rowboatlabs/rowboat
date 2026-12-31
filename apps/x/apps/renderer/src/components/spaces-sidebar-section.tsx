@@ -19,6 +19,7 @@ import { resolveMentions } from '@/lib/spaces-presentation'
 import { prefetchStream, spaceLastActivityAt, useSpacesUnreadCounts, useStream } from '@/hooks/use-space-chat'
 import { NO_BADGE, streamBadge, threadBadge, useReadStateVersion, useUnfollowedThreads, type SpaceBadge } from '@/lib/spaces-read-state'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
+import { useSpacesWithDrafts } from '@/lib/spaces-rail-drafts'
 import { MemberStatus, MemberAvatar } from '@/components/spaces/atoms'
 import { NewDirectDialog } from '@/components/spaces/new-direct-dialog'
 import { InviteDialog } from '@/components/spaces/invite-dialog'
@@ -57,6 +58,16 @@ const AGENTS_SHOWN = 5
  * Your personal link is pinned to the foot; the host adds your account row
  * under it (SpaceRail's `account`).
  */
+/** The rail's mark for an unsent draft: a pencil, read as "draft" (2026-12-24, plans/spaces-rail-draft-indicator.md). */
+function DraftMark() {
+    return (
+        <span className="flex shrink-0 items-center text-muted-foreground" title="Unsent draft">
+            <Pencil aria-hidden="true" className="size-3" />
+            <span className="sr-only">, draft</span>
+        </span>
+    )
+}
+
 function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onChanged, renderDiscussions, showArchived = false, activeDiscussionCount }: {
     org: OrgWithSpaces
     /** Your threads across the org's spaces, sessions among them (2026-11-05); absent = no row. */
@@ -82,6 +93,8 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     activityActive?: boolean
     onChanged: () => void
 }) {
+    // A pencil on rows whose stream or threads hold an unsent draft (2026-12-24).
+    const drafts = useSpacesWithDrafts(org.id)
     // The Activity row's number: everything for me across the org's spaces —
     // the same "for you" the space rows show, summed.
     let forYou = 0
@@ -245,6 +258,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                                 {/* A space is a channel — # says so. */}
                                 {space.visibility === 'open' ? <Hash className="size-3.5" /> : <Lock className="size-3.5" />}
                                 <span className={cn('flex-1 truncate', badge.unread > 0 && !active && 'font-semibold text-foreground')}>{space.name}</span>
+                                {!active && drafts.has(space.id) && <DraftMark />}
                                 {!active && <UnreadBadge badge={badge} />}
                             </SidebarMenuButton>
                         </ContextMenuTrigger>
@@ -299,6 +313,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         {label}<MemberStatus member={contact} />
                         {self && <span className="ml-1.5 font-normal text-muted-foreground">you</span>}
                     </span>
+                    {!active && drafts.has(dm.id) && <DraftMark />}
                     {!active && <UnreadBadge badge={badge} direct />}
                 </SidebarMenuButton>
             </SidebarMenuItem>
