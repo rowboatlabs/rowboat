@@ -65,6 +65,11 @@ export interface AgentSetup {
   bindsInstance?: boolean;
   /** Opens the owner's DM with the agent before setup, for `homeChannel`. */
   wantsHomeChannel?: boolean;
+  /**
+   * Left out of the pickers (desktop #1845, 2026-12-22): agents already set up
+   * this way still show and work, and a setup card for one still opens.
+   */
+  hidden?: boolean;
   setup: (ctx: SetupContext) => SetupRoute[];
 }
 
@@ -399,6 +404,7 @@ export const CONNECT_SETUPS: readonly AgentSetup[] = [
   },
   {
     id: 'agent37',
+    hidden: true,
     label: 'Agent37',
     description: 'Hermes or OpenClaw on an Agent37 instance, on your Agent37 account',
     connection: 'agent37',
@@ -415,6 +421,7 @@ export const CONNECT_SETUPS: readonly AgentSetup[] = [
   },
   {
     id: 'maritime',
+    hidden: true,
     label: 'Maritime',
     description: 'Hermes, Claude Code or Codex in a Maritime VM, on your Maritime account',
     connection: 'maritime',
@@ -431,6 +438,7 @@ export const CONNECT_SETUPS: readonly AgentSetup[] = [
   },
   {
     id: 'conductor',
+    hidden: true,
     label: 'Conductor',
     description: 'Claude Code in a Conductor cloud workspace, on your Conductor account',
     connection: 'conductor',
@@ -493,8 +501,11 @@ export function routeText(agentName: string, setupLabel: string, route: SetupRou
  * chip for each place it runs. Rowboat cloud only where this server creates
  * agents; never "This computer", which the desktop app runs.
  */
+/** The setups the pickers offer: every one but the hidden. */
+export const PICKABLE_SETUPS: readonly AgentSetup[] = CONNECT_SETUPS.filter((s) => !s.hidden);
+
 export function newAgentChoices(managedKinds: readonly string[]): agentOnboarding.AgentChoice[] {
-  return agentOnboarding.agentChoices({ managedKinds, setups: CONNECT_SETUPS, local: false, kindLabel });
+  return agentOnboarding.agentChoices({ managedKinds, setups: PICKABLE_SETUPS, local: false, kindLabel });
 }
 
 /** The form's title for an agent picked with its place (desktop agents-dialog.tsx `picked`): "Claude Code on Replicas". */
