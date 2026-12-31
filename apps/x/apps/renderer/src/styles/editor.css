@@ -81,6 +81,33 @@
   padding: 3px 2px;
 }
 
+/* Not offered in the editor, but notes from elsewhere have them. */
+.tiptap-editor .ProseMirror :is(h4, h5, h6) {
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1em;
+  margin-bottom: 1px;
+  padding: 3px 2px;
+}
+
+/* Comments and HTML the editor doesn't draw, shown as written. */
+.tiptap-editor .ProseMirror .note-source {
+  color: var(--muted-foreground);
+  font-family: var(--font-code);
+  font-size: 0.85em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tiptap-editor .ProseMirror div.note-source {
+  padding: 3px 2px;
+}
+
+.tiptap-editor .ProseMirror .note-source.ProseMirror-selectednode {
+  background: var(--muted);
+  border-radius: var(--radius-xs);
+}
+
 /* Split pane: the document shares the window with 15px chat prose, so
    headings step down to compact sizes instead of dwarfing the conversation.
    The host marks the pane with data-split-pane while a chat sits beside it.

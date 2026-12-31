@@ -1,4 +1,4 @@
-import { useEditor, EditorContent, Extension, Editor } from '@tiptap/react'
+import { useEditor, EditorContent, Extension, Editor, type Mark } from '@tiptap/react'
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, EditorView } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
@@ -7,8 +7,7 @@ import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
-import { TableKit, renderTableToMarkdown } from '@tiptap/extension-table'
-import type { JSONContent, MarkdownRendererHelpers } from '@tiptap/react'
+import { TableKit } from '@tiptap/extension-table'
 import { ImageUploadPlaceholderExtension, createImageUploadHandler } from '@/extensions/image-upload'
 import { TaskBlockExtension } from '@/extensions/task-block'
 import { PromptBlockExtension } from '@/extensions/prompt-block'
@@ -29,203 +28,13 @@ import { replaceChangedBlocks } from '@/lib/replace-changed-blocks'
 import { saveNote } from '@/lib/save-note'
 import { sayFailed } from '@/lib/say-failed'
 
-// Zero-width space used as invisible marker for blank lines
-const BLANK_LINE_MARKER = '\u200B'
-
-// Pre-process markdown to preserve blank lines before parsing
-function preprocessMarkdown(markdown: string): string {
-  // Convert sequences of 3+ newlines to paragraphs with zero-width space
-  // - 2 newlines = normal paragraph break (0 empty paragraphs)
-  // - 3 newlines = 1 blank line = 1 empty paragraph
-  // - 4 newlines = 2 blank lines = 2 empty paragraphs
-  // Formula: emptyParagraphs = totalNewlines - 2
-  return markdown.replace(/\n{3,}/g, (match) => {
-    const totalNewlines = match.length
-    const emptyParagraphs = totalNewlines - 2
-    let result = '\n\n'
-    for (let i = 0; i < emptyParagraphs; i++) {
-      result += BLANK_LINE_MARKER + '\n\n'
-    }
-    return result
-  })
-}
-
-// Post-process to clean up any zero-width spaces in the output
-function postprocessMarkdown(markdown: string): string {
-  // Remove lines that contain only the zero-width space marker
-  return markdown.split('\n').map(line => {
-    if (line === BLANK_LINE_MARKER || line.trim() === BLANK_LINE_MARKER) {
-      return ''
-    }
-    // Also remove zero-width spaces from other content
-    return line.replace(new RegExp(BLANK_LINE_MARKER, 'g'), '')
-  }).join('\n')
-}
-
-type JsonNode = {
-  type?: string
-  content?: JsonNode[]
-  text?: string
-  marks?: Array<{ type: string; attrs?: Record<string, unknown> }>
-  attrs?: Record<string, unknown>
-}
-
-// Convert a node's inline content (text + marks + wikiLinks + hardBreaks) to markdown text
-function nodeToText(node: JsonNode): string {
-  if (!node.content) return ''
-  return node.content.map(child => {
-    if (child.type === 'text') {
-      let text = child.text || ''
-      if (child.marks) {
-        for (const mark of child.marks) {
-          if (mark.type === 'bold') text = `**${text}**`
-          else if (mark.type === 'italic') text = `*${text}*`
-          else if (mark.type === 'code') text = `\`${text}\``
-          else if (mark.type === 'link' && mark.attrs?.href) text = `[${text}](${mark.attrs.href})`
-        }
-      }
-      return text
-    } else if (child.type === 'wikiLink') {
-      const path = (child.attrs?.path as string) || ''
-      const label = (child.attrs?.label as string | null | undefined) || ''
-      return path ? `[[${path}${label ? `|${label}` : ''}]]` : ''
-    } else if (child.type === 'hardBreak') {
-      return '\n'
-    }
-    return ''
-  }).join('')
-}
-
-// Recursively serialize a list node (one line per item; nested lists indented two spaces)
-function serializeList(listNode: JsonNode, indent: number): string[] {
-  const lines: string[] = []
-  const items = (listNode.content || []) as JsonNode[]
-  items.forEach((item, index) => {
-    const indentStr = '  '.repeat(indent)
-    let prefix: string
-    if (listNode.type === 'taskList') {
-      const checked = item.attrs?.checked ? 'x' : ' '
-      prefix = `- [${checked}] `
-    } else if (listNode.type === 'orderedList') {
-      prefix = `${index + 1}. `
-    } else {
-      prefix = '- '
-    }
-    const itemContent = (item.content || []) as JsonNode[]
-    let firstPara = true
-    itemContent.forEach(child => {
-      if (child.type === 'bulletList' || child.type === 'orderedList' || child.type === 'taskList') {
-        lines.push(...serializeList(child, indent + 1))
-      } else {
-        const text = nodeToText(child)
-        if (firstPara) {
-          lines.push(indentStr + prefix + text)
-          firstPara = false
-        } else {
-          lines.push(indentStr + '  ' + text)
-        }
-      }
-    })
-  })
-  return lines
-}
-
-// Adapter for tiptap's first-party renderTableToMarkdown. Only renderChildren is
-// actually invoked — the other helpers are stubs to satisfy the type.
-const tableRenderHelpers: MarkdownRendererHelpers = {
-  renderChildren: (nodes) => {
-    const arr = Array.isArray(nodes) ? nodes : [nodes]
-    return arr.map(n => n.type === 'paragraph' ? nodeToText(n as JsonNode) : '').join('')
+// Code can be linked or bold ([`npm`](url)). By default it takes no other mark,
+// so opening the note dropped the link.
+const NoteStarterKit = StarterKit.extend({
+  addExtensions() {
+    return (this.parent?.() ?? []).map((extension) => extension.name === 'code' ? (extension as Mark).extend({ excludes: '' }) : extension)
   },
-  wrapInBlock: (prefix, content) => prefix + content,
-  indent: (content) => content,
-}
-
-// Serialize a single top-level block to its markdown string. Empty paragraphs (or blank-marker
-// paragraphs) return '' to signal "blank line slot" for the join logic in serializeBlocksToMarkdown.
-function blockToMarkdown(node: JsonNode): string {
-  switch (node.type) {
-    case 'paragraph': {
-      const text = nodeToText(node)
-      if (!text || text === BLANK_LINE_MARKER || text.trim() === BLANK_LINE_MARKER) return ''
-      return text
-    }
-    case 'heading': {
-      const level = (node.attrs?.level as number) || 1
-      return '#'.repeat(level) + ' ' + nodeToText(node)
-    }
-    case 'bulletList':
-    case 'orderedList':
-    case 'taskList':
-      return serializeList(node, 0).join('\n')
-    case 'taskBlock':
-      return '```task\n' + (node.attrs?.data as string || '{}') + '\n```'
-    case 'promptBlock':
-      return '```prompt\n' + (node.attrs?.data as string || '') + '\n```'
-    case 'imageBlock':
-      return '```image\n' + (node.attrs?.data as string || '{}') + '\n```'
-    case 'embedBlock':
-      return '```embed\n' + (node.attrs?.data as string || '{}') + '\n```'
-    case 'iframeBlock':
-      return '```iframe\n' + (node.attrs?.data as string || '{}') + '\n```'
-    case 'chartBlock':
-      return '```chart\n' + (node.attrs?.data as string || '{}') + '\n```'
-    case 'tableBlock':
-      return '```table\n' + (node.attrs?.data as string || '{}') + '\n```'
-    case 'calendarBlock':
-      return '```calendar\n' + (node.attrs?.data as string || '{}') + '\n```'
-    case 'emailBlock':
-      return '```email\n' + (node.attrs?.data as string || '{}') + '\n```'
-    case 'transcriptBlock':
-      return '```transcript\n' + (node.attrs?.data as string || '{}') + '\n```'
-    case 'mermaidBlock':
-      return '```mermaid\n' + (node.attrs?.data as string || '') + '\n```'
-    case 'table':
-      return renderTableToMarkdown(node as JSONContent, tableRenderHelpers).trim()
-    case 'codeBlock': {
-      const lang = (node.attrs?.language as string) || ''
-      return '```' + lang + '\n' + nodeToText(node) + '\n```'
-    }
-    case 'blockquote': {
-      const content = (node.content || []) as JsonNode[]
-      return content.map(para => '> ' + nodeToText(para)).join('\n')
-    }
-    case 'horizontalRule':
-      return '---'
-    case 'wikiLink': {
-      const path = (node.attrs?.path as string) || ''
-      const label = (node.attrs?.label as string | null | undefined) || ''
-      return `[[${path}${label ? `|${label}` : ''}]]`
-    }
-    case 'image': {
-      const src = (node.attrs?.src as string) || ''
-      const alt = (node.attrs?.alt as string) || ''
-      return `![${alt}](${src})`
-    }
-    default:
-      return ''
-  }
-}
-
-// Pure helper: serialize a slice of top-level block nodes to markdown.
-// Custom join: content blocks get \n\n before them, empty blocks add \n each.
-// 1 empty paragraph = 3 newlines on disk (1 blank line).
-function serializeBlocksToMarkdown(blocks: JsonNode[]): string {
-  if (blocks.length === 0) return ''
-  let result = ''
-  for (let i = 0; i < blocks.length; i++) {
-    const block = blockToMarkdown(blocks[i])
-    const isContent = block !== ''
-    if (i === 0) {
-      result = block
-    } else if (isContent) {
-      result += '\n\n' + block
-    } else {
-      result += '\n'
-    }
-  }
-  return result
-}
+})
 
 // Custom function to get markdown that preserves empty paragraphs as blank lines
 function getMarkdownWithBlankLines(editor: Editor): string {
@@ -284,8 +93,7 @@ function computeWithinBlockOffset(
     case 'orderedList':
     case 'taskList':
     case 'blockquote':
-      // Item index within the container = lines into the block (one item per line for shallow lists/quotes).
-      return $from.depth >= 1 ? $from.index(1) : 0
+      return $from.depth >= 1 ? childLine(block, $from.index(1)) : 0
     case 'codeBlock': {
       // +1 for the opening ``` fence line, plus newlines within the code text before the cursor.
       const text = block.content?.[0]?.text ?? ''
@@ -301,6 +109,8 @@ import { useLiveNoteForPath } from '@/hooks/use-live-note-for-path'
 import { formatRelativeTime } from '@/lib/relative-time'
 import { FrontmatterProperties } from './frontmatter-properties'
 import { WikiLink } from '@/extensions/wiki-link'
+import { NoteSource } from '@/extensions/note-source'
+import { childLine, postprocessMarkdown, preprocessMarkdown, serializeBlocksToMarkdown, type JsonNode } from '@/lib/note-markdown'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/kit/popover'
 import { Command, CommandEmpty, CommandItem, CommandList } from '@/components/kit/command'
 import type { NoteEntry } from '@x/shared/dist/note-index.js'
@@ -777,12 +587,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   const editor = useEditor({
     editable,
     extensions: [
-      StarterKit.configure({
-        heading: {
-          levels: [1, 2, 3],
-        },
+      NoteStarterKit.configure({
         link: false,
       }),
+      NoteSource,
       Link.configure({
         openOnClick: false,
         HTMLAttributes: {
