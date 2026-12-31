@@ -72,15 +72,15 @@ export interface SearchQuery {
 
 /**
  * Tokenize one chunk the same way to_tsvector('simple') tokenizes bodies
- * (split on non-alphanumerics, lowercase), so a term always compares against
+ * (letters and digits make words, lowercased), so a term always compares against
  * lexemes that actually exist in the index. "@harsh" and "harsh" are the same
- * query; punctuation never produces phantom AND terms.
+ * query; punctuation never produces phantom AND terms. A word keeps the
+ * combining marks and joiners after its first letter, as Postgres does
+ * (2027-01-01: Hindi "किताब" was searched as क, त and ब). Starting on a letter
+ * or digit leaves out the marks an emoji carries.
  */
 function tokenize(chunk: string): string[] {
-  return chunk
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}_]+/u)
-    .filter((t) => t.length > 0);
+  return chunk.toLowerCase().match(/[\p{L}\p{N}_][\p{L}\p{N}_\p{M}\u200c\u200d]*/gu) ?? [];
 }
 
 /** AND-ing more words than this only ever yields nothing. */
@@ -255,7 +255,7 @@ export function snippetAround(body: string, q: SearchQuery): string {
   return `${start > 0 ? '…' : ''}${slice}${end < body.length ? '…' : ''}`;
 }
 
-const WORD_CHAR = /[\p{L}\p{N}_]/u;
+const WORD_CHAR = /[\p{L}\p{N}_\p{M}\u200c\u200d]/u;
 /** How far an excerpt's edge moves to reach a word boundary before it gives up and cuts. */
 const EDGE_SLACK = 24;
 /** A mention or space token, whole (protocol mentions.ts): `[@Name](#member:id)`, `[#Space](#space:id)`, `[@here](#here)`. */

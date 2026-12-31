@@ -299,6 +299,29 @@ describe('filters and word prefixes (2026-11-06)', () => {
   });
 });
 
+// Vowel signs and viramas are combining marks, part of their word (2027-01-01).
+describe('words with combining marks', () => {
+  it('searches Hindi and Thai words whole', async () => {
+    const id = (await service.createSpace(ram, 'Marks Space')).id;
+    for (const body of ['मेरी किताब कहाँ है', 'कल तक बता दीजिए', 'สวัสดีครับ', 'ส่งแล้ว ดี']) {
+      await service.postMessage(ram, id, { body, actingMode: 'direct' });
+    }
+    const found = async (q: string) => (await service.search(ram, id, q)).messages.map((m) => m.snippet);
+    expect(await found('किताब')).toEqual(['मेरी किताब कहाँ है']);
+    expect(await found('किता')).toEqual(['मेरी किताब कहाँ है']);
+    expect(await found('สวัสดี')).toEqual(['สวัสดีครับ']);
+    // An emoji's variation selector is a mark too, and is not a word to match.
+    expect(await found('किताब ❤️')).toEqual(['मेरी किताब कहाँ है']);
+  });
+
+  it('does not take the letter after a vowel sign or a joiner for the start of a word', () => {
+    for (const word of ['किताब', 'می\u200cबاب']) {
+      const body = `${word} ${'and more '.repeat(20)}बस`;
+      expect(snippetAround(body, parseSearchQuery('ब', []))).toContain('बस');
+    }
+  });
+});
+
 describe('extractSearchText', () => {
   it('passes prose through, strips generic JSON to string leaves', () => {
     expect(extractSearchText('a.md', '# Hello world')).toBe('# Hello world');
