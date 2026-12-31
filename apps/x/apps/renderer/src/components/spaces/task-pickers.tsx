@@ -6,7 +6,7 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/kit/popover'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
 import { TaskStatusPill } from '@/components/spaces/task-card'
-import { isDeparted, isRetiredAgent, memberLabel } from '@/lib/spaces-direct'
+import { isInOrg, isRetiredAgent, memberLabel } from '@/lib/spaces-direct'
 import { taskRefKey } from '@/lib/spaces-tasks'
 import { cn } from '@/lib/utils'
 
@@ -40,7 +40,7 @@ export function MemberPicker({ orgId, members, value, onChange, label, placehold
     const candidates = useMemo(() => {
         const q = query.trim().toLowerCase()
         // Someone who has left, or a retired agent, cannot be asked for anything.
-        return members.filter((m) => m.id !== exclude && !isDeparted(m) && !isRetiredAgent(m) && (!q || m.displayName.toLowerCase().includes(q)))
+        return members.filter((m) => m.id !== exclude && isInOrg(m) && !isRetiredAgent(m) && (!q || m.displayName.toLowerCase().includes(q)))
     }, [members, query, exclude])
     const pick = (memberId: string | undefined) => { onChange(memberId); setOpen(false) }
     return (

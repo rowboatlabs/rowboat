@@ -89,7 +89,7 @@ export class OrgDirectory {
           if (input.onlyIfFirstMembership) {
             const [org] = await tx.query<OrgRow>(`${ORG_SELECT}
               where exists (select 1 from member_identities i join members m on (m.org_id,m.id)=(i.org_id,i.member_id)
-                where i.org_id=o.id and i.iss=$1 and i.sub=$2 and m.removed_at is null and m.deactivated_at is null)
+                where i.org_id=o.id and i.iss=$1 and i.sub=$2 and m.removed_at is null and m.deactivated_at is null and not m.visitor)
               group by o.id order by o.created_at,o.id limit 1`, [iss, sub]);
             if (org) return toConfig(org);
           }
@@ -171,8 +171,10 @@ export class OrgDirectory {
    * The orgs an identity is a member of, with its member on each — one
    * statement over the identity table (2026-09-22), whatever the number of
    * orgs on the deployment. What the app lists after sign-in (apex.ts).
+   * An org they only visited (Member.visitor, 2026-12-25) is not one of
+   * theirs; `visited` includes those, for deleting the account.
    */
-  async listOrgsForIdentity(iss: string, sub: string): Promise<OrgMembershipRow[]> {
+  async listOrgsForIdentity(iss: string, sub: string, opts: { visited?: boolean } = {}): Promise<OrgMembershipRow[]> {
     const rows = await this.db.query<{
       id: string;
       name: string;
@@ -186,9 +188,9 @@ export class OrgDirectory {
          from member_identities mi
          join members m on m.org_id = mi.org_id and m.id = mi.member_id
          join orgs o on o.id = mi.org_id
-        where mi.iss = $1 and mi.sub = $2 and m.deactivated_at is null and m.removed_at is null
+        where mi.iss = $1 and mi.sub = $2 and m.deactivated_at is null and m.removed_at is null and ($3::boolean or not m.visitor)
         order by o.created_at, o.id`,
-      [iss, sub],
+      [iss, sub, opts.visited === true],
     );
     return rows.map((r) => ({
       id: r.id,

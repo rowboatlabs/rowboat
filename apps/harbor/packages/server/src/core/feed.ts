@@ -33,7 +33,7 @@ import type { z } from 'zod';
 import { HarborError } from '../errors.js';
 import { legacyToTokens } from '../mentions-backfill.js';
 import type { Notifier } from '../notify.js';
-import { canHandSecrets, canReadSecret, enforce, isAuthor } from '../policy.js';
+import { AGENT_HOP_LIMIT, canDeleteMessage, canHandSecrets, canReadSecret, enforce, isAuthor } from '../policy.js';
 import { assertSealingConfigured, seal, unseal } from '../sealing.js';
 import { parseSearchQuery, snippetAround } from '../search.js';
 import type { MessageWindow, SearchScope, StoredPollVote, StoredReaction, StoredSlackMessage } from '../store.js';
@@ -104,6 +104,8 @@ export interface PostOptions {
   /** The space's browser asking someone to sign in (2026-12-07). */
   browserLogin?: BrowserLoginCard;
   quiet?: boolean;
+  /** Posted by a visitor to a public space (core/public.ts, 2026-12-25): it reaches only an agent it was let to ask. */
+  visitor?: boolean;
   /**
    * A message that came from a mirrored Slack channel (spec §8 Slack
    * channels, 2026-12-10): its Slack counterpart, recorded in the post's
@@ -563,7 +565,8 @@ export class Feed {
       if (opts.quiet) return { message, invocations: [] };
       batch.posted.push(message);
       // In the message's own transaction, so what is said is never missed by the look it is owed (core/space-agent.ts).
-      await this.checkIns?.said(space, message);
+      // A visitor's is not something said for this: a stranger would start a turn with all the agent's tools (2026-12-25).
+      if (!opts.visitor) await this.checkIns?.said(space, message);
       // What arrives from Slack addresses no one (spec §8 Slack channels): it notifies as any message does, and wakes
       // no agent, even one a person was talking to in that thread or an autonomous space's DRI (Ramnique's review, 2026-12-10).
       if (opts.slack) return { message, invocations: [] };
@@ -571,8 +574,9 @@ export class Feed {
       // Recorded before the answer below finishes its turn: Jev may tag
       // someone for this message later, at this depth (spec §8 Jev, 2026-10-07).
       const depth = await this.invocations.handOffDepth(ctx, spaceId, opts.relayOf);
-      if (depth > 0) await this.k.store.putMessageHops(spaceId, message.id, depth);
-      const invocations = await this.invocations.onMessage(ctx, space, message, input.agentOptions, depth, outbox);
+      // A visitor's message is recorded past the limit, so a tag relayed from it (Jev) wakes no agent (2026-12-25).
+      if (depth > 0 || opts.visitor) await this.k.store.putMessageHops(spaceId, message.id, opts.visitor ? AGENT_HOP_LIMIT + 1 : depth);
+      const invocations = await this.invocations.onMessage(ctx, space, message, input.agentOptions, depth, outbox, opts.visitor);
       if (finishing && this.invocations) await this.invocations.finishWithin(finishing, outbox);
       return { message, invocations: invocations.map(forPeople) };
     };
@@ -950,7 +954,8 @@ export class Feed {
     return this.k.lockedAs(ctx, spaceId, async () => {
       const message = await this.k.store.getMessage(spaceId, messageId);
       if (!message) throw new HarborError('not_found', 'no such message');
-      enforce(isAuthor(ctx, message, 'delete a message'));
+      const actor = await this.k.store.getMember(ctx.memberId);
+      enforce(canDeleteMessage(actor!, message, await this.k.store.getMember(message.author.memberId)));
       if (message.deletedAt) return this.foldLive(spaceId, message);
 
       const at = this.k.now();

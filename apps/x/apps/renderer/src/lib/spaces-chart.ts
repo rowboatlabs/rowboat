@@ -315,8 +315,8 @@ export function otherPositionsOf(chart: Chart, position: Position): Position[] {
  * team agent still in the org. A personal agent works for its owner alone,
  * and a connection only posts its app's updates.
  */
-export function canHoldPosition(member: Pick<Member, 'kind' | 'personal' | 'deactivatedAt' | 'removedAt' | 'agentKind' | 'agentConnection'>): boolean {
-    if (member.deactivatedAt || member.removedAt) return false
+export function canHoldPosition(member: Pick<Member, 'kind' | 'visitor' | 'personal' | 'deactivatedAt' | 'removedAt' | 'agentKind' | 'agentConnection'>): boolean {
+    if (member.visitor || member.deactivatedAt || member.removedAt) return false
     // Ro stays on old rosters after its retirement (2026-11-24) and can be given nothing.
     if (member.agentKind === 'jev') return false
     if (spaces.isConnectionMember(member)) return false

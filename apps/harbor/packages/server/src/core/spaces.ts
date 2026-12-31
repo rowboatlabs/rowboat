@@ -19,7 +19,7 @@ import { autonomousSpaceChanged, driLeft } from './autonomy.js';
 import { detachReporting, homeOf, joinAsVisitor, publishVisits } from './reporting.js';
 import { chartSpaceChanged, defaultSpaceChanged, vacateOnLeave } from './positions.js';
 import { HarborError } from '../errors.js';
-import { browsesOrg, canAddMembers, canAddToSpace, canCreateSpace, canInviteGuest, canSelfJoin, canSetGuest, canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
+import { browsesOrg, canAddMembers, canAddToSpace, canCreateSpace, canInviteGuest, canSelfJoin, canSetGuest, canArchiveSpace, canBind, canRemoveConnectionMember, canRemoveSpaceAgent, canDeleteSpace, canChangeMembership, canEditProfile, canInvite, canJoinSpace, canListOnInvite, canReachMember, canReachPersonalAgent, canRemoveFromOrg, canRemoveFromSpace, canRenameSpace, canSetDefaultSpace, canSetOrgSettings, canSetRole, canSetPublicAccess, canSetSpaceVisibility, canSignIn, canWriteSpace, enforce } from '../policy.js';
 import { DIRECT_SPACE_NAME, directKeyFor, type PushLevel, type StoredEvent, type StoredInvite } from '../store.js';
 import { rememberProfileEmail } from '../auth.js';
 import { Kernel, type ActorCtx, type BindIdentity } from './kernel.js';
@@ -282,7 +282,9 @@ export class Spaces {
       if (input.visibility === 'private' && current.isDefault) {
         throw new HarborError('invalid_request', 'this is a default space — remove it from the default spaces before making it private');
       }
-      const updated: Space = { ...current, visibility: input.visibility };
+      // Private means the public too (2026-12-25): opening the space again does not bring it back.
+      const { publicAccess: _public, ...rest } = current;
+      const updated: Space = input.visibility === 'private' ? { ...rest, visibility: 'private' } : { ...current, visibility: input.visibility };
       await this.k.store.putSpace(updated);
       await this.k.appendNext(spaceId, at, { type: 'space_visibility_changed', space: updated, by });
       autonomousSpaceChanged(this.k, updated);
@@ -299,6 +301,26 @@ export class Spaces {
       }
     }
     return updated;
+  }
+
+  /** What the public may do here (2026-12-25, api.ts setSpacePublicAccess): each switch on its own, an admin's. What they come to is publicAccessOf. */
+  async setSpacePublicAccess(ctx: ActorCtx, spaceId: string, input: z.infer<Routes['setSpacePublicAccess']['request']>): Promise<Space> {
+    const space = await this.k.requireMember(ctx, spaceId);
+    const actor = await this.me(ctx);
+    enforce(canSetPublicAccess(actor, space));
+    this.k.guardWrite();
+    const by = this.k.attributionOf(ctx, input);
+    return this.k.lockedAs(ctx, spaceId, async () => {
+      const current = (await this.k.store.getSpace(spaceId)) ?? space;
+      enforce(canSetPublicAccess(actor, current));
+      const was = current.publicAccess ?? { read: false, post: false, agents: false };
+      const next = { read: input.read ?? was.read, post: input.post ?? was.post, agents: input.agents ?? was.agents };
+      if (next.read === was.read && next.post === was.post && next.agents === was.agents) return current;
+      const updated: Space = { ...current, publicAccess: next };
+      await this.k.store.putSpace(updated);
+      await this.k.appendNext(spaceId, this.k.now(), { type: 'space_public_access_changed', space: updated, by });
+      return updated;
+    });
   }
 
   /**
@@ -764,10 +786,19 @@ export class Spaces {
         const guest = invite.guest === true;
         if (guest && member.role === 'admin') await this.k.store.setMemberRole(member.id, 'member');
         if ((member.guest === true) !== guest) await this.k.store.setMemberGuest(member.id, guest);
+        if (member.visitor) await this.k.store.admitVisitor(member.id, guest);
         await this.k.store.reactivateMember(member.id);
-        const { removedAt: _removed, guest: _guest, ...active } = member;
+        const { removedAt: _removed, guest: _guest, visitor: _visitor, ...active } = member;
         member = { ...active, ...(guest ? { guest: true, role: 'member' as const } : {}) };
       }
+    }
+    if (member?.visitor && member.removedAt === undefined && member.deactivatedAt === undefined) {
+      // Someone who posted in a public space (2026-12-25) comes in as the invite says, on the row their messages already have.
+      const guest = found.invite.guest === true;
+      await this.k.store.admitVisitor(member.id, guest);
+      const { visitor: _visitor, guest: _guest, ...active } = member;
+      member = { ...active, ...(guest ? { guest: true } : {}) };
+      await this.k.publishProfile(member);
     }
     if (member) enforce(canSignIn(member));
     if (!member) {

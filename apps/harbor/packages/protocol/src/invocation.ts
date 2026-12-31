@@ -114,6 +114,8 @@ export const Invocation = z.object({
       reports: z.boolean(),
       reportsTo: MemberId.optional(),
     }).optional(),
+    /** Asked by a visitor to a public space (2026-12-25): the agent works only with what the public can read there. */
+    visitor: z.literal(true).optional(),
   }),
   /** Agent hand-offs that led here: 0 for a person's mention. Harbor refuses past its limit. */
   depth: z.number().int().nonnegative(),

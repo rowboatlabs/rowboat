@@ -167,6 +167,10 @@ export function applyProfileUpdate(orgId: string, member: spaces.Member): void {
         if (k === orgKey(orgId) || k.startsWith(`${orgId}/`)) membersDirty.add(k)
     }
     let standingChanged = false
+    // A visitor's first post makes them (harbor spec §5 Public spaces, 2026-12-25): they come with no
+    // roster change, so the org's list takes them here, or their message would show an id for a name.
+    const org = memberState.get(orgKey(orgId))
+    if (member.visitor && org && !org.some(m => m.id === member.id)) setMembers(orgKey(orgId), [...org, member])
     for (const [k, members] of memberState) {
         if (k !== orgKey(orgId) && !k.startsWith(`${orgId}/`)) continue
         const known = members.find(m => m.id === member.id)

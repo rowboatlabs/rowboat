@@ -1,5 +1,5 @@
 import type { ErrorCode, Invocation, InvocationRefusal, InvitePolicy, Member, MemberRole, Membership, Message, MessageSecrets, Space, Task } from '@rowboat/spaces-protocol';
-import { BUILT_IN_CONNECTION, isConnectionMember, isSpaceAgent } from '@rowboat/spaces-protocol';
+import { BUILT_IN_CONNECTION, isConnectionMember, isSpaceAgent, publicAccessOf } from '@rowboat/spaces-protocol';
 import { HarborError } from './errors.js';
 
 // Who may do what. The service loads the facts (space, membership, message,
@@ -103,6 +103,7 @@ export function canSetGuest(actor: Member, target: Member, guest: boolean): Deci
   if (target.removedAt !== undefined || target.deactivatedAt !== undefined) {
     return { code: 'invalid_request', message: `${target.displayName} is no longer in the org` };
   }
+  if (target.visitor) return { code: 'invalid_request', message: `${target.displayName} is a visitor: send them an invite to bring them in` };
   if (!guest) return null;
   if (target.kind === 'agent') return { code: 'invalid_request', message: 'an agent can’t be a guest' };
   if (target.role === 'admin') return { code: 'invalid_request', message: `${target.displayName} is an admin: make them a member first` };
@@ -462,6 +463,8 @@ export function canSignIn(member: Member): Decision {
   // Removed by an admin (2026-10-19): refused as a sign-in; an invite
   // reactivates the row instead (spaces.ts bindInvite), so it never asks.
   if (member.removedAt !== undefined) return { code: 'not_a_member', message: 'you were removed from this org' };
+  // A visitor's row is an author, not a seat (2026-12-25): every signed-in face refuses them here, so nothing past it has to know of them.
+  if (member.visitor) return { code: 'not_a_member', message: 'you are not a member of this org: you can only use its public spaces' };
   return null;
 }
 
@@ -474,6 +477,7 @@ export function canSignIn(member: Member): Decision {
 export function canReachMember(member: Member, how: 'add' | 'direct' = 'direct'): Decision {
   if (member.deactivatedAt !== undefined) return { code: 'invalid_request', message: `${member.displayName} has deleted their account` };
   if (member.removedAt !== undefined) return { code: 'invalid_request', message: `${member.displayName} is no longer in this org` };
+  if (member.visitor) return { code: 'invalid_request', message: `${member.displayName} is a visitor: send them an invite first` };
   // A space connection's member posts in the one space its app was connected to (spec §8 Space connections, 2026-11-28).
   if (isConnectionMember(member)) return { code: 'invalid_request', message: `${member.displayName} is a connection: it only posts updates in its own space` };
   // A space's own agent works on its space's context, billed for it (spec §8 The space agent, 2026-12-02): no DM. Since 2026-12-19 it may be
@@ -806,6 +810,54 @@ export function invocationRefusal(
     return { reason: 'hop_limit', message: `Too many agent hand-offs: at most ${AGENT_HOP_LIMIT} agents can pass work along in a row.` };
   }
   return null;
+}
+
+// --- public spaces (2026-12-25, "public showcase" in rowboat; core/public.ts) ------------
+
+/**
+ * Opening a space to the public is an admin's act, on an open shared space:
+ * a private one is its members', and the world never sees what the org can't.
+ */
+export function canSetPublicAccess(actor: Member, space: Space): Decision {
+  if (space.kind === 'direct') return { code: 'invalid_request', message: 'a direct message is always private' };
+  if (actor.role !== 'admin') return { code: 'forbidden', message: 'only an admin can change what the public can do in a space' };
+  if (space.visibility !== 'open') return { code: 'invalid_request', message: 'only an open space can be public: open it to the organization first' };
+  return null;
+}
+
+/** A space that is not public is not said to exist. */
+export function canReadPublicly(space: Space | undefined): Decision {
+  return space && publicAccessOf(space).read ? null : { code: 'not_found', message: 'this space is not public' };
+}
+
+export function canPostPublicly(space: Space, member: Member | undefined): Decision {
+  if (!publicAccessOf(space).post) return { code: 'forbidden', message: 'visitors can’t post in this space' };
+  if (!member) return null;
+  if (member.removedAt !== undefined || member.deactivatedAt !== undefined) return { code: 'forbidden', message: 'you can’t post here' };
+  // Someone in the org has the app: their membership, not the public's switch, says where they post.
+  if (!member.visitor) return { code: 'forbidden', message: 'you are in this org: open the space in Rowboat to post' };
+  return null;
+}
+
+/** How much visitors may ask a space's agent in a day (2026-12-25): each ask bills to whoever turned the agent on. */
+export const VISITOR_ASKS_PER_DAY = { author: 10, space: 100 };
+
+/**
+ * Whether a visitor's ask reaches an agent. Only the space's own: Harbor runs
+ * it and holds that turn to what the public can read (connectors/space-agent),
+ * which it can do for no agent that runs elsewhere.
+ */
+export function visitorRefusal(space: Space, agent: Member, asked: { author: number; space: number }): InvocationRefusal | null {
+  if (!publicAccessOf(space).agents || agent.id !== space.agentId) return { reason: 'not_permitted', message: `Visitors can’t ask ${agent.displayName} for something here.` };
+  if (asked.author >= VISITOR_ASKS_PER_DAY.author) return { reason: 'not_permitted', message: `A visitor can ask ${agent.displayName} ${VISITOR_ASKS_PER_DAY.author} times a day.` };
+  if (asked.space >= VISITOR_ASKS_PER_DAY.space) return { reason: 'not_permitted', message: `${agent.displayName} has answered all the visitors it can today.` };
+  return null;
+}
+
+/** A visitor's message is an admin's to take down as well as its author's (2026-12-25): the public has no colleague to ask. */
+export function canDeleteMessage(actor: Member, message: Message, author: Member | undefined): Decision {
+  if (author?.visitor && actor.role === 'admin') return null;
+  return isAuthor({ memberId: actor.id }, message, 'delete a message');
 }
 
 /** Cancelling an invocation still in the queue is its invoker's act. */

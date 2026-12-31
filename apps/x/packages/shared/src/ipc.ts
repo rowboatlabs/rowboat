@@ -4343,6 +4343,11 @@ export const ipcSchemas = {
     req: z.object({ orgId: z.string(), spaceId: z.string(), visibility: z.enum(['private', 'open']) }),
     res: z.object({ space: z.custom<SpacesTypes.Space>() }),
   },
+  // What people outside the org may do in an open space (2026-12-25, harbor spec §5 Public spaces): only the switches named change.
+  'spaces:setSpacePublicAccess': {
+    req: z.object({ orgId: z.string(), spaceId: z.string(), read: z.boolean().optional(), post: z.boolean().optional(), agents: z.boolean().optional() }),
+    res: z.object({ space: z.custom<SpacesTypes.Space>() }),
+  },
   'spaces:removeMember': {
     req: z.object({ orgId: z.string(), spaceId: z.string(), memberId: z.string() }),
     res: z.object({ removed: z.boolean() }),

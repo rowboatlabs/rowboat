@@ -16,7 +16,7 @@ import { isAgentOffline, useAgentsOnline, useOrgRoster, useSpaceMembers } from '
 import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { assetWireUrl } from '@/lib/spaces-presentation'
 import { byRank, matchRank } from '@/lib/mention-rank'
-import { isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
+import { isInOrg, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember, MANAGER_HANDLE, queriesManager } from '@x/shared/dist/spaces.js'
 
 // The @ autocomplete behind every mention surface — the composer and the
@@ -120,7 +120,7 @@ export function useMentionAutocomplete(editor: Editor | null) {
         // Someone else's personal agent is left out too (2026-10-26): it answers its owner only.
         // So is Ro while an admin has it off (2026-10-30).
         // And a space connection's member (harbor spec §8 Space connections, 2026-11-28): it posts what its app sends, and nothing answers a mention of it.
-        const pickable = (m: spaces.Member) => !isDeparted(m) && !isOthersPersonalAgent(m, selfMemberId) && !isRetiredAgent(m) && !isConnectionMember(m)
+        const pickable = (m: spaces.Member) => isInOrg(m) && !isOthersPersonalAgent(m, selfMemberId) && !isRetiredAgent(m) && !isConnectionMember(m)
         // @manager is this space's own agent (2026-12-24, Arjun): a query
         // heading for it puts that agent first, and its row always says so,
         // so the alias is learnt from the menu. Picking it inserts the agent's

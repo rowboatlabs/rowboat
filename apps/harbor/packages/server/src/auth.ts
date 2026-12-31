@@ -47,6 +47,8 @@ export interface AuthDriver {
  * the only door to data by construction (CONTRACT.md "one core, three doors").
  */
 export interface OrgAuth {
+  /** A person's own sign-in, member here or not (public posts, 2026-12-25): never an agent's key or a workspace's token. */
+  authenticatePerson(credentials: RequestCredentials): Promise<AuthIdentity>;
   authenticate(authorization: string | undefined, queryToken?: string | null): Promise<AuthIdentity>;
   resolveMember(identity: AuthIdentity): Promise<Member>;
   /** RFC 9728 metadata; undefined under the dev driver (no AS). */
@@ -72,6 +74,11 @@ export interface WorkspaceTokens {
 
 export function bindAuth(driver: AuthDriver, store: Store, canWrite = () => true, workspaces?: WorkspaceTokens): OrgAuth {
   return {
+    authenticatePerson: async ({ authorization, queryToken }) => {
+      const bearer = bearerOf(authorization, queryToken);
+      if (bearer?.startsWith(AGENT_KEY_PREFIX) || (bearer && workspaces?.claims(bearer))) throw new HarborError('forbidden', 'only a person can post as a visitor');
+      return driver.authenticate(authorization, queryToken);
+    },
     authenticate: async (authorization, queryToken) => {
       // Agent keys (spec §4 Agent members, 2026-09-29) are the org's own
       // credential, checked ahead of any driver: an rbk_ bearer is never a

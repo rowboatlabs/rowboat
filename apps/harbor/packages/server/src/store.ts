@@ -562,6 +562,14 @@ export interface Store {
   getProfileEmail(memberId: string): Promise<string | undefined>;
   /** The whole org roster — operator-side reads only (the mentions backfill). */
   listAllMembers(): Promise<Member[]>;
+  /** A visitor who accepted an invite (2026-12-25): in the org from now on, as a guest or a full member. */
+  admitVisitor(memberId: string, guest: boolean): Promise<void>;
+  /** What visitors have asked a public space's agent since a time, in the space and by this one; refused asks don't count. */
+  countVisitorInvocations(spaceId: string, authorId: string, since: string): Promise<{ space: number; author: number }>;
+  /** Whether a message still in the space links this file. */
+  isLinkedBlob(spaceId: string, hash: string): Promise<boolean>;
+  /** Whether this org image is the picture of someone with a message in the space. */
+  isAuthorPicture(spaceId: string, hash: string): Promise<boolean>;
   /**
    * The ids of everyone in a space with this member, DMs included, and the
    * member's own: all a guest sees of the org (spec §4 Guests, 2026-12-10).

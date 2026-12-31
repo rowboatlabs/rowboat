@@ -3,7 +3,7 @@ import { AlignLeft, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, Chev
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { canActInSpace, useSpaceAccess } from '@/lib/spaces-access'
 import { useSpaceMembers } from '@/hooks/use-space-members'
-import { isDeparted, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
+import { isInOrg, isOthersPersonalAgent, isRetiredAgent } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
@@ -164,7 +164,7 @@ export function TodoListView({ orgId, spaceId, selfMemberId, assetId, content, v
     )
     // An assignee is a mention, so someone else's personal agent is left out (2026-10-30), and Ro while it is off.
     // Nor a space connection's member (harbor spec §8 Space connections, 2026-11-28), which does no work to be assigned.
-    const roster = useMemo(() => members.filter((m) => !isDeparted(m) && !isOthersPersonalAgent(m, selfMemberId) && !isRetiredAgent(m) && !isConnectionMember(m)), [members, selfMemberId])
+    const roster = useMemo(() => members.filter((m) => isInOrg(m) && !isOthersPersonalAgent(m, selfMemberId) && !isRetiredAgent(m) && !isConnectionMember(m)), [members, selfMemberId])
     const names = useMemo(() => new Map(members.map((m) => [m.id, m.displayName])), [members])
 
     const [widths, setWidths] = useState(() => readWidths(columnsKey(orgId, spaceId, assetId)))

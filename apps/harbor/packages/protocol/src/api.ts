@@ -17,7 +17,7 @@ import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './cale
 import { NewTask, TaskPatch, TaskRefInfo } from './task.js';
 import { ApplyChart, ProposeChart, SetAutonomy } from './chart.js';
 import { Reporting, SetReportsTo } from './reporting.js';
-import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentSignal, SignalNote, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgModel, OrgModelKey, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, Topic, UpdateAgentProfile, UpdateProfile,
+import { ActingMode, CalendarEntry, CalendarEntryId, Chart, ChartProposal, PositionId, TeamId, Task, TaskId, TaskStatus, AgentCredential, AgentHook, AgentSignal, SignalNote, AgentKey, AgentKeySecret, AgentListing, Attribution, InvitePolicy, Member, MemberRole, Membership, Message, OrgModel, OrgModelKey, OrgSettings, SecretName, SessionMark, ReactionEmoji, Space, SpaceKind, SpaceVisibility, SuperAgent, PlatformInstance, PublicAccess, Topic, UpdateAgentProfile, UpdateProfile,
   AgentHosting,
   HostingEnvVar,
   HostingConsole,
@@ -40,6 +40,7 @@ import {
   ResolveInvite,
   ResolveInviteResult,
 } from './invite.js';
+import { NewPublicMessage, PublicMessage, PublicStream, PublicThread } from './public.js';
 import { StreamEvent } from './events.js';
 import { Approval, ApprovalClose, ApprovalDecision, ApprovalId, ApprovalRequest } from './approval.js';
 import { ConnectorCapabilities, Invocation, InvocationId, InvocationOptionValues, InvocationUpdate, SpaceTeam, TEAM_DAYS_MAX } from './invocation.js';
@@ -962,6 +963,60 @@ export const routes = {
     params: z.object({ spaceId: SpaceId }),
     request: z.object({ visibility: SpaceVisibility, actingMode: ActingMode, agentName: z.string().max(64).optional() }),
     response: z.object({ space: Space }),
+  },
+  /**
+   * What the public may do in a space (2026-12-25, "public showcase" in
+   * rowboat): each switch on its own, those left out kept. An admin act by a
+   * member of the space, on a shared open space; making the space private
+   * turns all three off. The same values are a no-op with no event; a change
+   * appends `space_public_access_changed`. On this face only: opening a
+   * space to the world is a person's decision, not a tool.
+   */
+  setSpacePublicAccess: {
+    method: 'POST',
+    path: '/v1/spaces/:spaceId/public-access',
+    params: z.object({ spaceId: SpaceId }),
+    request: PublicAccess.partial().extend({ actingMode: z.literal('direct') }),
+    response: z.object({ space: Space }),
+  },
+  // The public face (public.ts, 2026-12-25): no member behind any of these.
+  // Reads take no credential; a post takes a signed-in identity. A space
+  // that is not public answers `not_found`, as one that does not exist.
+  readPublicSpace: {
+    method: 'GET',
+    path: '/v1/public/spaces/:spaceId', // pre-auth allowed
+    params: z.object({ spaceId: SpaceId }),
+    query: z.object({ beforeOffset: z.coerce.number().int().positive().optional() }),
+    response: PublicStream,
+  },
+  readPublicThread: {
+    method: 'GET',
+    path: '/v1/public/spaces/:spaceId/threads/:messageId', // pre-auth allowed
+    params: z.object({ spaceId: SpaceId, messageId: MessageId }),
+    query: z.object({ beforeOffset: z.coerce.number().int().positive().optional() }),
+    response: PublicThread,
+  },
+  postPublicMessage: {
+    method: 'POST',
+    path: '/v1/public/spaces/:spaceId/messages', // an identity, not a member
+    params: z.object({ spaceId: SpaceId }),
+    request: NewPublicMessage,
+    /** `agentRefusal`: why the agent they asked will not answer. */
+    response: z.object({ message: PublicMessage, agentRefusal: z.string().optional() }),
+  },
+  /** A file linked from a message in the space, or an author's picture. */
+  getPublicBlob: {
+    method: 'GET',
+    path: '/v1/public/spaces/:spaceId/blobs/:hash', // pre-auth allowed
+    params: z.object({ spaceId: SpaceId, hash: BlobHash }),
+    query: z.object({ name: z.string().max(512).optional() }),
+    response: z.unknown(),
+  },
+  getPublicImage: {
+    method: 'GET',
+    path: '/v1/public/spaces/:spaceId/images/:hash', // pre-auth allowed
+    params: z.object({ spaceId: SpaceId, hash: BlobHash }),
+    response: z.unknown(),
   },
   /**
    * Make a space a default space, or take it off the defaults (spec §5

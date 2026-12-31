@@ -64,6 +64,10 @@ import {
   type ChartProposal,
   type ProposeChart,
   type NewTask,
+  type NewPublicMessage,
+  type PublicAccess,
+  type PublicStream,
+  type PublicThread,
   type Task,
   type TaskPatch,
   type TaskRefInfo,
@@ -633,6 +637,11 @@ export class SpacesClient {
     return (await this.request('POST', this.space(spaceId, '/unarchive'), routes.unarchiveSpace.response, { actingMode: 'direct' })).space;
   }
 
+  /** What people outside the org may do in an open space, admin only (api.ts setSpacePublicAccess, 2026-12-25). Only the switches named change. */
+  async setSpacePublicAccess(spaceId: string, access: Partial<PublicAccess>): Promise<Space> {
+    return (await this.request('POST', this.space(spaceId, '/public-access'), routes.setSpacePublicAccess.response, { ...access, actingMode: 'direct' })).space;
+  }
+
   /** Open or close a shared space, admin only (api.ts setSpaceVisibility, 2026-10-19). Same value = no-op. */
   async setSpaceVisibility(spaceId: string, visibility: Space['visibility']): Promise<Space> {
     return (await this.request('POST', this.space(spaceId, '/visibility'), routes.setSpaceVisibility.response, { visibility, actingMode: 'direct' })).space;
@@ -1003,6 +1012,28 @@ export class SpacesClient {
 
   async acceptInvite(token: string): Promise<AcceptInviteResult> {
     return this.request('POST', routes.acceptInvite.path, routes.acceptInvite.response, { token });
+  }
+
+  // --- public spaces (2026-12-25, harbor spec §5 Public spaces) ---------------
+  // Reading takes no credential, so a client for a stranger is made with an empty token.
+
+  private publicSpace(spaceId: string, rest = ''): string {
+    return `/v1/public/spaces/${encodeURIComponent(spaceId)}${rest}`;
+  }
+
+  async readPublicSpace(spaceId: string, beforeOffset?: number): Promise<PublicStream> {
+    const query = beforeOffset === undefined ? '' : `?beforeOffset=${beforeOffset}`;
+    return this.request('GET', this.publicSpace(spaceId, query), routes.readPublicSpace.response, undefined, false);
+  }
+
+  async readPublicThread(spaceId: string, messageId: string, beforeOffset?: number): Promise<PublicThread> {
+    const query = beforeOffset === undefined ? '' : `?beforeOffset=${beforeOffset}`;
+    return this.request('GET', this.publicSpace(spaceId, `/threads/${encodeURIComponent(messageId)}${query}`), routes.readPublicThread.response, undefined, false);
+  }
+
+  /** A visitor's post: signed in, and not in the org. */
+  async postPublicMessage(spaceId: string, input: NewPublicMessage): Promise<z.infer<Routes['postPublicMessage']['response']>> {
+    return this.request('POST', this.publicSpace(spaceId, '/messages'), routes.postPublicMessage.response, input);
   }
 
   // --- assets ---------------------------------------------------------------

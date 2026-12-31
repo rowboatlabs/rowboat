@@ -20,6 +20,7 @@ import { AgentsDialog, type AgentsDialogStart } from './agents-dialog'
 import { AddMembersDialog } from './add-members-dialog'
 import { SpaceConnectionsPanel } from './space-connections'
 import { SlackChannelPanel } from './slack-channel'
+import { SpacePublicAccess } from './space-public-access'
 import { useSlackMirror } from '@/hooks/use-slack'
 import { ArchiveSpaceDialog, DeleteSpaceDialog, SpaceVisibilityDialog } from './space-admin-dialogs'
 import { MemberPicker } from './task-pickers'
@@ -30,7 +31,7 @@ import { SearchField } from '@/components/kit/search-field'
 
 type Tab = 'imports' | 'general' | 'people' | 'agents' | 'connections' | 'slack' | 'actions'
 // A change that asks first (the kit's ConfirmDialog, 2026-12-10): its answer is a verb, and what it says when done.
-type Confirmation = { title: string; description: string; confirmLabel: string; destructive?: boolean; done: string; run: () => Promise<unknown> }
+export type Confirmation = { title: string; description: string; confirmLabel: string; destructive?: boolean; done: string; run: () => Promise<unknown> }
 
 // 2026-11-12: Use Harbor's existing operations and live roster for space settings.
 export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
@@ -113,6 +114,8 @@ export function SpaceSettings({ org, space, members, onBack, onShowSidebar }: {
                 {!space.isDefault && <Button variant="outline" disabled={!writable || busy} onClick={() => setEditingVisibility(true)}>Make {space.visibility === 'open' ? 'private' : 'open'}</Button>}
                 <SpaceVisibilityDialog orgId={org.id} orgName={org.name} space={space} open={editingVisibility} onOpenChange={setEditingVisibility} />
             </section>
+            {/* What people outside the org may do here (2026-12-25, "public showcase"; harbor spec §5 Public spaces). */}
+            {space.kind === 'shared' && space.visibility === 'open' && <SpacePublicAccess org={org} space={space} agentName={space.agentId ? names.get(space.agentId) : undefined} disabled={!writable || busy} perform={perform} ask={setConfirmation} />}
             {/* Spaces that report to spaces (2026-12-18, "channel agents joining other channels"; harbor spec §5): one optional setting, an org admin's. */}
             {space.kind === 'shared' && <section className="border-t border-border pt-7">
                 <SectionTitle id="space-reports-to">Reports to</SectionTitle>

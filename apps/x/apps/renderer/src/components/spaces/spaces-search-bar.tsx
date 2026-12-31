@@ -545,7 +545,7 @@ export function SpacesSearchBar({ org, spaceId, active, onOpen, placement = 'top
         const targets: Target[] = [
             ...places.filter((p) => !p.direct).map((place): Target => ({ kind: 'place', place })),
             ...roster
-                .filter((m) => m.id !== org.memberId && !isConnectionMember(m))
+                .filter((m) => m.id !== org.memberId && !m.visitor && !isConnectionMember(m))
                 .map((member): Target => (withDm.has(member.id)
                     ? { kind: 'place', place: placeOf.get(withDm.get(member.id)!) ?? { id: withDm.get(member.id)!, name: member.displayName, direct: true, archived: false, private: true } }
                     : { kind: 'person', member })),

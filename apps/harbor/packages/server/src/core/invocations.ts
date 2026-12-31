@@ -23,7 +23,7 @@ import {
   type SpaceTeam,
 } from '@rowboat/spaces-protocol';
 import { HarborError } from '../errors.js';
-import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canStopInvocation, enforce, invocationRefusal } from '../policy.js';
+import { canCancelQueuedInvocation, canDecideApproval, canDecideSuperAgentRequest, canStopInvocation, enforce, invocationRefusal, visitorRefusal } from '../policy.js';
 import type { ActorCtx, Kernel } from './kernel.js';
 import { homeOnlyFor, visitOf } from './reporting.js';
 
@@ -149,6 +149,8 @@ export class Invocations {
     agentOptions: Record<string, InvocationOptionValues> | undefined,
     depth: number,
     out: InvocationOutbox,
+    /** The author is a visitor to a public space (2026-12-25): only a mention asks, and visitorRefusal says of whom. */
+    visitor = false,
   ): Promise<Invocation[]> {
     const created: Invocation[] = [];
     // The agents it mentions, and in a DM with an agent that agent, mention or
@@ -156,7 +158,7 @@ export class Invocations {
     // and a self-DM out: only an agent that is not the author is invoked.
     const invoked = new Set(message.mentions);
     if (space.kind === 'direct') for (const id of space.participants ?? []) invoked.add(id);
-    else {
+    else if (!visitor) {
       const followed = await this.followedUp(ctx, space, message);
       if (followed) invoked.add(followed);
       // In an autonomous space, what is asked of no one is asked of its DRI (2026-12-02).
@@ -168,7 +170,8 @@ export class Invocations {
       if (agent?.kind !== 'agent') continue;
       const threadRootId = message.threadRoot ?? message.id;
       const shares = space.kind === 'shared' || (await this.k.store.sharesSharedSpace(message.author.memberId, agentId));
-      const refusal = invocationRefusal(shares, depth, { agent, authorId: message.author.memberId, homeOnly: await homeOnlyFor(this.k, space, agent, message.author.memberId) });
+      const asked = visitor ? await this.k.store.countVisitorInvocations(space.id, message.author.memberId, new Date(Date.parse(this.k.now()) - 86_400_000).toISOString()) : undefined;
+      const refusal = (asked && visitorRefusal(space, agent, asked)) ?? invocationRefusal(shares, depth, { agent, authorId: message.author.memberId, homeOnly: await homeOnlyFor(this.k, space, agent, message.author.memberId) });
       const now = this.k.now();
       // The owner's defaults fill what the invoker did not pick: a mention, a DM, an agent's hand-off alike.
       // 2026-12-05: over them, what the agent's last turn in this thread used, so a follow-up that becomes a
@@ -186,7 +189,7 @@ export class Invocations {
           // Names only: the agent reads each value on its own key (2026-11-04).
           ...(secrets.length > 0 ? { secrets } : {}),
         },
-        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)), ...(await this.autonomyOf(space)), ...(await visitOf(this.k, space, agentId)), ...(await this.slackOf(space)) },
+        where: { spaceKind: space.kind, spaceName: space.name, ...(await this.positionHeld(space, agentId)), ...(await this.autonomyOf(space)), ...(await visitOf(this.k, space, agentId)), ...(await this.slackOf(space)), ...(visitor ? { visitor: true as const } : {}) },
         depth,
         ...(options && Object.keys(options).length > 0 ? { options } : {}),
         // What its connector gives the agent (2026-10-29); people never see it on an invocation (forPeople).
@@ -202,6 +205,8 @@ export class Invocations {
         const turn = live.find((i) => !i.answers && !i.steers);
         if (!turn) invocation.state = 'pending';
         // One waiting on an approval is decided on its card: a mention queues (spec §8 part 4).
+        // A visitor's ask is always a turn of its own: it neither answers nor corrects one a member started, nor the other way round.
+        else if (visitor || turn.where.visitor) invocation.state = 'queued';
         else if (turn.state === 'waiting' && !(await this.hasOpenApproval(turn.id))) Object.assign(invocation, { state: 'pending', answers: turn.id });
         // 2026-11-29: the ordinary invocation check above authorizes steering for personal and team agents.
         // 2026-12-05: picks the running turn already has still steer (the composer sends a thread's picks with

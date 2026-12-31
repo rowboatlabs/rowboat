@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/kit/switch'
 import { Textarea } from '@/components/kit/textarea'
 import { AgentBadge, MemberAvatar } from '@/components/spaces/atoms'
-import { isDeparted, isRetiredAgent, memberLabel } from '@/lib/spaces-direct'
+import { isInOrg, isRetiredAgent, memberLabel } from '@/lib/spaces-direct'
 import { draftTimes, viewerTimeZone, type EventDraft, type RepeatChoice } from '@/lib/spaces-calendar'
 import { cn } from '@/lib/utils'
 import { Spinner } from '@/components/kit/page'
@@ -55,7 +55,7 @@ function AttendeePicker({ orgId, members, value, onChange }: {
     const candidates = useMemo(() => {
         const q = query.trim().toLowerCase()
         // Someone who has left, or a retired agent, cannot be told of anything.
-        return members.filter((m) => !isDeparted(m) && !isRetiredAgent(m) && (!q || m.displayName.toLowerCase().includes(q)))
+        return members.filter((m) => isInOrg(m) && !isRetiredAgent(m) && (!q || m.displayName.toLowerCase().includes(q)))
     }, [members, query])
     const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])
     return (

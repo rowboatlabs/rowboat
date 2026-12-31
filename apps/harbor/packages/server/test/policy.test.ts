@@ -579,3 +579,48 @@ it('requires an active human organization admin to manage Slack imports', () => 
     expect(canUseSlackImports(actor)?.code).toBe('forbidden');
   }
 });
+
+import { canDeleteMessage, canPostPublicly, canReadPublicly, canSetPublicAccess, visitorRefusal, VISITOR_ASKS_PER_DAY } from '../src/policy.js';
+
+describe('public spaces (2026-12-25)', () => {
+  const admin: Member = { id: 'a', displayName: 'A', role: 'admin', kind: 'human' };
+  const member: Member = { ...admin, id: 'b', role: 'member' };
+  const visitor: Member = { ...member, id: 'v', guest: true, visitor: true };
+  const agent: Member = { ...member, id: 'g', kind: 'agent' };
+  const open: Space = { ...shared, visibility: 'open', agentId: 'g', publicAccess: { read: true, post: true, agents: true } };
+
+  it('opening one is an admin’s act on an open space', () => {
+    expect(canSetPublicAccess(admin, open)).toBeNull();
+    expect(canSetPublicAccess(member, open)?.code).toBe('forbidden');
+    expect(canSetPublicAccess(admin, shared)?.code).toBe('invalid_request');
+    expect(canSetPublicAccess(admin, direct)?.code).toBe('invalid_request');
+  });
+
+  it('a space that isn’t public is not found, whether or not it exists', () => {
+    expect(canReadPublicly(open)).toBeNull();
+    expect(canReadPublicly(shared)).toEqual(canReadPublicly(undefined));
+  });
+
+  it('visitors post while it is on; members, and anyone removed, don’t post there', () => {
+    expect(canPostPublicly(open, undefined)).toBeNull();
+    expect(canPostPublicly(open, visitor)).toBeNull();
+    expect(canPostPublicly({ ...open, publicAccess: { read: true, post: false, agents: true } }, visitor)?.code).toBe('forbidden');
+    expect(canPostPublicly(open, member)?.code).toBe('forbidden');
+    expect(canPostPublicly(open, { ...visitor, removedAt: NOW })?.code).toBe('forbidden');
+  });
+
+  it('a visitor asks only the space’s own agent, so many times a day', () => {
+    expect(visitorRefusal(open, agent, { author: 0, space: 0 })).toBeNull();
+    expect(visitorRefusal(open, { ...agent, id: 'other' }, { author: 0, space: 0 })).not.toBeNull();
+    expect(visitorRefusal({ ...open, publicAccess: { read: true, post: true, agents: false } }, agent, { author: 0, space: 0 })).not.toBeNull();
+    expect(visitorRefusal(open, agent, { author: VISITOR_ASKS_PER_DAY.author, space: 0 })).not.toBeNull();
+    expect(visitorRefusal(open, agent, { author: 0, space: VISITOR_ASKS_PER_DAY.space })).not.toBeNull();
+  });
+
+  it('an admin takes down a visitor’s message, and nobody else’s', () => {
+    const by = (id: string) => ({ author: { memberId: id, actingMode: 'direct' } }) as Message;
+    expect(canDeleteMessage(admin, by('v'), visitor)).toBeNull();
+    expect(canDeleteMessage(member, by('v'), visitor)?.code).toBe('forbidden');
+    expect(canDeleteMessage(admin, by('b'), member)?.code).toBe('forbidden');
+  });
+});

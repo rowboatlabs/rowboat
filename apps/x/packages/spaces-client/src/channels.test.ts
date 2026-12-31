@@ -105,6 +105,9 @@ describe('harborChannelHandlers', () => {
   it('admin controls: visibility, removal from a space, roles, the invite policy, removal from the org', async () => {
     const { space } = await table['spaces:createSpace']({ orgId, name: 'Admin' });
     expect((await table['spaces:setSpaceVisibility']({ orgId, spaceId: space.id, visibility: 'open' })).space.visibility).toBe('open');
+    // Only the switch named changes (2026-12-25).
+    await table['spaces:setSpacePublicAccess']({ orgId, spaceId: space.id, read: true });
+    expect((await table['spaces:setSpacePublicAccess']({ orgId, spaceId: space.id, post: true })).space.publicAccess).toEqual({ read: true, post: true, agents: false });
     await table['spaces:addMembers']({ orgId, spaceId: space.id, memberIds: ['gagan'] });
     expect(await table['spaces:removeMember']({ orgId, spaceId: space.id, memberId: 'gagan' })).toEqual({ removed: true });
     expect((await table['spaces:setMemberRole']({ orgId, memberId: 'gagan', role: 'admin' })).member.role).toBe('admin');

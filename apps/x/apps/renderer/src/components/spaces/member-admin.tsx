@@ -70,7 +70,8 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
     const self = member.id === admin.selfId
     const canRemoveFromSpace = !!admin.space && !self && admin.inSpace(member.id)
     // An agent is never an admin; Jev is built into the org and can't be removed.
-    const canSetRole = member.kind !== 'agent'
+    // A visitor (harbor spec §5 Public spaces, 2026-12-25) has no standing here to change: an invite brings them in, removal keeps them out.
+    const canSetRole = member.kind !== 'agent' && !member.visitor
     const canRemoveFromOrg = !self && member.agentConnection !== 'builtin'
     if (!canRemoveFromSpace && !canSetRole && !canRemoveFromOrg) return null
     // A guest is never an admin (harbor spec §4 Guests, 2026-12-10): an admin is made a
@@ -105,7 +106,7 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
     }
     return (
         <div className="flex flex-col gap-1 border-t border-border p-2 text-sm text-muted-foreground">
-            {member.guest && (
+            {member.guest && !member.visitor && (
                 <Button variant="ghost" size="xs" disabled={busy} className="justify-start" onClick={() => void setGuest(false)}>
                     <UserCheck /> Make full member
                 </Button>
@@ -175,6 +176,7 @@ export function RemoveFromOrgDialog({ orgId, orgName, member, onClose }: {
             title={`Remove ${member.displayName} from ${orgName}?`}
             description={member.kind === 'agent'
                 ? 'The agent leaves every space and its keys stop working. Its messages stay.'
+                : member.visitor ? 'They can no longer post in its public spaces, and can still read them. Their messages stay. A new invite brings them back.'
                 : 'They leave every space and can no longer sign in. Their messages stay, and their direct messages are kept. A new invite brings them back.'}
             confirmLabel="Remove from server" destructive />
     )

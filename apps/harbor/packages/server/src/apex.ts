@@ -29,6 +29,7 @@ const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const RESERVED_SLUGS = new Set([
   'www', 'api', 'app', 'apex', 'internal', 'admin', 'mail', 'smtp', 'ftp',
   'auth', 'oauth', 'consent', 'status', 'docs', 'help', 'support', 'billing',
+  'public',
 ]);
 
 export interface ApexDeps {
@@ -209,7 +210,7 @@ export function buildApexApp(deps: ApexDeps): Hono {
    */
   app.delete('/v1/me', async (c) => {
     const identity = await deps.auth.authenticate(c.req.header('authorization'));
-    const rows = await deps.directory.listOrgsForIdentity(identity.iss, identity.sub);
+    const rows = await deps.directory.listOrgsForIdentity(identity.iss, identity.sub, { visited: true });
     for (const row of rows) {
       const org = await deps.directory.getById(row.id);
       if (!org) continue;

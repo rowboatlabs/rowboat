@@ -81,9 +81,18 @@ export function memberLabel(member: Pick<spaces.Member, 'displayName' | 'deactiv
     return member.displayName
 }
 
-/** No longer in the org — a deleted account, or removed by an admin. Pickers leave them out. */
+/** No longer in the org — a deleted account, or removed by an admin. */
 export function isDeparted(member: Pick<spaces.Member, 'deactivatedAt' | 'removedAt'>): boolean {
     return !!member.deactivatedAt || !!member.removedAt
+}
+
+/**
+ * In the org now, so a picker may offer them. A visitor to a public space
+ * (harbor spec §5 Public spaces, 2026-12-25) is on the roster for their name
+ * on what they wrote, and never was in it.
+ */
+export function isInOrg(member: Pick<spaces.Member, 'deactivatedAt' | 'removedAt' | 'visitor'>): boolean {
+    return !isDeparted(member) && !member.visitor
 }
 
 // Ro remains identifiable in historical rosters after retirement (2026-11-24).
@@ -106,5 +115,5 @@ export function isOthersPersonalAgent(member: Pick<spaces.Member, 'personal' | '
 // 2026-11-28); a guest only when `guestsOffered` (harbor spec §4 Guests,
 // 2026-12-18). Add people and the new-space flow (2026-12-21) offer the same.
 export function mayAdd(m: spaces.Member, guestsOffered: boolean): boolean {
-    return (guestsOffered || !m.guest) && !isDeparted(m) && !isRetiredAgent(m) && !isConnectionMember(m)
+    return (guestsOffered || !m.guest) && isInOrg(m) && !isRetiredAgent(m) && !isConnectionMember(m)
 }
