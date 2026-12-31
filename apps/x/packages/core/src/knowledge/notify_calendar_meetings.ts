@@ -102,8 +102,6 @@ async function tick(state: NotificationState): Promise<{ state: NotificationStat
         if (entry.name === "sync_state.json" || entry.name.startsWith("sync_state")) continue;
 
         const eventId = entry.name.replace(/\.json$/, "");
-        if (state.notifiedEventIds[eventId]) continue;
-
         const filePath = path.join(CALENDAR_SYNC_DIR, entry.name);
         let event: CalendarEvent;
         try {
@@ -120,6 +118,11 @@ async function tick(state: NotificationState): Promise<{ state: NotificationStat
         if (!startStr) continue;
         const startMs = Date.parse(startStr);
         if (!Number.isFinite(startMs)) continue;
+
+        // A reminder counts for the start time it was sent for: a meeting moved
+        // after it gets another one at the new time (2026-12-31).
+        const notified = state.notifiedEventIds[eventId];
+        if (notified && Date.parse(notified.startTime) === startMs) continue;
 
         const msUntilStart = startMs - now;
         if (msUntilStart > NOTIFY_LEAD_MS) continue;
