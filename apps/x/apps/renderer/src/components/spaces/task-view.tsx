@@ -13,6 +13,7 @@ import { MESSAGE_PROSE } from '@/components/spaces/message-prose'
 import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { nameIn, reopenChange, useTaskMoves } from '@/components/spaces/task-actions'
 import { TaskHolds, TaskStatusGlyph, TaskStatusPill, useTakeTask } from '@/components/spaces/task-card'
+import { useSpaceNav } from '@/components/spaces/space-nav'
 import { NewTaskDialog } from '@/components/spaces/task-dialog'
 import { MemberPicker, TaskRefPicker } from '@/components/spaces/task-pickers'
 import { useSpaceLive } from '@/hooks/use-spaces'
@@ -83,6 +84,7 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
 }) {
     const task = useKnownTask(orgId, space.id, taskId)
     const refs = useTaskRefs(orgId)
+    const nav = useSpaceNav()
     const [children, setChildren] = useState<spaces.TaskRefInfo[]>([])
     const [missing, setMissing] = useState<string | null>(null)
     const [refused, setRefused] = useState<string | null>(null)
@@ -307,6 +309,11 @@ export function TaskView({ orgId, space, spaceLabel, members, selfMemberId, self
                                         onChange={(next) => void write({ waitsOn: next })} onOpenTask={onOpenTask} />
                                 </div>
                             </Field>
+                            {task.source && nav?.onOpenMessage && (
+                                <Field label="From">
+                                    <div className="pt-1.5 text-sm"><TextButton type="button" variant="link" onClick={() => nav.onOpenMessage?.(orgId, task.spaceId, task.source!)}>The message it was made from</TextButton></div>
+                                </Field>
+                            )}
                         </dl>
 
                         <Section title="Description" action={writable && describing === null && task.description

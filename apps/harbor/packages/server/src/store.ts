@@ -1063,6 +1063,9 @@ export interface Store {
   /** Write a task as it now stands, new or changed. */
   putTask(task: Task): Promise<void>;
   getTask(spaceId: string, id: string): Promise<Task | undefined>;
+  /** The task a member's creation key made, and the hash of what they asked for (2026-12-30). */
+  getTaskCreation(spaceId: string, memberId: string, key: string): Promise<{ taskId: string; requestHash: string } | undefined>;
+  putTaskCreation(spaceId: string, memberId: string, key: string, made: { taskId: string; requestHash: string }): Promise<void>;
   /** A space's tasks, newest first: all, or those in these statuses, or one assignee's. */
   listTasks(spaceId: string, filter: { statuses?: readonly TaskStatus[]; assignee?: string }, limit: number): Promise<Task[]>;
   /** These tasks as they stand: what their cards show. */

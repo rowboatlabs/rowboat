@@ -521,3 +521,65 @@ describe('agents and tasks', () => {
     expect(forArjun.task.parent).toEqual({ spaceId, taskId: own.task.id });
   });
 });
+
+describe('a task made from a message', () => {
+  const say = async (body: string, threadRoot?: string) =>
+    ((await arjun().post(`/v1/spaces/${spaceId}/messages`, { body, actingMode: 'direct', ...(threadRoot ? { threadRoot } : {}) })).body as { message: Message }).message;
+
+  it('keeps the exact message, and lives in its thread', async () => {
+    const root = await say('Are payment retries safe?');
+    const reply = await say('Someone should check', root.id);
+    const { task, message } = await create({ title: 'Check retries', source: reply.id, assignee: 'tushar' });
+    expect(task).toMatchObject({ source: reply.id, threadRoot: root.id });
+    expect(message?.threadRoot).toBe(root.id);
+    expect((await read(task.id)).task.source).toBe(reply.id);
+    // The same message may give a second piece of work.
+    expect((await create({ title: 'Check timeouts', source: reply.id })).task.id).not.toBe(task.id);
+  });
+
+  it('refuses a message that is not in the space, and a thread the message is not in', async () => {
+    const [one, two] = [await say('One'), await say('Two')];
+    expect((await arjun().post(tasks(), { title: 'x', actingMode: 'direct', source: '01HZZZZZZZZZZZZZZZZZZZZZZA' })).status).toBe(404);
+    expect((await arjun().post(tasks(), { title: 'x', actingMode: 'direct', source: one.id, threadRoot: two.id })).status).toBe(400);
+  });
+
+  it('one save makes one task, however often or at once it is sent', async () => {
+    const source = (await say(`${token(scout)} can you look?`)).id;
+    const input = { title: 'Look at it', source, assignee: scout.id, key: 'draft-1' };
+    const invoked = (await invocationsOf(scout.id)).length;
+    const events = (await taskEvents()).length;
+    const made = await Promise.all([create(input), create(input), create(input)]);
+    made.push(await create(input));
+    expect(new Set(made.map((m) => m.task.id)).size).toBe(1);
+    expect(made.filter((m) => m.message)).toHaveLength(1);
+    expect((await taskEvents()).length).toBe(events + 1);
+    expect((await invocationsOf(scout.id)).length).toBe(invoked + 1);
+    expect((await thread(source)).messages).toHaveLength(1);
+  });
+
+  it('answers a repeated save with the task as it stands, and refuses the key with other words', async () => {
+    const { task } = await create({ title: 'Write it up', key: 'draft-2' });
+    await update(task.id, { status: 'in_progress' });
+    expect((await create({ title: 'Write it up', key: 'draft-2' })).task).toMatchObject({ id: task.id, status: 'in_progress' });
+    const changed = await arjun().post(tasks(), { title: 'Write it up well', actingMode: 'direct', key: 'draft-2' });
+    expect(changed.status).toBe(400);
+    // A key is its member's own: another member's is another draft.
+    expect((await create({ title: 'Write it up', key: 'draft-2' }, tushar())).task.id).not.toBe(task.id);
+  });
+
+  it('checks access before answering a repeated save', async () => {
+    const { task } = await create({ title: 'Private', key: 'draft-3' }, tushar(), secretId);
+    expect(task.title).toBe('Private');
+    const outside = await arjun().post(tasks('', secretId), { title: 'Private', actingMode: 'direct', key: 'draft-3' });
+    expect([403, 404]).toContain(outside.status);
+  });
+
+  it('an agent can do both', async () => {
+    const source = (await say('Tidy the labels')).id;
+    const args = { spaceId, title: 'Tidy the labels', source, key: 'scout-1' };
+    const a = await call<{ task: Task }>(scoutTools, 'create_task', args);
+    const b = await call<{ task: Task }>(scoutTools, 'create_task', args);
+    expect(a.task.source).toBe(source);
+    expect(b.task.id).toBe(a.task.id);
+  });
+});

@@ -2285,6 +2285,25 @@ export const MIGRATIONS: Migration[] = [
       `create index space_agent_check_ins_due on space_agent_check_ins (org_id, due_at) where due_at is not null`,
     ],
   },
+  {
+    // One save, one task (2026-12-30, "paperclip ai agent roles discussion"
+    // in rowboat): the key a member sent with a new task, the task it made,
+    // and a hash of what was asked, so the same key with other words is
+    // refused and never answered with a task they did not describe. 097 is
+    // agent roles (#1913), open beside this.
+    id: '098-task-creation-keys',
+    statements: [
+      `create table task_creation_keys (
+        space_id text not null,
+        member_id text not null,
+        key text not null,
+        task_id text not null,
+        request_hash text not null,
+        primary key (space_id, member_id, key),
+        constraint task_creation_keys_space_fk foreign key (space_id) references spaces(id) on delete cascade
+      )`,
+    ],
+  },
 ];
 
 /**

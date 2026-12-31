@@ -3236,6 +3236,17 @@ export class PgStore implements Store {
     return rows[0]?.data;
   }
 
+  async getTaskCreation(spaceId: string, memberId: string, key: string): Promise<{ taskId: string; requestHash: string } | undefined> {
+    const rows = await this.sql.query<{ task_id: string; request_hash: string }>(
+      'select task_id, request_hash from task_creation_keys where space_id = $1 and member_id = $2 and key = $3', [spaceId, memberId, key]);
+    return rows[0] ? { taskId: rows[0].task_id, requestHash: rows[0].request_hash } : undefined;
+  }
+
+  async putTaskCreation(spaceId: string, memberId: string, key: string, made: { taskId: string; requestHash: string }): Promise<void> {
+    await this.sql.query('insert into task_creation_keys (space_id, member_id, key, task_id, request_hash) values ($1, $2, $3, $4, $5)',
+      [spaceId, memberId, key, made.taskId, made.requestHash]);
+  }
+
   async listTasks(spaceId: string, filter: { statuses?: readonly TaskStatus[]; assignee?: string }, limit: number): Promise<Task[]> {
     const rows = await this.sql.query<{ data: Task }>(
       `select data from tasks

@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import type { spaces } from '@x/shared'
 import type { SpaceRefs } from '@/lib/spaces-presentation'
 
 // The pane's identity and navigation, as React context — carved out of
@@ -48,3 +49,14 @@ export function useSpaceNav(): SpaceNav | null {
     return useContext(SpaceNavContext)
 }
 
+
+/**
+ * Make a task from a message of this space (2026-12-30); null where the reader
+ * may not write. Apart from SpaceNav, whose value changes as the pane renders:
+ * every message row reads this one, and must not draw again for that.
+ */
+export const NewTaskContext = createContext<((message: spaces.Message) => void) | null>(null)
+
+export function useNewTask(): ((message: spaces.Message) => void) | null {
+    return useContext(NewTaskContext)
+}

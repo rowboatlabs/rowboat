@@ -40,6 +40,7 @@ import { ActivityTasks } from '@/components/spaces/activity-tasks'
 import { ActivityCalendar } from '@/components/spaces/activity-calendar'
 import { ActivityTabs } from '@/components/spaces/activity-tabs'
 import { ChartView } from '@/components/spaces/chart-view'
+import { MessageTaskDialog } from '@/components/spaces/message-task-dialog'
 import { SpaceTasksView } from '@/components/spaces/space-tasks-view'
 import { SpaceRail } from '@/components/spaces/space-rail'
 import { SpaceContentTabs } from '@/components/spaces/space-content-tabs'
@@ -62,6 +63,7 @@ import { directAvatarId, directLabel, isDeparted, isSelfDirect, memberLabel } fr
 import { requestJump } from '@/lib/spaces-jump'
 import { chord } from '@/lib/shortcuts'
 import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces/member-text'
+import { NewTaskContext } from '@/components/spaces/space-nav'
 import { AttachmentColumn, SpaceAssetsProvider, SpaceNavProvider, SpaceRefsProvider } from '@/components/spaces/space-markdown'
 import { artifactsForThread, threadTitleOf } from '@/lib/spaces-conventions'
 import { ThreadFilesPane } from '@/components/spaces/artifacts'
@@ -495,6 +497,8 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
     active?: boolean
 }) {
     const { member, writable, archived, join, joining } = useSpaceAccess()
+    // The message a task is being made from (2026-12-30): one dialog for the stream and the thread.
+    const [taskFrom, setTaskFrom] = useState<spaces.Message | null>(null)
     const [entries, setEntries] = useState<spaces.SpacesAssetEntry[]>([])
     const [filesLoaded, setFilesLoaded] = useState(false)
     const [filesError, setFilesError] = useState<string | null>(null)
@@ -1207,6 +1211,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         <MemberAdminProvider orgId={org.id} orgName={org.name} selfId={org.memberId} isAdmin={selfIsAdmin}
             space={canAdminSpace ? space : undefined} spaceMemberIds={members.map(m => m.id)}>
         <SpaceRefsProvider refs={spaceRefs}>
+        <NewTaskContext.Provider value={writable ? setTaskFrom : null}>
         <SpaceInvocationsProvider byMessage={invocationsByMessage} orgId={org.id} selfId={org.memberId} isAdmin={selfIsAdmin}>
         <SpaceAssetsProvider entries={entries}>
         <SpaceNavProvider onOpenFile={openFile} onOpenSpaceFile={openSpaceFile} onOpenSpace={openSpace} onOpenMessage={openMessage} onOpenDirect={openDirect} onOpenCalendar={openCalendar} onOpenTask={openTask} onOpenChart={onOpenChart} resolveOrg={resolveOrg} resolveSpace={resolveSpace} onOpenAttachment={(src, name) => {
@@ -1585,6 +1590,10 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                 </div>
                 </div>
             </div>
+            {writable && taskFrom && (
+                <MessageTaskDialog key={taskFrom.id} orgId={org.id} spaceId={space.id} spaceLabel={isDirect ? spaceTitle : `#${spaceTitle}`} message={taskFrom} members={members} roster={profiles} names={memberNames}
+                    selfMemberId={org.memberId} onOpenTask={openTask} onClose={() => setTaskFrom(null)} />
+            )}
             {writable && scheduledOpen && <ScheduledDialog orgId={org.id} spaceId={space.id} onClose={() => setScheduledOpen(false)} />}
             {writable && !isDirect && (
                 <AddMembersDialog org={org} space={space} members={members} open={addMembersOpen} onOpenChange={setAddMembersOpen} />
@@ -1607,6 +1616,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
         </SpaceNavProvider>
         </SpaceAssetsProvider>
         </SpaceInvocationsProvider>
+        </NewTaskContext.Provider>
         </SpaceRefsProvider>
         </MemberAdminProvider>
         </SpaceProfilesProvider>

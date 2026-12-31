@@ -38,6 +38,14 @@ export const NewTask = z.object({
   waitsOn: taskFields.waitsOn.optional(),
   due: taskFields.due.optional(),
   threadRoot: MessageId.optional(),
+  /** The message in this space it was made from (2026-12-30): kept on the task, whose thread is then that message's. */
+  source: MessageId.optional(),
+  /**
+   * The caller's own name for this one creation (2026-12-30, a save that timed
+   * out must not make a second task): sent again with the same task, it
+   * answers the task already made and tells no one twice. Per member and space.
+   */
+  key: z.string().trim().min(1).max(64).optional(),
   actingMode: ActingMode,
   agentName: z.string().max(64).optional(),
 });

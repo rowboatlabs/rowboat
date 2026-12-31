@@ -5084,6 +5084,8 @@ export const ipcSchemas = {
       waitsOn: z.array(z.custom<SpacesTypes.TaskRef>()).optional(),
       due: z.string().optional(),
       threadRoot: z.string().optional(),
+      source: z.string().optional(),
+      key: z.string().optional(),
     }),
     res: z.custom<SpacesTaskWrite>(),
   },
