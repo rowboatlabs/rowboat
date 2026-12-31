@@ -174,7 +174,7 @@ async function searchKnowledge(query: string, limit: number): Promise<SearchResu
       // xlsx/xls are zip archives — reading "first lines" yields garbage
       preview = lower.endsWith('.xlsx') || lower.endsWith('.xls') ? 'Spreadsheet' : await readFirstLines(c.file, 2);
     }
-    results.push({ type: 'knowledge', title: c.title, preview, path: path.relative(WorkDir, c.file) });
+    results.push({ type: 'knowledge', title: c.title, preview, path: path.relative(WorkDir, c.file).split(path.sep).join('/') });
   }
   return results;
 }
@@ -272,7 +272,8 @@ function grepFilesContaining(query: string, dir: string, includeGlobs: string[])
         // Exit code 1 = no matches.
         if (error && error.code === 1) return resolve([]);
         if (error) return reject(error);
-        resolve(stdout.split('\n').filter(Boolean));
+        // Windows grep joins with `/`; spell hits the way the directory walk does.
+        resolve(stdout.split('\n').filter(Boolean).map((f) => path.normalize(f)));
       },
     );
   });
