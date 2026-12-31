@@ -7,6 +7,7 @@ import { AgentLogo } from '@/components/spaces/agent-setup'
 import { kindInfo } from '@/lib/agent-kinds'
 import { cn } from '@/lib/utils'
 import { Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // Which Maritime agent a new agent is (Harbor spec §8 Connectors, Maritime,
 // 2026-10-26). A Maritime agent is one VM with a persistent volume, so a
@@ -36,6 +37,7 @@ export function MaritimeAgentPicker({ orgId, credential, choice, onChoice }: {
     choice: InstanceChoice | null
     onChoice: (choice: InstanceChoice | null) => void
 }) {
+    const { t } = useI18n()
     const [found, setFound] = useState<{ key: string; agents: FoundAgent[] } | null>(null)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -55,7 +57,7 @@ export function MaritimeAgentPicker({ orgId, credential, choice, onChoice }: {
             if (list.length === 1) onChoice({ type: 'existing', id: list[0]!.id, kind: list[0]!.kind ?? 'hermes', name: list[0]!.name })
         } catch (err) {
             setFound(null)
-            setError(err instanceof Error ? err.message : 'Could not list the agents')
+            setError(err instanceof Error ? err.message : t('maritimePicker.listFailed'))
         } finally {
             setLoading(false)
         }
@@ -63,22 +65,22 @@ export function MaritimeAgentPicker({ orgId, credential, choice, onChoice }: {
 
     return (
         <div className="mt-4 flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-foreground">Maritime agent</span>
+            <span className="text-sm font-medium text-foreground">{t('maritimePicker.title')}</span>
             <span className="text-xs text-muted-foreground">
-                The agent is one Maritime agent, a VM with its own files and memory. Pick one this key reaches. It can’t be changed later.
+                {t('maritimePicker.desc')}
             </span>
             {agents === null ? (
                 <div className="flex items-center gap-2">
                     <Button type="button" size="sm" variant="outline" onClick={() => void find()} disabled={!key || loading}>
                         {loading && <Spinner size="sm" />}
-                        Find agents
+                        {t('maritimePicker.find')}
                     </Button>
-                    {!key && <span className="text-xs text-muted-foreground">Paste the key first.</span>}
+                    {!key && <span className="text-xs text-muted-foreground">{t('instancePicker.pasteKeyFirst')}</span>}
                 </div>
             ) : agents.length === 0 ? (
-                <span className="text-xs text-muted-foreground">This key reaches no agents. Create one on Maritime first.</span>
+                <span className="text-xs text-muted-foreground">{t('maritimePicker.noneFound')}</span>
             ) : (
-                <div role="radiogroup" aria-label="Maritime agent" className="flex flex-col gap-1">
+                <div role="radiogroup" aria-label={t('maritimePicker.title')} className="flex flex-col gap-1">
                     {agents.map((a) => (
                         <RowButton
                             key={a.id}
@@ -106,8 +108,8 @@ export function MaritimeAgentPicker({ orgId, credential, choice, onChoice }: {
             )}
             {picked && !picked.kind && (
                 <Card size="sm" className="mt-1 flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">Maritime doesn’t say what this agent runs. Which is it?</span>
-                    <div role="radiogroup" aria-label="Runs" className="flex gap-1.5">
+                    <span className="text-xs text-muted-foreground">{t('maritimePicker.unknownKind')}</span>
+                    <div role="radiogroup" aria-label={t('maritimePicker.runsAria')} className="flex gap-1.5">
                         {KINDS.map((k) => (
                             <Button
                                 key={k}

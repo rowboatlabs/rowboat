@@ -16,6 +16,7 @@ import { threadStatusLabel } from '@/lib/spaces-my-threads'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import type { SpaceBadge } from '@/lib/spaces-read-state'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 // The thread list a space's Threads tab draws; the rail's page drew it too until its threads became Activity's rows (2026-12-18). (2026-11-06, "coding session:
 // threads" in Main): a space's tab (everyone's threads there) and the rail's
@@ -68,6 +69,7 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
     /** Inline spaces call the side pane a conversation. */
     inline?: boolean
 }) {
+    const { t } = useI18n()
     const [renaming, setRenaming] = useState<{ key: string; title: string } | null>(null)
     // The kit's plain list (2026-12-10, "pages look the same"): one hover and the
     // selected look, where the row drew its own wash under the button's.
@@ -95,11 +97,11 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                             event.preventDefault()
                             void commit()
                         }}>
-                            <Input size="lg" autoFocus aria-label={session ? 'Session title' : 'Discussion title'} className="min-w-0 flex-1"
+                            <Input size="lg" autoFocus aria-label={session ? t('activity.sessionTitle') : t('activity.discussionTitle')} className="min-w-0 flex-1"
                                 value={renaming.title} onChange={(event) => setRenaming({ key, title: event.target.value })}
                                 onKeyDown={(event) => { if (event.key === 'Escape') setRenaming(null) }} />
-                            <Button type="submit" size="sm" disabled={pendingKey === key || !renaming.title.trim()}>Save</Button>
-                            <Button type="button" size="sm" variant="outline" onClick={() => setRenaming(null)}>Cancel</Button>
+                            <Button type="submit" size="sm" disabled={pendingKey === key || !renaming.title.trim()}>{t('common.save')}</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={() => setRenaming(null)}>{t('common.cancel')}</Button>
                         </form> : <ListRowTarget className="flex min-w-0 flex-1 items-center gap-3"
                             aria-current={selected ? 'true' : undefined}
                             onMouseEnter={() => actions.onPrefetch?.(item)} onClick={() => actions.onOpen(item)}>
@@ -111,11 +113,11 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                             <span className="min-w-0 flex-1">
                                 <span className={cn('block truncate text-base', item.badge.unread > 0 ? 'font-semibold text-foreground' : 'font-medium')}>{title}</span>{' '}
                                 <span className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-                                    <span className="truncate">{item.spaceName ? `${item.spaceName} · ` : ''}{author ? `${author} · ` : ''}{replies} {replies === 1 ? 'reply' : 'replies'}</span>
+                                    <span className="truncate">{item.spaceName ? `${item.spaceName} · ` : ''}{author ? `${author} · ` : ''}{replies === 1 ? t('search.replyOne', { count: replies }) : t('search.replies', { count: replies })}</span>
                                     {/* The space keeps the accessible name readable now that the time no longer sits between. */}
                                     {' '}{item.status && item.status !== 'idle' && !archived
                                         ? <span className="inline-flex shrink-0 items-center gap-1">· <ThreadStatusDot status={item.status} /> {threadStatusLabel(item.status)}</span>
-                                        : item.working && <span className="inline-flex shrink-0 items-center gap-1 text-progress"><Bot className="size-3.5" aria-hidden /> Rowboat is working</span>}
+                                        : item.working && <span className="inline-flex shrink-0 items-center gap-1 text-progress"><Bot className="size-3.5" aria-hidden /> {t('threads.rowboatWorking')}</span>}
                                 </span>
                             </span>
                             {item.people.length > 0 && <ParticipantStack ids={item.people} nameOf={nameOf} />}
@@ -127,8 +129,8 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                     </ListRow>
                 </ContextMenuTrigger>
                 <ContextMenuContent>
-                    <ContextMenuItem onSelect={() => actions.onOpen(item)}><Icon className="mr-2 size-3.5" />{inline ? 'Open conversation' : 'Open thread'}</ContextMenuItem>
-                    <ContextMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</ContextMenuItem>
+                    <ContextMenuItem onSelect={() => actions.onOpen(item)}><Icon className="mr-2 size-3.5" />{inline ? t('threads.openConversation') : t('calendar.openThread')}</ContextMenuItem>
+                    <ContextMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />{t('common.copyLink')}</ContextMenuItem>
                 </ContextMenuContent>
             </ContextMenu>
         })}
@@ -144,28 +146,29 @@ export function ThreadRowMenu({ item, actions, writable, pending = false, onRena
     /** Start renaming: the row shows the field. */
     onRename: () => void
 }) {
+    const { t } = useI18n()
     const { root, topic, title } = item
     const session = !topic && root?.session
     const archived = topic ? topic.archived : !!root?.archived
     return <DropdownMenu>
-        <DropdownMenuTrigger asChild><IconButton type="button" label={`Options for ${title}`} size="lg" disabled={pending}><MoreHorizontal /></IconButton></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><IconButton type="button" label={t('threads.optionsFor', { title })} size="lg" disabled={pending}><MoreHorizontal /></IconButton></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />Copy link</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => actions.onCopyLink(item)}><LinkIcon className="mr-2 size-3.5" />{t('common.copyLink')}</DropdownMenuItem>
             {!topic && root && <>
                 <DropdownMenuSeparator />
-                {session && <DropdownMenuItem disabled={!writable} onSelect={onRename}><Pencil className="mr-2 size-3.5" />Rename</DropdownMenuItem>}
+                {session && <DropdownMenuItem disabled={!writable} onSelect={onRename}><Pencil className="mr-2 size-3.5" />{t('common.rename')}</DropdownMenuItem>}
                 <DropdownMenuItem disabled={!writable} onSelect={() => actions.onArchive(item, !archived)}>
                     {archived ? <ArchiveRestore className="mr-2 size-3.5" /> : session ? <CircleCheck className="mr-2 size-3.5" /> : <Archive className="mr-2 size-3.5" />}{sessionArchiveLabel(root)}
                 </DropdownMenuItem>
             </>}
             {topic && <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={!writable} onSelect={onRename}><Pencil className="mr-2 size-3.5" />Rename</DropdownMenuItem>
+                <DropdownMenuItem disabled={!writable} onSelect={onRename}><Pencil className="mr-2 size-3.5" />{t('common.rename')}</DropdownMenuItem>
                 <DropdownMenuItem disabled={!writable} onSelect={() => actions.onArchive(item, !topic.archived)}>
-                    {topic.archived ? <ArchiveRestore className="mr-2 size-3.5" /> : <Archive className="mr-2 size-3.5" />}{topic.archived ? 'Unarchive' : 'Archive'}
+                    {topic.archived ? <ArchiveRestore className="mr-2 size-3.5" /> : <Archive className="mr-2 size-3.5" />}{topic.archived ? t('spacesView.unarchive') : t('common.archive')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={!writable} onSelect={() => actions.onRemoveTopic(item)}><MessageSquareOff className="mr-2 size-3.5" />Convert back to thread</DropdownMenuItem>
+                <DropdownMenuItem disabled={!writable} onSelect={() => actions.onRemoveTopic(item)}><MessageSquareOff className="mr-2 size-3.5" />{t('threads.convertBackToThread')}</DropdownMenuItem>
             </>}
         </DropdownMenuContent>
     </DropdownMenu>
@@ -197,11 +200,12 @@ export function ParticipantFilter({ chosen, options, nameOf, onChange }: {
     nameOf: (memberId: string) => string
     onChange: (ids: string[]) => void
 }) {
-    const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(chosen.map(nameOf))
+    const { t, intlLocale } = useI18n()
+    const names = new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(chosen.map(nameOf))
     return <PickFilter chosen={chosen} options={options} onChange={onChange}
-        label={chosen.length ? `Participants: ${names}` : 'Filter by participant'}
-        summary={chosen.length === 0 ? 'Everyone' : chosen.length === 1 ? nameOf(chosen[0]!) : `${chosen.length} people`}
-        everyone="Everyone" everyoneIcon={<Users className="size-3.5" />}
+        label={chosen.length ? t('threads.participantsLabel', { names }) : t('threads.filterByParticipant')}
+        summary={chosen.length === 0 ? t('server.inviteEveryone') : chosen.length === 1 ? nameOf(chosen[0]!) : t('activity.peopleCount', { count: chosen.length })}
+        everyone={t('server.inviteEveryone')} everyoneIcon={<Users className="size-3.5" />}
         face={(id) => <MemberAvatar id={id} name={nameOf(id)} size="sm" className="rounded-full" />}
         chosenFaces={<span className="flex items-center -space-x-1">{chosen.slice(0, 3).map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" className="rounded-full ring-2 ring-background" />)}</span>}
         nameOf={nameOf} />
@@ -216,11 +220,12 @@ export function SpaceFilter({ chosen, options, nameOf, isDirect = () => false, o
     isDirect?: (spaceId: string) => boolean
     onChange: (ids: string[]) => void
 }) {
-    const names = new Intl.ListFormat('en', { type: 'disjunction' }).format(chosen.map(nameOf))
+    const { t, intlLocale } = useI18n()
+    const names = new Intl.ListFormat(intlLocale, { type: 'disjunction' }).format(chosen.map(nameOf))
     return <PickFilter chosen={chosen} options={options} onChange={onChange}
-        label={chosen.length ? `Spaces: ${names}` : 'Filter by space'}
-        summary={chosen.length === 0 ? 'All spaces' : chosen.length === 1 ? nameOf(chosen[0]!) : `${chosen.length} spaces`}
-        everyone="All spaces" everyoneIcon={<Hash className="size-3.5" />}
+        label={chosen.length ? t('threads.spacesLabel', { names }) : t('threads.filterBySpace')}
+        summary={chosen.length === 0 ? t('threads.allSpaces') : chosen.length === 1 ? nameOf(chosen[0]!) : t('activity.spacesCount', { count: chosen.length })}
+        everyone={t('threads.allSpaces')} everyoneIcon={<Hash className="size-3.5" />}
         face={(id) => isDirect(id) ? <MessageSquare className="size-3.5 text-muted-foreground" /> : <Hash className="size-3.5 text-muted-foreground" />}
         chosenFaces={<Hash className="size-3.5" />}
         nameOf={nameOf} />

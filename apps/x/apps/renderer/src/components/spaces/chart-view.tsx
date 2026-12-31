@@ -16,6 +16,7 @@ import { startDraft, useDraftSession } from '@/lib/spaces-chart-draft'
 import { memberLabel } from '@/lib/spaces-direct'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { EmptyState, ErrorState, LoadingState, Page, PageColumn } from '@/components/kit/page'
+import { t, useI18n } from '@/i18n'
 
 // The org chart (2026-12-01, "pods, org charts and tasks"; harbor spec §5
 // The org chart and teams): who does what on this server, people and agents
@@ -39,25 +40,29 @@ import { EmptyState, ErrorState, LoadingState, Page, PageColumn } from '@/compon
 
 const NO_ONE_HERE: ReadonlySet<string> = new Set()
 
-const FILTERS: ReadonlyArray<{ value: ChartFilter; label: string }> = [
-    { value: 'everyone', label: 'Everyone' },
-    { value: 'people', label: 'People' },
-    { value: 'agents', label: 'Agents' },
-]
+function getChartFilters(): ReadonlyArray<{ value: ChartFilter; label: string }> {
+    return [
+        { value: 'everyone', label: t('server.inviteEveryone') },
+        { value: 'people', label: t('sidebar.people') },
+        { value: 'agents', label: t('sidebar.agents') },
+    ]
+}
 
 /** What the dot on a position means: the Tasks tab's own statuses, and no task at all. */
-const LEGEND: ReadonlyArray<{ status?: spaces.TaskStatus; label: string }> = [
-    { status: 'in_progress', label: 'In progress' },
-    { status: 'in_review', label: 'In review' },
-    { status: 'blocked', label: 'Blocked' },
-    { status: 'open', label: 'Not started' },
-    { label: 'Idle' },
-]
+function getChartLegend(): ReadonlyArray<{ status?: spaces.TaskStatus; label: string }> {
+    return [
+        { status: 'in_progress', label: t('tasks.statusInProgress') },
+        { status: 'in_review', label: t('tasks.statusInReview') },
+        { status: 'blocked', label: t('tasks.statusBlocked') },
+        { status: 'open', label: t('chart.legendNotStarted') },
+        { label: t('chart.legendIdle') },
+    ]
+}
 
 function Legend() {
     return (
-        <ul aria-label="What the dots mean" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-            {LEGEND.map((item) => (
+        <ul aria-label={t('chart.legendAria')} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            {getChartLegend().map((item) => (
                 <li key={item.label} className="inline-flex items-center gap-1.5">
                     {item.status ? <span aria-hidden="true" className="space-task-dot" data-status={item.status} /> : <span aria-hidden="true" className="space-chart-idle" />}
                     {item.label}
@@ -77,6 +82,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
     onOpenAgents?: () => void
 }) {
     const { chart, loaded, error } = useChart(active ? org.id : null)
+    const { t: tr } = useI18n()
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
     const members = useMemo(() => new Map(roster.map((m) => [m.id, m])), [roster])
@@ -107,7 +113,7 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
     // The palette is for a member Harbor would take a change from: an admin, or someone who holds a position to add under. Everyone may use a box's menu, and proposes.
     const mayChange = canChangeChart(chart, self)
     const empty = loaded && chart.positions.length === 0
-    const planChanges = loaded && !error && !session && <Button size="sm" variant={empty ? 'outline' : 'default'} onClick={() => startDraft(org.id)}><PencilRuler className="size-3.5" />Plan changes</Button>
+    const planChanges = loaded && !error && !session && <Button size="sm" variant={empty ? 'outline' : 'default'} onClick={() => startDraft(org.id)}><PencilRuler className="size-3.5" />{tr('chart.planChanges')}</Button>
 
     return (
         <SpaceMembersProvider members={memberNames} spaceNames={spaceNames}>
@@ -115,18 +121,18 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                 <SpaceRefsProvider refs={refs}>
                     {/* The page every page is (2026-12-10, "pages look the same"): the title in the
                         column, the chart edge to edge under it. */}
-                    <Page title="Org chart" className="space-chart" body="bleed"
-                        description={chart.positions.length === 0 || !loaded ? 'Who does what on this server: people and agents, and whom each reports to.' : <span data-chart-counts>{chartLine(chart, members)}</span>}
+                    <Page title={tr('chart.orgChartTitle')} className="space-chart" body="bleed"
+                        description={chart.positions.length === 0 || !loaded ? tr('chart.orgChartDesc') : <span data-chart-counts>{chartLine(chart, members)}</span>}
                         actions={planChanges}
                         toolbar={!empty && loaded && <>
-                            <Segmented label="Whose positions stand out" value={filter} options={FILTERS} onChange={setFilter} />
+                            <Segmented label={tr('chart.filterAria')} value={filter} options={getChartFilters()} onChange={setFilter} />
                             <Legend />
                             <div className="min-w-0 flex-1" />
-                            <div role="group" aria-label="Zoom" className="flex items-center gap-1">
-                                <IconButton variant="outline" size="lg" label="Zoom out" onClick={() => viewport.current?.zoomBy(1 / 1.25)}><Minus className="size-3.5" /></IconButton>
+                            <div role="group" aria-label={tr('imageCrop.zoom')} className="flex items-center gap-1">
+                                <IconButton variant="outline" size="lg" label={tr('graph.zoomOut')} onClick={() => viewport.current?.zoomBy(1 / 1.25)}><Minus className="size-3.5" /></IconButton>
                                 <span aria-live="polite" className="w-11 text-center text-sm tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
-                                <IconButton variant="outline" size="lg" label="Zoom in" onClick={() => viewport.current?.zoomBy(1.25)}><Plus className="size-3.5" /></IconButton>
-                                <IconButton variant="outline" size="lg" label="Fit the chart" tooltip="Fit the chart" onClick={() => viewport.current?.fit()}><Maximize2 className="size-3.5" /></IconButton>
+                                <IconButton variant="outline" size="lg" label={tr('graph.zoomIn')} onClick={() => viewport.current?.zoomBy(1.25)}><Plus className="size-3.5" /></IconButton>
+                                <IconButton variant="outline" size="lg" label={tr('chart.fitChart')} tooltip={tr('chart.fitChart')} onClick={() => viewport.current?.fit()}><Maximize2 className="size-3.5" /></IconButton>
                             </div>
                         </>}>
                         {!loaded && <PageColumn><LoadingState /></PageColumn>}
@@ -140,20 +146,20 @@ export function ChartView({ org, active = true, onOpenSpace, onOpenAgents }: {
                                 empty={(
                                     <div className="w-full max-w-xl text-left">
                                         {error ? (
-                                            <ErrorState title="Could not read the org chart" onRetry={() => void refreshChart(org.id)}>{error}</ErrorState>
+                                            <ErrorState title={tr('chart.loadFailed')} onRetry={() => void refreshChart(org.id)}>{error}</ErrorState>
                                         ) : (
                                             // An empty chart starts from a template (2026-12-01): its changes open as a draft, to be read and changed before anything is applied.
-                                            <EmptyState icon={<Network />} title="No positions yet" action={(
+                                            <EmptyState icon={<Network />} title={tr('chart.noPositionsYet')} action={(
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     {spaces.CHART_TEMPLATES.map((template) => (
                                                         <Button key={template.id} size="sm" tooltip={template.description} onClick={() => startDraft(org.id, spaces.chartTemplate(template.id, org.memberId))}>
-                                                            <LayoutTemplate className="size-3.5" />Start from the {template.name} template
+                                                            <LayoutTemplate className="size-3.5" />{tr('chart.startFromNamedTemplate', { name: template.name })}
                                                         </Button>
                                                     ))}
-                                                    <span className="basis-full text-sm text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description} Nothing is made until you apply the draft.</span>
+                                                    <span className="basis-full text-sm text-muted-foreground">{spaces.CHART_TEMPLATES[0]?.description}{tr('chart.nothingMadeUntilApply')}</span>
                                                 </div>
                                             )}>
-                                                {`A position is a job, held by a person or an agent, that reports to another. A team is a name on a manager's position, with a channel where its people work. ${mayChange ? 'Drag the Position block here for the first one, or start from a template.' : 'Positions whose channels you can read show up here.'}`}
+                                                {mayChange ? tr('chart.emptyExplainEditable') : tr('chart.emptyExplainReadonly')}
                                             </EmptyState>
                                         )}
                                     </div>

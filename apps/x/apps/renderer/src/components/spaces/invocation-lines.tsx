@@ -9,6 +9,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/kit/
 import { DropdownMenuItem } from '@/components/kit/dropdown-menu'
 import { Reveal } from '@/components/kit/reveal'
 import { OrbFace } from '@/components/spaces/huddle-orb'
+import { t, useI18n } from '@/i18n'
 
 // What the space's agents are doing (Harbor spec §8, 2026-09-30), in two places
 // since 2026-12-07 ("improve agent activity display" in rowboat):
@@ -121,7 +122,7 @@ function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
             <Reveal asChild>
                 <span className="flex shrink-0 items-center gap-0.5">
                     {invocation.link && (
-                        <IconButton type="button" size="sm" tooltip="Open where it runs" label="Open" onClick={() => window.open(invocation.link)}>
+                        <IconButton type="button" size="sm" tooltip={t('invocation.openWhereRuns')} label={t('files.open')} onClick={() => window.open(invocation.link)}>
                             <ExternalLink />
                         </IconButton>
                     )}
@@ -138,9 +139,9 @@ function AgentRow({ invocation }: { invocation: spaces.Invocation }) {
 
 /** "is reading flat-space.png": what the agent is doing, to follow its name. */
 function doing(invocation: spaces.Invocation): string {
-    if (invocation.state === 'pending') return 'is starting'
-    if (invocation.state === 'queued') return 'is up next'
-    if (!invocation.activity) return 'is working'
+    if (invocation.state === 'pending') return t('invocation.starting')
+    if (invocation.state === 'queued') return t('invocation.upNext')
+    if (!invocation.activity) return t('invocation.working')
     const said = plainActivity(invocation.activity)
     return /^\w+ing\b/.test(said) ? `is ${said.charAt(0).toLowerCase()}${said.slice(1)}` : `· ${said}`
 }
@@ -156,7 +157,7 @@ export function CancelRequestItems({ messageId }: { messageId: string }) {
         if (!act || act.stops) return null
         return (
             <DropdownMenuItem key={invocation.id} disabled={act.disabled} onClick={act.run}>
-                <XCircle className="size-3.5 mr-2" /> Cancel request to {names.get(invocation.agentId) ?? 'the agent'}
+                <XCircle className="size-3.5 mr-2" /> {t('invocation.cancelRequestTo', { name: names.get(invocation.agentId) ?? t('invocation.theAgentLower') })}
             </DropdownMenuItem>
         )
     })}</>
@@ -167,12 +168,12 @@ function ActivityPopover({ invocation, name, children }: { invocation: spaces.In
     if (!RUNNING.includes(invocation.state)) return <>{children}</>
     return <HoverCard open={open} onOpenChange={setOpen} openDelay={200} closeDelay={250}>
         <HoverCardTrigger asChild>
-            <TextButton type="button" variant="inherit" className="flex min-w-0" aria-label={`${name} activity for this turn`} aria-expanded={open} onClick={() => setOpen(!open)}>
+            <TextButton type="button" variant="inherit" className="flex min-w-0" aria-label={t('invocation.activityForTurn', { name })} aria-expanded={open} onClick={() => setOpen(!open)}>
                 {children}
             </TextButton>
         </HoverCardTrigger>
         <HoverCardContent align="start" side="top" className="w-[min(32rem,calc(100vw-2rem))] p-3">
-            <div className="mb-2 text-sm font-medium">{name} · What it has done so far</div>
+            <div className="mb-2 text-sm font-medium">{t('invocation.doneSoFar', { name })}</div>
             <ActivityHistory invocation={invocation} name={name} />
         </HoverCardContent>
     </HoverCard>
@@ -186,7 +187,7 @@ function ActivityHistory({ invocation, name }: { invocation: spaces.Invocation; 
         const viewport = scrollRef.current
         if (viewport && following.current) viewport.scrollTop = viewport.scrollHeight
     }, [entries])
-    return <div ref={scrollRef} role="region" aria-label={`${name} activity history`} tabIndex={0}
+    return <div ref={scrollRef} role="region" aria-label={t('invocation.activityHistory', { name })} tabIndex={0}
         className="max-h-72 overflow-y-auto overscroll-contain [overflow-anchor:none]"
         onScroll={(event) => {
             const viewport = event.currentTarget
@@ -195,7 +196,7 @@ function ActivityHistory({ invocation, name }: { invocation: spaces.Invocation; 
         {/* The full detail, commands included, for whoever opens it. */}
         <ol className="space-y-2 text-sm text-muted-foreground">
             {entries.map((entry) => <li key={entry.id} className="whitespace-pre-wrap break-words">{sentence(entry.activity)}</li>)}
-            {entries.length === 0 && <li>{sentence(invocation.activity) || 'Working'}</li>}
+            {entries.length === 0 && <li>{sentence(invocation.activity) || t('invocation.workingTitle')}</li>}
         </ol>
     </div>
 }
@@ -203,10 +204,10 @@ function ActivityHistory({ invocation, name }: { invocation: spaces.Invocation; 
 function attention(invocation: spaces.Invocation, name: string): { Icon: typeof Hand; text: string; tone: string } {
     switch (invocation.state) {
         case 'waiting':
-            return { Icon: Hand, text: `${name} is waiting: ${invocation.activity ?? 'needs a reply'}`, tone: 'text-foreground' }
+            return { Icon: Hand, text: t('invocation.waiting', { name, activity: invocation.activity ?? t('invocation.needsReply') }), tone: 'text-foreground' }
         case 'refused':
-            return { Icon: Ban, text: `${name} didn’t take this: ${invocation.refusal?.message ?? 'not allowed'}`, tone: 'text-muted-foreground' }
+            return { Icon: Ban, text: t('invocation.refused', { name, reason: invocation.refusal?.message ?? t('invocation.notAllowed') }), tone: 'text-muted-foreground' }
         default:
-            return { Icon: AlertCircle, text: invocation.error ? `${name} couldn’t finish: ${invocation.error}` : `${name} couldn’t finish`, tone: 'text-destructive' }
+            return { Icon: AlertCircle, text: invocation.error ? t('invocation.failedWithError', { name, error: invocation.error }) : t('invocation.failed', { name }), tone: 'text-destructive' }
     }
 }

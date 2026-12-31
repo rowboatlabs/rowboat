@@ -13,9 +13,10 @@ import { SpaceMarkdown } from '@/components/spaces/space-markdown'
 import { useMemberNames } from '@/components/spaces/member-text'
 import { useSpaceNav, useSpaceRefs } from '@/components/spaces/space-nav'
 import { useSpaceAccess } from '@/lib/spaces-access'
-import { TASK_STATUSES, TASK_STATUS_LABEL, dueLabel, finishedStamp, noteTasks, readForCard, refsCover, takeTask, taskWhy, todayDate, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
+import { TASK_STATUSES, getTaskStatusLabel, dueLabel, finishedStamp, noteTasks, readForCard, refsCover, takeTask, taskWhy, todayDate, useTask, useTaskRefs, waitsOnLine } from '@/lib/spaces-tasks'
 import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
+import { getIntlLocale, t, useI18n } from '@/i18n'
 
 // A task as people read it (2026-12-01, "pods, org charts and tasks"; harbor
 // spec §7 Tasks): what it is, who has it, where it stands, and what it waits
@@ -60,11 +61,11 @@ export function TaskStatusGlyph({ status, className }: { status: spaces.TaskStat
 /** A task's status as a chip; `md` in a dense row, and `plain` (the glyph and the word, no frame) inside a picker. */
 export function TaskStatusPill({ status, size = 'lg', plain = false, className }: { status: spaces.TaskStatus; size?: 'md' | 'lg'; plain?: boolean; className?: string }) {
     const glyph = <TaskStatusGlyph status={status} className={size === 'md' || plain ? 'size-3' : undefined} />
-    if (plain) return <span data-task-status={status} className={cn('inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground', className)}>{glyph}{TASK_STATUS_LABEL[status]}</span>
+    if (plain) return <span data-task-status={status} className={cn('inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground', className)}>{glyph}{getTaskStatusLabel(status)}</span>
     return (
         <Badge variant="outline" size={size} pill data-task-status={status} className={className}>
             {glyph}
-            {TASK_STATUS_LABEL[status]}
+            {getTaskStatusLabel(status)}
         </Badge>
     )
 }
@@ -76,7 +77,8 @@ export function TaskStatusPill({ status, size = 'lg', plain = false, className }
  */
 export function TaskAssignee({ memberId, className }: { memberId: string | undefined; className?: string }) {
     const names = useMemberNames()
-    if (!memberId) return <span className={cn('truncate text-muted-foreground', className)}>Unassigned</span>
+    const { t: tr } = useI18n()
+    if (!memberId) return <span className={cn('truncate text-muted-foreground', className)}>{tr('tasks.unassigned')}</span>
     const name = names.get(memberId) ?? memberId
     return (
         <span className={cn('inline-flex min-w-0 items-center gap-1.5', className)}>
@@ -114,7 +116,7 @@ export function useTakeTask(orgId: string | undefined): { take: (task: Task) => 
                 toast(`${has ? names.get(has) ?? has : 'Someone else'} already has this task`)
             }
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not take the task')
+            toast.error(err instanceof Error ? err.message : t('tasks.takeFailed'))
         } finally {
             setTaking(null)
         }
@@ -136,7 +138,7 @@ export function TaskHolds({ task, refs, className }: { task: Task; refs: readonl
             )}
             {blocked && (
                 <p data-task-blocked className="flex items-start gap-1.5 text-foreground">
-                    <OctagonAlert aria-hidden="true" className="mt-px size-3 shrink-0 text-destructive" /><span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">Blocked:</span> {blocked}</span>
+                    <OctagonAlert aria-hidden="true" className="mt-px size-3 shrink-0 text-destructive" /><span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">{t('tasks.blockedPrefix')}</span> {blocked}</span>
                 </p>
             )}
         </div>
@@ -150,12 +152,12 @@ export function TaskFigures({ task, className }: { task: Task; className?: strin
     return (
         <span className={cn('inline-flex shrink-0 items-center gap-2.5 text-sm tabular-nums text-muted-foreground', className)}>
             {due && (
-                <span data-task-due className={cn('inline-flex items-center gap-1', due.overdue && 'font-medium text-destructive')} title={due.overdue ? 'Past its due date' : undefined}>
+                <span data-task-due className={cn('inline-flex items-center gap-1', due.overdue && 'font-medium text-destructive')} title={due.overdue ? t('tasks.pastDue') : undefined}>
                     <CalendarClock aria-hidden="true" className="size-3" />{due.text}
                 </span>
             )}
             {task.outputs.length > 0 && (
-                <span data-task-outputs className="inline-flex items-center gap-1" title={`${task.outputs.length} ${task.outputs.length === 1 ? 'output' : 'outputs'}`} aria-label={`${task.outputs.length} ${task.outputs.length === 1 ? 'output' : 'outputs'}`}>
+                <span data-task-outputs className="inline-flex items-center gap-1" title={task.outputs.length === 1 ? t('tasks.outputOne', { count: task.outputs.length }) : t('tasks.outputsCount', { count: task.outputs.length })} aria-label={task.outputs.length === 1 ? t('tasks.outputOne', { count: task.outputs.length }) : t('tasks.outputsCount', { count: task.outputs.length })}>
                     <Link2 aria-hidden="true" className="size-3" />{task.outputs.length}
                 </span>
             )}
@@ -177,11 +179,12 @@ export function TaskFigures({ task, className }: { task: Task; className?: strin
 export function TaskDue({ task, today = todayDate(), className }: { task: Pick<Task, 'due' | 'status'>; today?: string; className?: string }) {
     if (!task.due || !spaces.taskIsLive(task.status)) return null
     const days = Math.round((Date.parse(`${task.due}T12:00:00`) - Date.parse(`${today}T12:00:00`)) / 86_400_000)
-    const text = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : days < 0 ? `${-days} days ago`
-        : new Date(`${task.due}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(task.due.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })
+    const loc = getIntlLocale()
+    const text = days === 0 ? t('time.today') : days === 1 ? t('time.tomorrow') : days === -1 ? t('time.yesterday') : days < 0 ? t('tasks.daysAgo', { count: -days })
+        : new Date(`${task.due}T12:00:00`).toLocaleDateString(loc, { month: 'short', day: 'numeric', ...(task.due.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })
     return (
         <span data-task-due className={cn('shrink-0 tabular-nums', days < 0 && 'text-destructive', className)}
-            title={days < 0 ? 'Past its due date' : `Due ${new Date(`${task.due}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}`}>
+            title={days < 0 ? t('tasks.pastDue') : t('time.dueDate', { date: new Date(`${task.due}T12:00:00`).toLocaleDateString(loc, { weekday: 'long', month: 'long', day: 'numeric' }) })}>
             {text}
         </span>
     )
@@ -190,7 +193,7 @@ export function TaskDue({ task, today = todayDate(), className }: { task: Pick<T
 /** Who has the task, as a face alone: the name is its tooltip and what a screen reader says. No one is an empty ring. */
 export function TaskFace({ memberId }: { memberId: string | undefined }) {
     const names = useMemberNames()
-    if (!memberId) return <span data-task-face="none" title="Unassigned" className="space-task-face-none"><span className="sr-only">Unassigned</span></span>
+    if (!memberId) return <span data-task-face="none" title={t('tasks.unassigned')} className="space-task-face-none"><span className="sr-only">{t('tasks.unassigned')}</span></span>
     const name = names.get(memberId) ?? memberId
     return (
         <span data-task-face={memberId} title={name} className="inline-flex shrink-0">
@@ -202,15 +205,16 @@ export function TaskFace({ memberId }: { memberId: string | undefined }) {
 
 /** The status menu a glyph opens where the reader may change it: the six statuses, each a glyph and a word. */
 export function TaskStatusMenu({ status, onChange }: { status: spaces.TaskStatus; onChange: (status: spaces.TaskStatus) => void }) {
+    const { t: tr } = useI18n()
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <IconButton size="sm" label={`Status: ${TASK_STATUS_LABEL[status]}`} tooltip="Change status" className="relative z-10"><TaskStatusGlyph status={status} /></IconButton>
+                <IconButton size="sm" label={tr('tasks.statusLabel', { status: getTaskStatusLabel(status) })} tooltip={tr('tasks.changeStatus')} className="relative z-10"><TaskStatusGlyph status={status} /></IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-44">
                 {TASK_STATUSES.map((s) => (
                     <DropdownMenuItem key={s} disabled={s === status} onSelect={() => onChange(s)}>
-                        <TaskStatusGlyph status={s} />{TASK_STATUS_LABEL[s]}
+                        <TaskStatusGlyph status={s} />{getTaskStatusLabel(s)}
                     </DropdownMenuItem>
                 ))}
             </DropdownMenuContent>
@@ -253,7 +257,7 @@ export function TaskTile({ task, refs, onOpen, onTake, taking = false, selected 
                     <TaskFace memberId={task.assignee} />
                     {onTake && !task.assignee && spaces.taskIsLive(task.status) && (
                         <Reveal asChild>
-                            <Button type="button" variant="ghost" size="xs" className="relative z-10" disabled={taking} onClick={onTake}>Take</Button>
+                            <Button type="button" variant="ghost" size="xs" className="relative z-10" disabled={taking} onClick={onTake}>{t('tasks.take')}</Button>
                         </Reveal>
                     )}
                     {where && <span data-task-where className="min-w-0 truncate">{where}</span>}
@@ -292,7 +296,7 @@ export function TaskRow({ task, refs, onOpen, onTake, onStatus, taking = false, 
         <ListRow data-task={task.id} selected={selected} className="space-task-row grid grid-cols-[1.75rem_minmax(0,1fr)_auto_1.25rem] gap-x-3 text-sm">
             {onStatus
                 ? <TaskStatusMenu status={task.status} onChange={onStatus} />
-                : <span className="grid size-7 place-items-center"><TaskStatusGlyph status={task.status} /><span className="sr-only">{TASK_STATUS_LABEL[task.status]}</span></span>}
+                : <span className="grid size-7 place-items-center"><TaskStatusGlyph status={task.status} /><span className="sr-only">{getTaskStatusLabel(task.status)}</span></span>}
             <div className="min-w-0">
                 <div className="flex min-w-0 items-center gap-2">
                     {lead}
@@ -306,7 +310,7 @@ export function TaskRow({ task, refs, onOpen, onTake, onStatus, taking = false, 
             </div>
             <span className="flex items-center gap-4 text-xs text-muted-foreground">
                 {onTake && !task.assignee && spaces.taskIsLive(task.status) && (
-                    <ListRowActions reveal><Button type="button" variant="ghost" size="xs" disabled={taking} onClick={onTake}>Take</Button></ListRowActions>
+                    <ListRowActions reveal><Button type="button" variant="ghost" size="xs" disabled={taking} onClick={onTake}>{t('tasks.take')}</Button></ListRowActions>
                 )}
                 <TaskDue task={task} />
             </span>
@@ -319,9 +323,9 @@ export function TaskRow({ task, refs, onOpen, onTake, onStatus, taking = false, 
 export function finishedDay(iso: string, now = new Date()): string {
     const at = new Date(iso)
     const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()) / 86_400_000)
-    if (days === 0) return 'Today'
-    if (days === 1) return 'Yesterday'
-    return at.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+    if (days === 0) return t('time.today')
+    if (days === 1) return t('time.yesterday')
+    return at.toLocaleDateString(getIntlLocale(), { weekday: 'long', month: 'long', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
 /**
@@ -339,8 +343,8 @@ export function TaskDoneEntry({ task, onOpen, where }: { task: Task; onOpen: () 
     const at = new Date(finishedStamp(task))
     const finisher = task.finishedBy ?? task.updatedBy
     const closedBy = task.reviewer && !cancelled
-        ? `Approved by ${names.get(task.reviewer) ?? task.reviewer}`
-        : finisher ? `${cancelled ? 'Cancelled' : 'Marked done'} by ${names.get(finisher.memberId) ?? finisher.memberId}` : undefined
+        ? t('tasks.approvedBy', { name: names.get(task.reviewer) ?? task.reviewer })
+        : finisher ? (cancelled ? t('tasks.cancelledBy', { name: names.get(finisher.memberId) ?? finisher.memberId }) : t('tasks.markedDoneBy', { name: names.get(finisher.memberId) ?? finisher.memberId })) : undefined
     return (
         // A kit row (2026-12-10): the whole entry opens the task, where only its title did; the links in it stay links.
         <ListRow size="lg" data-task={task.id}
@@ -351,14 +355,14 @@ export function TaskDoneEntry({ task, onOpen, where }: { task: Task; onOpen: () 
                 {where && <span data-task-where className="ml-2 text-xs text-muted-foreground">{where}</span>}
                 {task.result
                     ? <TaskExcerpt body={task.result} lines={2} className="mt-0.5 text-muted-foreground" />
-                    : cancelled && <p className="mt-0.5 text-muted-foreground">Cancelled</p>}
+                    : cancelled && <p className="mt-0.5 text-muted-foreground">{t('tasks.statusCancelled')}</p>}
             </div>
-            <time dateTime={finishedStamp(task)} title={`${cancelled ? 'Cancelled' : 'Finished'} ${at.toLocaleString()}`}
+            <time dateTime={finishedStamp(task)} title={cancelled ? t('tasks.cancelledAt', { time: at.toLocaleString(getIntlLocale()) }) : t('tasks.finishedAt', { time: at.toLocaleString(getIntlLocale()) })}
                 className="col-start-3 row-start-1 pt-px text-right text-xs tabular-nums text-muted-foreground @3xl:col-start-5">
-                {at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                {at.toLocaleTimeString(getIntlLocale(), { hour: 'numeric', minute: '2-digit' })}
             </time>
             {task.outputs.length > 0 && (
-                <ul aria-label="Outputs" className="col-start-2 flex min-w-0 flex-wrap gap-1.5 @3xl:col-start-3 @3xl:row-start-1">
+                <ul aria-label={t('tasks.outputs')} className="col-start-2 flex min-w-0 flex-wrap gap-1.5 @3xl:col-start-3 @3xl:row-start-1">
                     {task.outputs.map((o, i) => (
                         <li key={`${o.url}/${i}`} className="min-w-0 max-w-full">
                             <a href={o.url} target="_blank" rel="noreferrer" title={o.url} className="space-task-output">
@@ -407,9 +411,9 @@ export function TaskCard({ task: posted }: { task: Task }) {
             <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
                 <TaskAssignee memberId={task.assignee} />
                 {writable && !task.assignee && spaces.taskIsLive(task.status) && (
-                    <Button type="button" variant="outline" size="xs" disabled={taking === task.id} onClick={() => void take(task)}>Take</Button>
+                    <Button type="button" variant="outline" size="xs" disabled={taking === task.id} onClick={() => void take(task)}>{t('tasks.take')}</Button>
                 )}
-                {task.reviewer && <span className="truncate text-sm text-muted-foreground">Reviewer: {names.get(task.reviewer) ?? task.reviewer}</span>}
+                {task.reviewer && <span className="truncate text-sm text-muted-foreground">{t('tasks.reviewerPrefix', { name: names.get(task.reviewer) ?? task.reviewer })}</span>}
                 <TaskFigures task={task} />
             </div>
             {open && (
@@ -419,7 +423,7 @@ export function TaskCard({ task: posted }: { task: Task }) {
                     open(task.id)
                 }}
                     className="mt-2.5 inline-flex min-h-7 items-center gap-1.5 text-sm font-medium">
-                    <ListTodo aria-hidden="true" className="size-3.5" />Open task
+                    <ListTodo aria-hidden="true" className="size-3.5" />{t('tasks.openTask')}
                 </TextButton>
             )}
         </Card>

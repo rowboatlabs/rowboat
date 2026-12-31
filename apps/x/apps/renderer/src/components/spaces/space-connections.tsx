@@ -21,6 +21,7 @@ import { toast } from '@/components/kit/toast'
 import { ConnectionLogo } from './connection-logo'
 import { SearchField } from '@/components/kit/search-field'
 import { EmptyState, LoadingState, SectionTitle, Spinner } from '@/components/kit/page'
+import { t as tr, useI18n } from '@/i18n'
 
 // Space settings → Connections (spec §8 Space connections, 2026-11-28, "channel
 // has direct connections" in the rowboat space): an org admin connects an app
@@ -69,6 +70,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
     writable: boolean
 }) {
     const listed = useSpaceConnections(org.id, space.id)
+    useI18n()
     const [loadError, setLoadError] = useState<string | null>(null)
     const [connecting, setConnecting] = useState(false)
     const [editing, setEditing] = useState<string | null>(null)
@@ -124,7 +126,7 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
             asked.current.add(app)
             window.ipc.invoke('spaces:listConnectionTriggers', { orgId: org.id, app }).then(
                 ({ triggers }) => setEvents((prev) => ({ ...prev, [app]: { types: triggers } })),
-                (err: unknown) => setEvents((prev) => ({ ...prev, [app]: { error: refusalText(err, 'Could not load what it can post') } })),
+                (err: unknown) => setEvents((prev) => ({ ...prev, [app]: { error: refusalText(err, tr('connections.loadTriggersFailed')) } })),
             )
         }
     }, [org.id, appSlugs])
@@ -133,21 +135,21 @@ export function SpaceConnectionsPanel({ org, space, names, writable }: {
         <section className="py-7" aria-labelledby="space-connections-heading">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-xl">
-                    <SectionTitle id="space-connections-heading">Connections</SectionTitle>
-                    <p className="mt-1 text-base text-muted-foreground">Connect an app, and what happens in it is posted here by the connection itself. Agents in this space can use it too, if you allow that.</p>
+                    <SectionTitle id="space-connections-heading">{tr('connections.title')}</SectionTitle>
+                    <p className="mt-1 text-base text-muted-foreground">{tr('connections.intro')}</p>
                 </div>
-                {listed?.available && <Button disabled={!writable} onClick={() => setConnecting(true)}>Connect an app</Button>}
+                {listed?.available && <Button disabled={!writable} onClick={() => setConnecting(true)}>{tr('connections.connectApp')}</Button>}
             </div>
 
-            {!listed && !loadError && <p role="status" className="py-10 text-center text-base text-muted-foreground">Loading connections…</p>}
+            {!listed && !loadError && <p role="status" className="py-10 text-center text-base text-muted-foreground">{tr('connections.loading')}</p>}
             {loadError && (
                 <Card role="alert" size="sm" className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 text-base"><p className="font-medium">Could not load connections</p><p className="mt-0.5 text-muted-foreground">{loadError}</p></div>
-                    <Button variant="outline" size="sm" onClick={() => void reload()}>Try again</Button>
+                    <div className="min-w-0 text-base"><p className="font-medium">{tr('connections.loadFailed')}</p><p className="mt-0.5 text-muted-foreground">{loadError}</p></div>
+                    <Button variant="outline" size="sm" onClick={() => void reload()}>{tr('common.tryAgain')}</Button>
                 </Card>
             )}
-            {listed && !listed.available && <Card asChild size="sm" className="mt-6 text-base text-muted-foreground"><p role="status">This server connects no apps to spaces.</p></Card>}
-            {listed?.available && listed.connections.length === 0 && <EmptyState title="No apps are connected to this space" />}
+            {listed && !listed.available && <Card asChild size="sm" className="mt-6 text-base text-muted-foreground"><p role="status">{tr('connections.serverUnavailable')}</p></Card>}
+            {listed?.available && listed.connections.length === 0 && <EmptyState title={tr('connections.empty')} />}
 
             {listed && listed.connections.length > 0 && (
                 <ul className="mt-3 divide-y divide-border">
@@ -240,27 +242,27 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
     }
     const setPaused = (paused: boolean) => act(
         () => window.ipc.invoke('spaces:updateSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id, paused }),
-        paused ? 'Could not pause the connection' : 'Could not resume the connection',
+        paused ? tr('connections.pauseFailed') : tr('connections.resumeFailed'),
     )
     // A new address each time: the first one lapses, and an expired authorisation needs a new one anyway.
     const authorise = () => act(async () => {
         const { connection: next, authorizeUrl } = await window.ipc.invoke('spaces:authorizeSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id })
         if (next.status === 'pending') onAuthorise(authorizeUrl)
         else await onChanged()
-    }, `Could not open ${app}’s authorisation page`)
+    }, tr('connections.authPageFailed', { app }))
 
     // The browser's live view (2026-12-07): asked for, not authorised again, so the connection stays active while someone signs in.
     const openBrowser = () => act(async () => {
         const { url } = await window.ipc.invoke('spaces:openConnectionBrowser', { orgId: org.id, spaceId: space.id, connectionId: connection.id })
         openAuthorisation(url)
-    }, 'Could not open the browser')
+    }, tr('connections.openBrowserFailed'))
 
     const posts = [...new Set(connection.triggers.map((t) => t.name))]
     // An app that sends no events is connected for agents to use (tools, 2026-12-01): its row says nothing of posts, counts or pausing.
     const eventless = connection.triggers.length === 0 && events?.types?.length === 0
     // Until the catalogue answers, a connection with nothing chosen is not yet known to be one that could post.
-    const postsLine = posts.length > 0 ? `Posts: ${posts.join(', ')}` : eventless || !events ? undefined : 'Posts nothing yet'
-    const does = [postsLine, agentAccessSummary(connection.agentAccess, connection.askBeforeChanges) ?? (eventless ? 'Agents can’t use it yet' : undefined)].filter(Boolean).join(' · ')
+    const postsLine = posts.length > 0 ? tr('connections.postsPrefix', { list: posts.join(', ') }) : eventless || !events ? undefined : tr('connections.postsNothing')
+    const does = [postsLine, agentAccessSummary(connection.agentAccess, connection.askBeforeChanges) ?? (eventless ? tr('connections.agentsCantUseYet') : undefined)].filter(Boolean).join(' · ')
     const id = useId()
     const [skippedOpen, setSkippedOpen] = useState(false)
     const [activityOpen, setActivityOpen] = useState(false)
@@ -273,52 +275,52 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
                         <span className="truncate text-base font-medium">{connection.name}</span>
                         <Badge variant={connection.status === 'failed' ? 'danger' : 'neutral'} size="md">{connectionStatusLabel(connection)}</Badge>
                     </div>
-                    <p className="mt-1 text-sm text-muted-foreground">{app} · Connected by {creator ?? 'a former member'}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{tr('connections.connectedBy', { app, creator: creator ?? tr('connections.formerMember') })}</p>
                     {/* The space's email address (2026-12-10): what people send to, so it is shown whole and selectable. */}
-                    {connection.address && <p className="mt-1 text-sm">Address: <span className="select-all font-mono">{connection.address}</span></p>}
+                    {connection.address && <p className="mt-1 text-sm">{tr('connections.addressPrefix')}<span className="select-all font-mono">{connection.address}</span></p>}
                     {does && <p className="mt-1 text-sm text-muted-foreground">{does}</p>}
                     {!eventless && (
                         <p className="mt-1 text-sm text-muted-foreground">
-                            {connection.posted} posted, {connection.skipped} skipped this week
+                            {tr('connections.weekStats', { posted: connection.posted, skipped: connection.skipped })}
                             {' · '}
                             {connection.lastEventAt
-                                ? <span title={formatFullTimestamp(connection.lastEventAt)}>Last event {formatFeedTime(connection.lastEventAt)}</span>
-                                : 'No events yet'}
+                                ? <span title={formatFullTimestamp(connection.lastEventAt)}>{tr('connections.lastEvent', { time: formatFeedTime(connection.lastEventAt) })}</span>
+                                : tr('connections.noEventsYet')}
                         </p>
                     )}
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {/* Pausing drops events that arrive: nothing to pause on an app that sends none. */}
                     {connection.status === 'active' && (!eventless || connection.paused) && (
-                        <Button variant="outline" size="sm" disabled={busy} onClick={() => void setPaused(!connection.paused)}>{connection.paused ? 'Resume' : 'Pause'}</Button>
+                        <Button variant="outline" size="sm" disabled={busy} onClick={() => void setPaused(!connection.paused)}>{connection.paused ? tr('connections.resume') : tr('connections.pause')}</Button>
                     )}
                     {/* The browser's sign-in is a live browser on its profile: opened again to log in to more sites, earlier logins kept (2026-12-07). */}
                     {connection.status === 'active' && isBrowserConnection(connection) && (
-                        <Button variant="outline" size="sm" disabled={busy} onClick={() => void openBrowser()}>Open browser to log in</Button>
+                        <Button variant="outline" size="sm" disabled={busy} onClick={() => void openBrowser()}>{tr('connections.openBrowserLogin')}</Button>
                     )}
-                    <Button variant="outline" size="sm" aria-expanded={editing} onClick={() => onEdit(!editing)}>Edit</Button>
-                    <Button variant="destructive-ghost" size="sm" disabled={busy} onClick={onDisconnect}>Disconnect</Button>
+                    <Button variant="outline" size="sm" aria-expanded={editing} onClick={() => onEdit(!editing)}>{tr('common.edit')}</Button>
+                    <Button variant="destructive-ghost" size="sm" disabled={busy} onClick={onDisconnect}>{tr('connections.disconnect')}</Button>
                 </div>
             </div>
 
             {connection.status === 'pending' && (
                 <div role="status" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted/60 px-3 py-2 text-base">
                     <Spinner size="sm" className="text-muted-foreground" />
-                    <span>Waiting for you to authorise {app}…</span>
-                    <Button variant="outline" size="sm" disabled={busy} onClick={() => void authorise()}>Open the authorisation page again</Button>
-                    {link && <a href={link} target="_blank" rel="noreferrer" className="text-sm text-link hover:underline">The page did not open? Use this link.</a>}
+                    <span>{tr('connections.waitingAuth', { app })}</span>
+                    <Button variant="outline" size="sm" disabled={busy} onClick={() => void authorise()}>{tr('connections.openAuthAgain')}</Button>
+                    {link && <a href={link} target="_blank" rel="noreferrer" className="text-sm text-link hover:underline">{tr('connections.authLinkFallback')}</a>}
                 </div>
             )}
             {connection.status === 'failed' && (
                 <Card role="alert" tone="danger" size="sm" className="mt-3 flex flex-wrap items-center justify-between gap-3 text-base">
-                    <span className="min-w-0">{connection.problem ?? `${app} needs to be authorised again.`}</span>
-                    <Button variant="outline" size="sm" disabled={busy} onClick={() => void authorise()}>Reconnect</Button>
+                    <span className="min-w-0">{connection.problem ?? tr('connections.needsReauth', { app })}</span>
+                    <Button variant="outline" size="sm" disabled={busy} onClick={() => void authorise()}>{tr('connections.reconnect')}</Button>
                 </Card>
             )}
             {/* The step after authorising: what it posts, or for an app that sends no events, what agents may do with it. */}
             {connection.status === 'active' && connection.triggers.length === 0 && !editing && events?.types && (!eventless || connection.agentAccess === 'off') && (
                 <p className="mt-3 text-base text-muted-foreground sm:ml-12">
-                    {app} is authorised. <TextButton type="button" variant="link" onClick={() => onEdit(true)}>{eventless ? 'Choose what agents can do with it' : 'Choose what it posts'}</TextButton>
+                    {tr('connections.authorised', { app })} <TextButton type="button" variant="link" onClick={() => onEdit(true)}>{eventless ? tr('connections.chooseAgentActions') : tr('connections.choosePosts')}</TextButton>
                 </p>
             )}
             {error && <p role="alert" className="mt-3 text-base text-destructive">{error}</p>}
@@ -337,8 +339,8 @@ function ConnectionRow({ org, space, connection, creator, names, events, filterA
             )}
             {/* What an admin reviews, side by side and indented to the row's text column: what the filter kept out, and how agents used the app. */}
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 sm:ml-12">
-                {!eventless && <DisclosureButton open={skippedOpen} controls={`${id}-skipped`} onToggle={() => setSkippedOpen((v) => !v)}>Skipped events</DisclosureButton>}
-                <DisclosureButton open={activityOpen} controls={`${id}-activity`} onToggle={() => setActivityOpen((v) => !v)}>Agent activity</DisclosureButton>
+                {!eventless && <DisclosureButton open={skippedOpen} controls={`${id}-skipped`} onToggle={() => setSkippedOpen((v) => !v)}>{tr('connections.skippedEvents')}</DisclosureButton>}
+                <DisclosureButton open={activityOpen} controls={`${id}-activity`} onToggle={() => setActivityOpen((v) => !v)}>{tr('connections.agentActivity')}</DisclosureButton>
             </div>
             {skippedOpen && !eventless && <SkippedEvents id={`${id}-skipped`} org={org} space={space} connection={connection} showScore={filterAvailable} />}
             {activityOpen && <AgentActivity id={`${id}-activity`} org={org} space={space} connection={connection} names={names} />}
@@ -419,7 +421,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                 ...(active && types && !eventless ? { triggers: drafts.map((d) => ({ slug: d.slug, config: configFromValues(fieldsOf.get(d.slug) ?? [], d.values, d.saved) })) } : {}),
             })
             await onChanged()
-            toast.success(`Saved ${trimmed}`)
+            toast.success(tr('connections.savedName', { name: trimmed }))
             onClose()
         } catch (err) {
             // As Harbor worded it ("Issue created needs team_id"). A name sent with refused triggers was still saved, so the row is read again.
@@ -479,28 +481,28 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
 
     return (
         <Card asChild>
-            <form noValidate onSubmit={(e) => void save(e)} aria-label={`Edit ${connection.name}`} className="mt-4 space-y-5">
+            <form noValidate onSubmit={(e) => void save(e)} aria-label={tr('connections.editAria', { name: connection.name })} className="mt-4 space-y-5">
                 <div>
-                    <label htmlFor={`${id}-name`} className="mb-2 block text-base">Name</label>
+                    <label htmlFor={`${id}-name`} className="mb-2 block text-base">{tr('newSpace.nameLabel')}</label>
                     <Input id={`${id}-name`} className="max-w-sm" value={name} maxLength={CONNECTION_NAME_MAX} disabled={saving} onChange={(e) => setName(e.target.value)} />
-                    <p className="mt-1 text-sm text-muted-foreground">{eventless ? 'What this space calls it.' : 'What this space calls it. Its posts carry this name.'}</p>
-                    {attempted && !name.trim() && <p role="alert" className="mt-1 text-sm text-destructive">A connection needs a name</p>}
+                    <p className="mt-1 text-sm text-muted-foreground">{eventless ? tr('connections.nameHintEventless') : tr('connections.nameHint')}</p>
+                    {attempted && !name.trim() && <p role="alert" className="mt-1 text-sm text-destructive">{tr('connections.nameRequired')}</p>}
                 </div>
 
                 {filterAvailable && !eventless && (
                     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
                         <div className="max-w-xl">
-                            <SectionTitle as="h3" size="sm" id={`${id}-filter`}>Only post what matters to this space</SectionTitle>
-                            <p className="mt-1 text-sm text-muted-foreground">While this is on, each event from {app} is sent to Jev, a decision model from TypeSafe, which decides whether it is worth a post here. The events it skips are listed under Skipped events below.</p>
+                            <SectionTitle as="h3" size="sm" id={`${id}-filter`}>{tr('connections.filterTitle')}</SectionTitle>
+                            <p className="mt-1 text-sm text-muted-foreground">{tr('connections.filterDesc', { app })}</p>
                         </div>
                         <Switch aria-labelledby={`${id}-filter`} checked={connection.filter} disabled={filtering} onCheckedChange={(on) => void setFilter(on)} />
                     </div>
                 )}
 
                 <div className="border-t border-border pt-5">
-                    <SectionTitle as="h3" size="sm" id={`${id}-agents`}>Agents in this space</SectionTitle>
+                    <SectionTitle as="h3" size="sm" id={`${id}-agents`}>{tr('connections.agentsInSpace')}</SectionTitle>
                     <p id={`${id}-agents-about`} className="mt-1 max-w-xl text-sm text-muted-foreground">
-                        Whether agents here may use {app} through this connection. Each use is billed to {creator ? `${creator}, who connected it` : 'whoever connected it'}.
+                        {creator ? tr('connections.agentsAboutCreator', { app, creator }) : tr('connections.agentsAboutUnknown', { app })}
                     </p>
                     <div role="radiogroup" aria-labelledby={`${id}-agents`} aria-describedby={`${id}-agents-about`} className="mt-3 space-y-3">
                         {AGENT_ACCESS_OPTIONS.map((option) => {
@@ -521,29 +523,29 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                     {access === 'write' && (
                         <div className="mt-4 flex flex-wrap items-center justify-between gap-4 sm:ml-6">
                             <div className="max-w-xl">
-                                <SectionTitle as="h4" size="sm" id={`${id}-ask`}>Ask before each change</SectionTitle>
+                                <SectionTitle as="h4" size="sm" id={`${id}-ask`}>{tr('connections.askBeforeChanges')}</SectionTitle>
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     {connection.askBeforeChanges
-                                        ? 'Each change waits on a card until someone here allows it.'
-                                        : `Agents change ${app} as soon as they decide to, as this connection’s account. Anyone who can ask an agent here can have it make changes.`}
+                                        ? tr('connections.askOnDesc')
+                                        : tr('connections.askOffDesc', { app })}
                                 </p>
                             </div>
                             <Switch aria-labelledby={`${id}-ask`} checked={connection.askBeforeChanges} disabled={asking || accessing !== null} onCheckedChange={(on) => void setAsk(on)} />
                         </div>
                     )}
-                    {!active && <p className="mt-3 text-sm text-muted-foreground">Authorise {app} first, then choose what agents can do with it.</p>}
+                    {!active && <p className="mt-3 text-sm text-muted-foreground">{tr('connections.authoriseFirstAgents', { app })}</p>}
                     {accessError && <p role="alert" className="mt-3 text-sm text-destructive">{accessError}</p>}
                 </div>
 
                 {eventless ? (
-                    <p className="border-t border-border pt-5 text-sm text-muted-foreground">This app sends no events; it is connected for agents to use.</p>
+                    <p className="border-t border-border pt-5 text-sm text-muted-foreground">{tr('connections.noEventsForAgents')}</p>
                 ) : (
                 <div className="border-t border-border pt-5">
-                    <SectionTitle as="h3" size="sm">What it posts</SectionTitle>
-                    {!active && <p className="mt-1 text-sm text-muted-foreground">Authorise {app} first, then choose what it posts.</p>}
-                    {active && !types && !typesError && <p role="status" className="mt-2 text-sm text-muted-foreground">Loading what {app} can post…</p>}
+                    <SectionTitle as="h3" size="sm">{tr('connections.whatItPosts')}</SectionTitle>
+                    {!active && <p className="mt-1 text-sm text-muted-foreground">{tr('connections.authoriseFirstPosts', { app })}</p>}
+                    {active && !types && !typesError && <p role="status" className="mt-2 text-sm text-muted-foreground">{tr('connections.loadingPosts', { app })}</p>}
                     {active && typesError && <p role="alert" className="mt-2 text-sm text-destructive">{typesError}</p>}
-                    {active && types && types.length === 0 && <p className="mt-2 text-sm text-muted-foreground">{app} has no events a space can receive.</p>}
+                    {active && types && types.length === 0 && <p className="mt-2 text-sm text-muted-foreground">{tr('connections.noReceivableEvents', { app })}</p>}
                     {active && types && types.length > 0 && (
                         <ul className="mt-3 space-y-4">
                             {types.map((type) => {
@@ -558,7 +560,7 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                                                 <label htmlFor={checkId} className="text-base font-medium">{type.name}</label>
                                                 {type.description && <p id={`${checkId}-about`} className="text-sm text-muted-foreground">{type.description}</p>}
                                                 {/* A polled event is not pushed by the app, so it arrives late (connection.ts `delivery`). */}
-                                                {type.delivery === 'poll' && <p className="text-sm text-muted-foreground">{app} is checked for these on a timer, so they arrive with a delay.</p>}
+                                                {type.delivery === 'poll' && <p className="text-sm text-muted-foreground">{tr('connections.pollDelayNote', { app })}</p>}
                                             </div>
                                         </div>
                                         {/* The same event for two teams is two triggers (Harbor tells them apart by config), so one made elsewhere shows as a second form here. */}
@@ -580,16 +582,16 @@ function ConnectionEditor({ org, space, connection, creator, events, filterAvail
                         </ul>
                     )}
                     {withdrawn.length > 0 && (
-                        <p className="mt-3 text-sm text-muted-foreground">{app} no longer offers {withdrawn.map((t) => t.name).join(', ')}. Saving removes {withdrawn.length === 1 ? 'it' : 'them'}.</p>
+                        <p className="mt-3 text-sm text-muted-foreground">{withdrawn.length === 1 ? tr('connections.withdrawnOne', { app, names: withdrawn.map((t) => t.name).join(', ') }) : tr('connections.withdrawnMany', { app, names: withdrawn.map((t) => t.name).join(', ') })}</p>
                     )}
-                    {tooMany && <p role="alert" className="mt-3 text-sm text-destructive">A connection listens for at most {CONNECTION_TRIGGERS_MAX} kinds of event.</p>}
+                    {tooMany && <p role="alert" className="mt-3 text-sm text-destructive">{tr('connections.tooManyTriggers', { max: CONNECTION_TRIGGERS_MAX })}</p>}
                 </div>
                 )}
 
                 {error && <p role="alert" className="text-base text-destructive">{error}</p>}
                 <div className="flex gap-2">
-                    <Button type="submit" disabled={saving || (active && !types && !typesError)}>{saving ? 'Saving…' : 'Save'}</Button>
-                    <Button type="button" variant="outline" disabled={saving} onClick={onClose}>Cancel</Button>
+                    <Button type="submit" disabled={saving || (active && !types && !typesError)}>{saving ? tr('common.saving') : tr('common.save')}</Button>
+                    <Button type="button" variant="outline" disabled={saving} onClick={onClose}>{tr('common.cancel')}</Button>
                 </div>
             </form>
         </Card>
@@ -626,11 +628,11 @@ function ConfigForm({ id, legend, fields, values, problems, disabled, onChange }
                         ) : (
                             <>
                                 {/* "required" is the input's own state for a screen reader; the words are for the eye. */}
-                                <label htmlFor={inputId} className="mb-1 block text-sm font-medium">{field.label}{field.required && <span aria-hidden className="font-normal text-muted-foreground"> · required</span>}</label>
+                                <label htmlFor={inputId} className="mb-1 block text-sm font-medium">{field.label}{field.required && <span aria-hidden className="font-normal text-muted-foreground">{tr('connections.fieldRequired')}</span>}</label>
                                 {field.kind === 'enum' ? (
                                     <NativeSelect id={inputId} value={text} disabled={disabled} aria-required={field.required || undefined} aria-invalid={problem ? true : undefined} aria-describedby={described}
                                         size="md" className="w-full" onChange={(e) => onChange(field.key, e.target.value)}>
-                                        <option value="">{field.required ? 'Choose…' : 'Not set'}</option>
+                                        <option value="">{field.required ? tr('connections.choosePlaceholder') : tr('connections.notSet')}</option>
                                         {(field.options ?? []).map((option, index) => <option key={index} value={String(index)}>{typeof option === 'string' ? option : JSON.stringify(option)}</option>)}
                                     </NativeSelect>
                                 ) : (
@@ -675,7 +677,7 @@ function SkippedEvents({ id, org, space, connection, showScore }: {
         let gone = false
         window.ipc.invoke('spaces:listConnectionEvents', { orgId: org.id, spaceId: space.id, connectionId: connection.id, outcome: 'skipped' }).then(
             (res) => { if (!gone) { setEvents(res.events); setError(null) } },
-            (err: unknown) => { if (!gone) setError(refusalText(err, 'Could not load skipped events')) },
+            (err: unknown) => { if (!gone) setError(refusalText(err, tr('connections.loadSkippedFailed'))) },
         )
         return () => { gone = true }
     }, [org.id, space.id, connection.id, connection.skipped])
@@ -684,9 +686,9 @@ function SkippedEvents({ id, org, space, connection, showScore }: {
         <div id={id} className="mt-2 sm:ml-16">
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {!events && !error && <LoadingState size="sm" />}
-            {events && events.length === 0 && <p className="text-sm text-muted-foreground">Nothing was skipped.</p>}
+            {events && events.length === 0 && <p className="text-sm text-muted-foreground">{tr('connections.nothingSkipped')}</p>}
             {events && events.length > 0 && (
-                <ul aria-label="Skipped events" className="divide-y divide-border">
+                <ul aria-label={tr('connections.skippedEvents')} className="divide-y divide-border">
                     {events.map((event) => {
                         const trigger = triggerNames.get(event.trigger) ?? event.trigger
                         // The address is whatever the app sent: only a web address becomes a link.
@@ -697,9 +699,9 @@ function SkippedEvents({ id, org, space, connection, showScore }: {
                                 {event.title && <span className="text-muted-foreground">{trigger}</span>}
                                 <span className="text-muted-foreground" title={formatFullTimestamp(event.receivedAt)}>{formatFeedTime(event.receivedAt)}</span>
                                 {showScore && event.score !== undefined && (
-                                    <span className="tabular-nums text-muted-foreground" title="Jev’s estimate that this was worth a post">{Math.round(event.score * 100)}% likely to matter</span>
+                                    <span className="tabular-nums text-muted-foreground" title={tr('connections.jevEstimateTitle')}>{tr('connections.likelyToMatter', { pct: Math.round(event.score * 100) })}</span>
                                 )}
-                                {href && <a href={href} target="_blank" rel="noreferrer" className="text-link hover:underline">Open in {connection.app.name}</a>}
+                                {href && <a href={href} target="_blank" rel="noreferrer" className="text-link hover:underline">{tr('connections.openInApp', { app: connection.app.name })}</a>}
                             </li>
                         )
                     })}
@@ -709,7 +711,7 @@ function SkippedEvents({ id, org, space, connection, showScore }: {
     )
 }
 
-const CALL_STATE: Record<CallState, string> = { done: 'Done', failed: 'Failed', waiting: 'Waiting for approval', denied: 'Denied' }
+function callStateLabel(state: CallState): string { return state === 'done' ? tr('tasks.statusDone') : state === 'failed' ? tr('common.failed') : state === 'waiting' ? tr('connections.callWaiting') : tr('connections.callDenied') }
 
 /**
  * How agents used the app through this connection (spec §8 Space connections,
@@ -730,30 +732,30 @@ function AgentActivity({ id, org, space, connection, names }: {
         let gone = false
         window.ipc.invoke('spaces:listConnectionCalls', { orgId: org.id, spaceId: space.id, connectionId: connection.id }).then(
             (res) => { if (!gone) { setCalls(res.calls); setError(null) } },
-            (err: unknown) => { if (!gone) setError(refusalText(err, 'Could not load agent activity')) },
+            (err: unknown) => { if (!gone) setError(refusalText(err, tr('connections.loadActivityFailed'))) },
         )
         return () => { gone = true }
     }, [org.id, space.id, connection.id])
-    const name = (memberId: string) => names.get(memberId) ?? 'a former member'
+    const name = (memberId: string) => names.get(memberId) ?? tr('connections.formerMember')
     return (
         <div id={id} className="mt-2 sm:ml-16">
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {!calls && !error && <LoadingState size="sm" />}
-            {calls && calls.length === 0 && <p className="text-sm text-muted-foreground">No agent has used {connection.app.name} through this connection.</p>}
+            {calls && calls.length === 0 && <p className="text-sm text-muted-foreground">{tr('connections.noAgentActivity', { app: connection.app.name })}</p>}
             {calls && calls.length > 0 && (
-                <ul aria-label="Agent activity" className="divide-y divide-border">
+                <ul aria-label={tr('connections.agentActivity')} className="divide-y divide-border">
                     {calls.map((call) => {
                         const state = callState(call)
                         return (
                             <li key={call.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-sm">
                                 <span className="min-w-0 flex-1 basis-48 truncate text-base">{call.toolName ?? call.tool}</span>
-                                <span className="text-muted-foreground">{call.readOnly ? 'Read' : 'Change'}</span>
+                                <span className="text-muted-foreground">{call.readOnly ? tr('connections.readOnly') : tr('connections.changeOp')}</span>
                                 <span className="text-muted-foreground">
                                     {name(call.calledBy)}
-                                    {call.askedBy && `, asked by ${name(call.askedBy)}`}
-                                    {call.decidedBy && `, ${state === 'denied' ? 'denied' : 'allowed'} by ${name(call.decidedBy)}`}
+                                    {call.askedBy && tr('connections.askedBy', { name: name(call.askedBy) })}
+                                    {call.decidedBy && (state === 'denied' ? tr('connections.deniedBy', { name: name(call.decidedBy) }) : tr('connections.allowedBy', { name: name(call.decidedBy) }))}
                                 </span>
-                                <span className={state === 'failed' || state === 'denied' ? 'text-destructive' : 'text-muted-foreground'}>{CALL_STATE[state]}</span>
+                                <span className={state === 'failed' || state === 'denied' ? 'text-destructive' : 'text-muted-foreground'}>{callStateLabel(state)}</span>
                                 <span className="text-muted-foreground" title={formatFullTimestamp(call.at)}>{formatFeedTime(call.at)}</span>
                             </li>
                         )
@@ -788,7 +790,7 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
         const timer = window.setTimeout(() => {
             window.ipc.invoke('spaces:listConnectionApps', { orgId: org.id, ...(search ? { search } : {}) }).then(
                 (res) => { if (!gone) { setApps(res.apps); setAvailable(res.available); setTruncated(res.truncated === true); setError(null) } },
-                (err: unknown) => { if (!gone) setError(refusalText(err, 'Could not load apps')) },
+                (err: unknown) => { if (!gone) setError(refusalText(err, tr('connections.loadAppsFailed'))) },
             )
         }, search ? 200 : 0)
         return () => {
@@ -823,23 +825,23 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
         <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
             <DialogContent className="gap-0 p-0">
                 <DialogHeader className="px-5 pt-5 pb-3">
-                    <DialogTitle>{picked ? `Connect ${picked.name}` : 'Connect an app'}</DialogTitle>
+                    <DialogTitle>{picked ? tr('connections.connectNamed', { name: picked.name }) : tr('connections.connectApp')}</DialogTitle>
                     <DialogDescription>
-                        {!picked ? `Choose an app to connect to ${space.name}.`
-                            : picked.triggersCount === 0 ? `It sends no events: it is connected for agents in ${space.name} to use.`
-                            : `Its updates are posted in ${space.name}.`}
+                        {!picked ? tr('connections.chooseAppDesc', { space: space.name })
+                            : picked.triggersCount === 0 ? tr('connections.pickedNoEventsDesc', { space: space.name })
+                            : tr('connections.pickedEventsDesc', { space: space.name })}
                     </DialogDescription>
                 </DialogHeader>
                 {!picked ? (
                     <>
                         <div className="px-5 pb-3">
-                            <SearchField aria-label="Search apps" placeholder="Search apps…" value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
+                            <SearchField aria-label={tr('connections.searchApps')} placeholder={tr('connections.searchAppsPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
                         </div>
                         <div className="max-h-80 overflow-y-auto border-t border-border p-1.5">
                             {error && <p role="alert" className="px-3 py-6 text-center text-sm text-destructive">{error}</p>}
-                            {!apps && !error && <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">Loading apps…</p>}
-                            {apps && !available && <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">This server connects no apps to spaces.</p>}
-                            {apps && available && apps.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{search ? 'No apps match.' : 'No apps can be connected yet.'}</p>}
+                            {!apps && !error && <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">{tr('connections.loadingApps')}</p>}
+                            {apps && !available && <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">{tr('connections.serverUnavailable')}</p>}
+                            {apps && available && apps.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{search ? tr('connections.noAppsMatch') : tr('connections.noAppsYet')}</p>}
                             {apps?.map((app) => (
                                 <RowButton key={app.slug} type="button" className="flex items-center gap-3 px-3 py-2" onClick={() => pick(app)}>
                                     <ConnectionLogo app={app} className="size-8" />
@@ -849,7 +851,7 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
                                     </span>
                                 </RowButton>
                             ))}
-                            {apps && truncated && <p className="px-3 py-2 text-center text-sm text-muted-foreground">Showing the first {apps.length}. Search to narrow it down.</p>}
+                            {apps && truncated && <p className="px-3 py-2 text-center text-sm text-muted-foreground">{tr('connections.showingFirst', { count: apps.length })}</p>}
                         </div>
                     </>
                 ) : (
@@ -859,15 +861,15 @@ function ConnectAppDialog({ org, space, onClose, onConnected }: {
                             <span className="min-w-0"><span className="block truncate text-base font-medium">{picked.name}</span><span className="block text-sm text-muted-foreground">{appOffers(picked)}</span></span>
                         </div>
                         <div>
-                            <label htmlFor={`${id}-name`} className="mb-2 block text-base">Name</label>
+                            <label htmlFor={`${id}-name`} className="mb-2 block text-base">{tr('newSpace.nameLabel')}</label>
                             <Input id={`${id}-name`} value={name} maxLength={CONNECTION_NAME_MAX} placeholder={picked.name} disabled={busy} onChange={(e) => setName(e.target.value)} />
-                            <p className="mt-1 text-sm text-muted-foreground">What this space calls it, for example “{picked.name} – Eng”.{picked.triggersCount > 0 && ' Its posts carry this name.'}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">{tr('connections.nameExample', { name: picked.name })}{picked.triggersCount > 0 && tr('connections.postsCarryName')}</p>
                         </div>
-                        <p className="text-sm text-muted-foreground">Next, you authorise {picked.name} in your browser. What the connection uses is billed to your Rowboat account.</p>
+                        <p className="text-sm text-muted-foreground">{tr('connections.nextAuthorise', { name: picked.name })}</p>
                         {error && <p role="alert" className="text-base text-destructive">{error}</p>}
                         <div className="flex justify-end gap-2">
-                            <Button type="button" variant="outline" disabled={busy} onClick={() => { setPicked(null); setError(null) }}>Back</Button>
-                            <Button type="submit" disabled={busy}>{busy ? 'Connecting…' : 'Connect'}</Button>
+                            <Button type="button" variant="outline" disabled={busy} onClick={() => { setPicked(null); setError(null) }}>{tr('common.back')}</Button>
+                            <Button type="submit" disabled={busy}>{busy ? tr('connections.connecting') : tr('connections.connect')}</Button>
                         </div>
                     </form>
                 )}
@@ -889,15 +891,15 @@ function DisconnectDialog({ org, space, connection, onClose, onDisconnected }: {
         try {
             await window.ipc.invoke('spaces:deleteSpaceConnection', { orgId: org.id, spaceId: space.id, connectionId: connection.id })
         } catch (err) {
-            throw new Error(refusalText(err, 'Could not disconnect it'))
+            throw new Error(refusalText(err, tr('connections.disconnectFailed')))
         }
-        toast.success(`Disconnected ${connection.name}`)
+        toast.success(tr('connections.disconnectedToast', { name: connection.name }))
         onDisconnected()
     }
     return (
         <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={disconnect}
-            title={`Disconnect ${connection.name}?`}
-            description={`${connection.app.name} stops posting in ${space.name}, agents here can no longer use it, and its authorisation is removed. What it already posted stays.`}
-            confirmLabel="Disconnect" destructive />
+            title={tr('connections.disconnectTitle', { name: connection.name })}
+            description={tr('connections.disconnectDesc', { app: connection.app.name, space: space.name })}
+            confirmLabel={tr('connections.disconnect')} destructive />
     )
 }

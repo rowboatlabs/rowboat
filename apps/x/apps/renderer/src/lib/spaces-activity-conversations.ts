@@ -3,6 +3,7 @@ import { actorLabel, excerptOf } from '@/lib/spaces-activity'
 import { isHuddleSession } from '@/lib/huddle-session'
 import { threadLabelOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
+import { t } from '@/i18n'
 
 // Activity by conversation (2026-12-17, Ramnique in rowboat, "activity view
 // improvements": the page listed one row per event, so twenty-three rows were
@@ -254,16 +255,16 @@ type Names = ReadonlyMap<string, string>
 /** What a conversation's row is headed with: its name, where it is, and a thread's kind when it has one. */
 export function conversationHeading(c: Conversation, names: Names, spaceNames: Names): { title: string; where: string; kind?: 'Discussion' | 'Session' | 'Huddle' } {
     const dm = spaceNames.get(c.spaceId)
-    if (c.kind === 'direct') return { title: dm ?? 'Direct message', where: dm ? 'Direct message' : '' }
+    if (c.kind === 'direct') return { title: dm ?? t('direct.fallbackName'), where: dm ? t('direct.fallbackName') : '' }
     if (c.kind === 'message') return { title: `#${c.spaceName}`, where: '' }
-    const where = c.spaceKind === 'direct' ? (dm ? `DM · ${dm}` : 'Direct message') : `#${c.spaceName}`
+    const where = c.spaceKind === 'direct' ? (dm ? t('activityConv.dmWith', { name: dm }) : t('direct.fallbackName')) : `#${c.spaceName}`
     const root = c.listing?.root ?? [...c.messages, ...c.reactions].find((i) => i.message.id === c.rootMessageId)?.message
     // A thread the reader holds nothing of (not theirs on the Threads page, its
     // root not on this page) has no name to show: say what it is, never guess.
     // Mentions are named before the first line is cut to length: a token is far
     // longer than the name it shows, and cut first it took most of the title.
     const title = c.listing?.topic?.title ?? root?.session?.title
-        ?? (root ? threadLabelOf(resolveMentions(root.body, names, spaceNames), 120) : 'Thread')
+        ?? (root ? threadLabelOf(resolveMentions(root.body, names, spaceNames), 120) : t('activityConv.threadFallback'))
     const kind = c.listing?.topic ? 'Discussion' as const
         : root?.session ? (isHuddleSession(root.session) ? 'Huddle' as const : 'Session' as const)
             : undefined
@@ -297,30 +298,29 @@ export function conversationSummary(c: Conversation, names: Names): Array<{ stro
     if (c.messages.length === 0 && c.reactions.length === 0) {
         // A quiet thread: how long it is, and how much of it the reader hasn't read.
         const total = c.listing?.root.replyCount ?? 0
-        if (c.unreadMessages > 0) out.push({ strong: `${c.unreadMessages} new ${c.unreadMessages === 1 ? 'reply' : 'replies'}`, text: '' })
-        if (total > c.unreadMessages || out.length === 0) out.push({ text: c.unreadMessages > 0 ? `${total} in all` : `${total} ${total === 1 ? 'reply' : 'replies'}` })
+        if (c.unreadMessages > 0) out.push({ strong: c.unreadMessages === 1 ? t('activityConv.newReplyOne') : t('activityConv.newRepliesMany', { count: c.unreadMessages }), text: '' })
+        if (total > c.unreadMessages || out.length === 0) out.push({ text: c.unreadMessages > 0 ? t('activityConv.totalInAll', { count: total }) : total === 1 ? t('activityConv.replyOne') : t('activityConv.repliesMany', { count: total }) })
         return out
     }
     const unread = c.messages.filter((i) => i.unread)
     const counted = unread.length > 0 ? unread : c.messages
     const replies = counted.filter((i) => i.message.id !== c.rootMessageId)
-    const plural = (n: number, one: string, many: string) => `${n} new ${n === 1 ? one : many}`
     const mention = counted.find((i) => i.kind === 'mention')
     const here = counted.find((i) => i.kind === 'here')
     if (c.kind === 'direct') {
         // A DM's row is headed with who wrote, so the count stands alone.
-        if (unread.length > 0) out.push({ strong: plural(unread.length, 'message', 'messages'), text: '' })
+        if (unread.length > 0) out.push({ strong: unread.length === 1 ? t('activityConv.newMessageOne') : t('activityConv.newMessagesMany', { count: unread.length }), text: '' })
     } else if (replies.length > 0) {
         const who = actorLabel(distinctActors(replies), names)
-        if (unread.length > 0) out.push({ strong: plural(replies.length, 'reply', 'replies'), text: `from ${who}` })
+        if (unread.length > 0) out.push({ strong: replies.length === 1 ? t('activityConv.newReplyOne') : t('activityConv.newRepliesMany', { count: replies.length }), text: t('activityConv.fromWho', { who }) })
         // Read, and a mention among them: "mentioned you" below says who and why.
-        else if (!mention) out.push({ text: `${who} replied` })
+        else if (!mention) out.push({ text: t('activityConv.whoReplied', { who }) })
     }
-    if (mention) out.push({ text: `${actorLabel(mention.actors, names)} mentioned you` })
-    else if (here && replies.length === 0) out.push({ text: `${actorLabel(here.actors, names)} notified everyone` })
-    for (const r of c.reactions.slice(0, 2)) out.push({ text: `${r.emoji ?? ''} ${actorLabel(r.actors, names)} on your message`.trim() })
+    if (mention) out.push({ text: t('activityConv.whoMentionedYou', { who: actorLabel(mention.actors, names) }) })
+    else if (here && replies.length === 0) out.push({ text: t('activityConv.whoNotifiedEveryone', { who: actorLabel(here.actors, names) }) })
+    for (const r of c.reactions.slice(0, 2)) out.push({ text: t('activityConv.reactedOnYourMessage', { emoji: r.emoji ?? '', who: actorLabel(r.actors, names) }).trim() })
     const total = c.listing?.root.replyCount ?? 0
-    if (c.kind === 'thread' && total > replies.length) out.push({ text: `${total} in all` })
+    if (c.kind === 'thread' && total > replies.length) out.push({ text: t('activityConv.totalInAll', { count: total }) })
     return out
 }
 
@@ -339,7 +339,7 @@ export function conversationExcerpt(c: Conversation, names: Names, spaceNames: N
         return { who: names.get(root.author.memberId) ?? '', text: excerptOf(root.summary ?? root.body, names, spaceNames, 240) }
     }
     const text = excerptOf(item.message.summary ?? item.message.body, names, spaceNames, 240)
-    if (!newest) return { who: 'You', text }
+    if (!newest) return { who: t('common.you'), text }
     // A DM's row is already headed with the person's name.
     return { who: c.kind === 'direct' ? '' : actorLabel(newest.actors, names), text }
 }

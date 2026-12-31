@@ -77,3 +77,51 @@
 .excalidraw .HelpDialog__header {
     display: none;
 }
+
+/* V03 & V04: Keep top toolbar within narrow split panes with >=8px margin and readable welcome text. */
+.excalidraw .App-top-bar {
+    padding-inline: 8px;
+    box-sizing: border-box;
+}
+.excalidraw .App-toolbar-container {
+    max-width: calc(100% - 16px);
+}
+.excalidraw .App-toolbar-content {
+    flex-wrap: wrap;
+    justify-content: center;
+}
+.excalidraw.excalidraw--mobile .App-top-bar {
+    padding-inline: 0;
+}
+.excalidraw.excalidraw--mobile .App-top-bar > .Stack.Stack_vertical {
+    width: 100%;
+    justify-items: stretch !important;
+}
+.excalidraw.excalidraw--mobile .App-toolbar-container {
+    display: flex !important;
+    flex-direction: column-reverse !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box;
+}
+.excalidraw.excalidraw--mobile .App-toolbar-container > .Island.App-toolbar {
+    max-width: 100% !important;
+    box-sizing: border-box;
+}
+.excalidraw.excalidraw--mobile .App-toolbar-container > .wb-top-right-ui {
+    align-self: flex-end;
+    padding-right: 0 !important;
+    max-width: 100%;
+}
+.excalidraw.excalidraw--mobile .mobile-misc-tools-container {
+    right: 12px !important;
+    top: 112px !important;
+    border-radius: var(--border-radius-md);
+    border: 1px solid var(--default-border-color);
+}
+.excalidraw .welcome-screen-center__heading,
+.excalidraw .welcome-screen-center__logo {
+    color: var(--muted-foreground) !important;
+}

@@ -15,6 +15,7 @@ import { canMirror } from '@/lib/spaces-slack'
 import { toast } from '@/components/kit/toast'
 import { SlackLogo } from './connection-logo'
 import { SlackSignInWaiting } from './slack-sign-in'
+import { t, useI18n } from '@/i18n'
 
 // Space settings → Slack channel (harbor spec §8 Slack channels, 2026-12-10,
 // "external slack channel" in rowboat): a shared space mirrors one Slack
@@ -40,13 +41,14 @@ export function SlackChannelPanel({ org, space, names, writable }: {
     const headingId = useId()
     const state = useSlackMirror(org.id, space.id)
     const status = useSlack(org.id)
+    useI18n()
     const [loadError, setLoadError] = useState<string | null>(null)
     const [checking, setChecking] = useState(false)
     const [picking, setPicking] = useState(false)
     const [stopping, setStopping] = useState(false)
     const reload = useCallback(() => Promise.all([loadSlackMirror(org.id, space.id), loadSlack(org.id)]).then(
         () => setLoadError(null),
-        (err: unknown) => setLoadError(refusalText(err, 'Could not load the Slack channel')),
+        (err: unknown) => setLoadError(refusalText(err, t('slackChannel.loadFailed'))),
     ), [org.id, space.id])
     useEffect(() => { void reload() }, [reload])
     useSlackOnFocus(reload)
@@ -67,20 +69,20 @@ export function SlackChannelPanel({ org, space, names, writable }: {
         <section className="py-7" aria-labelledby={headingId}>
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="max-w-xl">
-                    <SectionTitle id={headingId}>Slack channel</SectionTitle>
-                    <p className="mt-1 text-base text-muted-foreground">Mirror a Slack channel here. What is said in either place shows up in the other, threads included.</p>
+                    <SectionTitle id={headingId}>{t('slackChannel.title')}</SectionTitle>
+                    <p className="mt-1 text-base text-muted-foreground">{t('slackChannel.intro')}</p>
                 </div>
-                {available && !mirror && installs.length > 0 && <Button disabled={!writable} onClick={() => setPicking(true)}>Mirror a channel</Button>}
+                {available && !mirror && installs.length > 0 && <Button disabled={!writable} onClick={() => setPicking(true)}>{t('slackChannel.mirrorBtn')}</Button>}
             </div>
 
             {!loaded && !loadError && <LoadingState />}
             {loadError && (
                 <Card role="alert" size="sm" className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 text-base"><p className="font-medium">Could not load the Slack channel</p><p className="mt-0.5 text-muted-foreground">{loadError}</p></div>
-                    <Button variant="outline" size="sm" onClick={() => void reload()}>Try again</Button>
+                    <div className="min-w-0 text-base"><p className="font-medium">{t('slackChannel.loadFailed')}</p><p className="mt-0.5 text-muted-foreground">{loadError}</p></div>
+                    <Button variant="outline" size="sm" onClick={() => void reload()}>{t('common.tryAgain')}</Button>
                 </Card>
             )}
-            {loaded && !available && <Card asChild size="sm" className="mt-6 text-base text-muted-foreground"><p role="status">This server has no Slack app.</p></Card>}
+            {loaded && !available && <Card asChild size="sm" className="mt-6 text-base text-muted-foreground"><p role="status">{t('slackApp.noApp')}</p></Card>}
 
             {available && mirror && (
                 <div role="group" aria-label={`#${mirror.channel.name}`} className="mt-3 py-5">
@@ -89,31 +91,31 @@ export function SlackChannelPanel({ org, space, names, writable }: {
                         <div className="min-w-0 flex-1 basis-56">
                             <div className="flex flex-wrap items-center gap-2">
                                 <span className="truncate text-base font-medium">#{mirror.channel.name}</span>
-                                <Badge variant={failed ? 'danger' : 'neutral'} size="md">{failed ? 'Not mirroring' : 'Mirroring'}</Badge>
+                                <Badge variant={failed ? 'danger' : 'neutral'} size="md">{failed ? t('slackChannel.notMirroring') : t('slackChannel.mirroring')}</Badge>
                             </div>
-                            <p className="mt-1 text-sm text-muted-foreground">{mirror.workspace.name} · Set up by {names.get(mirror.createdBy) ?? 'a former member'}</p>
-                            {mirror.channel.shared && <p className="mt-1 text-sm text-muted-foreground">Shared with another company: people outside {org.name} read what is posted here.</p>}
+                            <p className="mt-1 text-sm text-muted-foreground">{t('slackChannel.setupBy', { workspace: mirror.workspace.name, name: names.get(mirror.createdBy) ?? t('connections.formerMember') })}</p>
+                            {mirror.channel.shared && <p className="mt-1 text-sm text-muted-foreground">{t('slackChannel.sharedNotice', { org: org.name })}</p>}
                         </div>
                         <div className="flex flex-wrap gap-2">
-                            <Button variant="outline" size="sm" disabled={!writable || installs.length === 0} onClick={() => setPicking(true)}>Change channel</Button>
-                            <Button variant="destructive-ghost" size="sm" onClick={() => setStopping(true)}>Stop mirroring</Button>
+                            <Button variant="outline" size="sm" disabled={!writable || installs.length === 0} onClick={() => setPicking(true)}>{t('slackChannel.changeChannel')}</Button>
+                            <Button variant="destructive-ghost" size="sm" onClick={() => setStopping(true)}>{t('slackChannel.stopMirroring')}</Button>
                         </div>
                     </div>
                     {failed && (
                         <Card role="alert" tone="danger" size="sm" className="mt-3 text-base sm:ml-12">
-                            {mirror.problem ?? 'The mirror stopped working.'}
+                            {mirror.problem ?? t('slackChannel.stoppedWorking')}
                         </Card>
                     )}
                 </div>
             )}
 
-            {available && !mirror && installs.length > 0 && <EmptyState align="center" title="This space doesn’t mirror a Slack channel." />}
+            {available && !mirror && installs.length > 0 && <EmptyState align="center" title={t('slackChannel.emptyTitle')} />}
             {available && !mirror && installs.length === 0 && (
                 <Card size="md" className="mt-6 space-y-3">
-                    <p className="text-base">Add Rowboat to your Slack workspace to mirror one of its channels.</p>
+                    <p className="text-base">{t('slackChannel.addWorkspacePrompt')}</p>
                     {signIn.waiting && <SlackSignInWaiting url={signIn.waiting} checking={checking} onCheck={() => void check()} />}
                     {signIn.error && <p role="alert" className="text-base text-destructive">{signIn.error}</p>}
-                    <Button disabled={!writable || signIn.busy} onClick={() => void signIn.start()}>Add to Slack</Button>
+                    <Button disabled={!writable || signIn.busy} onClick={() => void signIn.start()}>{t('slackApp.addToSlack')}</Button>
                 </Card>
             )}
 
@@ -176,7 +178,7 @@ function MirrorChannelDialog({ org, space, installs, current, onClose, onMirrore
         const timer = window.setTimeout(() => {
             window.ipc.invoke('spaces:listSlackChannels', { orgId: org.id, workspaceId, ...(search ? { search } : {}) }).then(
                 (res) => { if (!gone) { setChannels(res.channels); setListError(null) } },
-                (err: unknown) => { if (!gone) setListError(refusalText(err, 'Could not load channels')) },
+                (err: unknown) => { if (!gone) setListError(refusalText(err, t('slackChannel.loadListFailed'))) },
             )
         }, search ? 200 : 0)
         return () => {
@@ -193,10 +195,10 @@ function MirrorChannelDialog({ org, space, installs, current, onClose, onMirrore
         try {
             const { mirror: made } = await window.ipc.invoke('spaces:setSlackMirror', { orgId: org.id, spaceId: space.id, workspaceId, channelId: picked.id })
             setSlackMirror(org.id, space.id, { mirror: made, available: true })
-            toast.success(`Mirroring #${made.channel.name}`)
+            toast.success(t('slackChannel.mirroringToast', { channel: made.channel.name }))
             onMirrored()
         } catch (err) {
-            setError(refusalText(err, `Could not mirror #${picked.name}`))
+            setError(refusalText(err, t('slackChannel.mirrorFailed', { channel: picked.name })))
             setBusy(false)
         }
     }
@@ -205,9 +207,9 @@ function MirrorChannelDialog({ org, space, installs, current, onClose, onMirrore
         <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
             <DialogContent className="max-w-md gap-0 p-0">
                 <DialogHeader className="px-5 pt-5 pb-3">
-                    <DialogTitle>{picked ? `Mirror #${picked.name}` : 'Mirror a Slack channel'}</DialogTitle>
+                    <DialogTitle>{picked ? t('slackChannel.dialogTitlePicked', { channel: picked.name }) : t('slackChannel.dialogTitle')}</DialogTitle>
                     <DialogDescription>
-                        {picked ? `Everything posted in ${space.name} goes to #${picked.name}, and what is said there shows up here.` : `Choose the channel ${space.name} mirrors.`}
+                        {picked ? t('slackChannel.dialogDescPicked', { space: space.name, channel: picked.name }) : t('slackChannel.dialogDesc', { space: space.name })}
                     </DialogDescription>
                 </DialogHeader>
                 {!picked ? (
@@ -215,20 +217,20 @@ function MirrorChannelDialog({ org, space, installs, current, onClose, onMirrore
                         <div className="space-y-3 px-5 pb-3">
                             {installs.length > 1 && (
                                 <label className="block text-base">
-                                    Workspace
-                                    <NativeSelect aria-label="Workspace" className="mt-1 w-full" value={workspaceId} onChange={(e) => { setWorkspaceId(e.target.value); setChannels(null) }}>
+                                    {t('slackChannel.workspace')}
+                                    <NativeSelect aria-label={t('slackChannel.workspace')} className="mt-1 w-full" value={workspaceId} onChange={(e) => { setWorkspaceId(e.target.value); setChannels(null) }}>
                                         {installs.map((i) => <option key={i.workspace.id} value={i.workspace.id}>{i.workspace.name}</option>)}
                                     </NativeSelect>
                                 </label>
                             )}
-                            <SearchField aria-label="Search channels" placeholder={workspace ? `Search ${workspace.name} channels…` : 'Search channels…'} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
+                            <SearchField aria-label={t('slackChannel.searchAria')} placeholder={workspace ? t('slackChannel.searchInWorkspace', { workspace: workspace.name }) : t('slackChannel.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
                         </div>
                         <div className="max-h-80 overflow-y-auto border-t border-border p-1.5">
                             {listError && <p role="alert" className="px-3 py-6 text-center text-sm text-destructive">{listError}</p>}
-                            {!channels && !listError && <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">Loading channels…</p>}
-                            {channels && channels.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{search ? 'No channels match.' : 'No channels to mirror.'}</p>}
+                            {!channels && !listError && <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">{t('slackChannel.loadingList')}</p>}
+                            {channels && channels.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{search ? t('slackChannel.noMatch') : t('slackChannel.noneAvailable')}</p>}
                             {channels && channels.length > 0 && (
-                                <ul aria-label="Channels">
+                                <ul aria-label={t('slackChannel.channelsAria')}>
                                     {channels.map((channel) => {
                                         const ready = canMirror(channel)
                                         return (
@@ -236,8 +238,8 @@ function MirrorChannelDialog({ org, space, installs, current, onClose, onMirrore
                                                 <RowButton type="button" disabled={!ready} className="flex flex-col items-start gap-0.5 px-3 py-2" onClick={() => { setPicked(channel); setError(null) }}>
                                                     <span className="text-base font-medium">#{channel.name}</span>
                                                     <span className="text-sm text-muted-foreground">
-                                                        {[channel.private ? 'Private' : 'Public', channel.shared ? 'Shared with another company' : undefined].filter(Boolean).join(' · ')}
-                                                        {!ready ? ' · Type /invite @Rowboat in the channel first' : !channel.member ? ' · Rowboat joins it' : ''}
+                                                        {[channel.private ? t('chart.visPrivateTitle') : t('slackChannel.public'), channel.shared ? t('slackChannel.sharedExternal') : undefined].filter(Boolean).join(' · ')}
+                                                        {!ready ? t('slackChannel.inviteFirst') : !channel.member ? t('slackChannel.rowboatJoins') : ''}
                                                     </span>
                                                 </RowButton>
                                             </li>
@@ -248,8 +250,8 @@ function MirrorChannelDialog({ org, space, installs, current, onClose, onMirrore
                         </div>
                         {channels?.some((c) => !canMirror(c)) && (
                             <p className="flex flex-wrap items-center gap-x-2 border-t border-border px-5 py-3 text-sm text-muted-foreground">
-                                Invited Rowboat to a channel?
-                                <Button variant="ghost" size="xs" onClick={() => setNonce((n) => n + 1)}>Check again</Button>
+                                {t('slackChannel.invitedPrompt')}
+                                <Button variant="ghost" size="xs" onClick={() => setNonce((n) => n + 1)}>{t('localAgent.checkAgain')}</Button>
                             </p>
                         )}
                     </>
@@ -259,13 +261,13 @@ function MirrorChannelDialog({ org, space, installs, current, onClose, onMirrore
                             <SlackLogo className="size-8" />
                             <span className="min-w-0"><span className="block truncate text-base font-medium">#{picked.name}</span><span className="block text-sm text-muted-foreground">{workspace?.name}</span></span>
                         </div>
-                        {picked.shared && <p className="text-base">#{picked.name} is shared with another company. They will see what is posted in {space.name}.</p>}
-                        {current && current.channel.id !== picked.id && <p className="text-sm text-muted-foreground">This replaces #{current.channel.name}.</p>}
-                        <p className="text-sm text-muted-foreground">People who connected Slack post there as themselves; everyone else, and agents, post through Rowboat.</p>
+                        {picked.shared && <p className="text-base">{t('slackChannel.pickedSharedWarning', { channel: picked.name, space: space.name })}</p>}
+                        {current && current.channel.id !== picked.id && <p className="text-sm text-muted-foreground">{t('slackChannel.replacesChannel', { channel: current.channel.name })}</p>}
+                        <p className="text-sm text-muted-foreground">{t('slackChannel.postingNote')}</p>
                         {error && <p role="alert" className="text-base text-destructive">{error}</p>}
                         <div className="flex justify-end gap-2">
-                            <Button type="button" variant="outline" disabled={busy} onClick={() => { setPicked(null); setError(null) }}>Back</Button>
-                            <Button type="submit" disabled={busy}>{busy ? 'Mirroring…' : 'Mirror'}</Button>
+                            <Button type="button" variant="outline" disabled={busy} onClick={() => { setPicked(null); setError(null) }}>{t('common.back')}</Button>
+                            <Button type="submit" disabled={busy}>{busy ? t('slackChannel.mirroringEllipsis') : t('slackChannel.mirrorAction')}</Button>
                         </div>
                     </form>
                 )}
@@ -286,16 +288,16 @@ function StopMirrorDialog({ org, space, mirror, onClose, onStopped }: {
         try {
             await window.ipc.invoke('spaces:removeSlackMirror', { orgId: org.id, spaceId: space.id })
         } catch (err) {
-            throw new Error(refusalText(err, 'Could not stop mirroring'))
+            throw new Error(refusalText(err, t('slackChannel.stopFailed')))
         }
         setSlackMirror(org.id, space.id, { mirror: null, available: true })
-        toast.success(`Stopped mirroring #${mirror.channel.name}`)
+        toast.success(t('slackChannel.stoppedToast', { channel: mirror.channel.name }))
         onStopped()
     }
     return (
         <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={stop}
-            title={`Stop mirroring #${mirror.channel.name}?`}
-            description={`Messages stop going between ${space.name} and #${mirror.channel.name}. What was already posted stays on both sides.`}
-            confirmLabel="Stop mirroring" destructive />
+            title={t('slackChannel.stopTitle', { channel: mirror.channel.name })}
+            description={t('slackChannel.stopDesc', { space: space.name, channel: mirror.channel.name })}
+            confirmLabel={t('slackChannel.stopMirroring')} destructive />
     )
 }

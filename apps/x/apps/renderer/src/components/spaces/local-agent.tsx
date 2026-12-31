@@ -9,6 +9,7 @@ import { enabledOptimistic, startProvisioning, useProvisioning } from '@/lib/cod
 import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { SectionTitle, Spinner } from '@/components/kit/page'
+import { t, useI18n } from '@/i18n'
 
 // Local agents (Harbor spec §4 Agent members, 2026-10-28): the owner's own
 // Claude Code or Codex, run by this computer as a Spaces agent. Main holds
@@ -112,7 +113,7 @@ export function useLocalEngine(kind: spaces.SpacesLocalAgent['kind'], enabled = 
                               setTick((n) => n + 1)
                               resolve()
                           },
-                          (message) => reject(new Error(`Couldn’t enable ${kindInfo(kind).label}: ${message}`)),
+                          (message) => reject(new Error(t('localAgent.enableFailedMsg', { label: kindInfo(kind).label, message }))),
                       ),
                   ),
         recheck: () => setTick((n) => n + 1),
@@ -126,6 +127,7 @@ export function useLocalEngine(kind: spaces.SpacesLocalAgent['kind'], enabled = 
  * Signing in happens in a terminal, as in Settings → Code Mode.
  */
 export function EngineCard({ engine }: { engine: LocalEngine }) {
+    useI18n()
     const { status, label } = engine
     const enable = () => void engine.install().catch(() => {})
     let tone: 'ok' | 'todo' | 'error' = 'todo'
@@ -133,31 +135,31 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
     let note: ReactNode = null
     let action: ReactNode = null
     if (engine.installing) {
-        title = `Enabling ${label}…`
+        title = t('localAgent.enabling', { label })
         note = 'Downloading it to this computer. You can keep filling this in.'
     } else if (engine.error) {
         tone = 'error'
-        title = `Couldn’t enable ${label}`
+        title = t('localAgent.enableFailed', { label })
         note = engine.error
-        action = <Button type="button" size="sm" variant="outline" onClick={enable}>Try again</Button>
+        action = <Button type="button" size="sm" variant="outline" onClick={enable}>{t('common.tryAgain')}</Button>
     } else if (!status) {
-        title = `Checking ${label} on this computer…`
+        title = t('localAgent.checking', { label })
     } else if (!status.installed) {
-        title = `Enable ${label} for Rowboat`
-        note = `This installs the ${label} engine and uses your own ${label} login on this computer. Adding the agent enables it too.`
-        action = <Button type="button" size="sm" onClick={enable}>Enable now</Button>
+        title = t('localAgent.enableForRowboat', { label })
+        note = t('localAgent.enableNote', { label })
+        action = <Button type="button" size="sm" onClick={enable}>{t('localAgent.enableNow')}</Button>
     } else if (!status.signedIn) {
-        title = `Sign in to ${label}`
+        title = t('localAgent.signInTo', { label })
         note = (
             <>
                 {/* Exception (kit/badge): inline code, the command to run. */}
-                Run <code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{engine.signInCommand}</code> in a terminal and sign in, so it runs as you.
+                {t('localAgent.signInRunPrefix')}<code className="rounded-xs bg-muted px-1 py-0.5 font-mono text-xs text-foreground">{engine.signInCommand}</code>{t('localAgent.signInRunSuffix')}
             </>
         )
-        action = <Button type="button" size="sm" variant="outline" onClick={engine.recheck}>Check again</Button>
+        action = <Button type="button" size="sm" variant="outline" onClick={engine.recheck}>{t('localAgent.checkAgain')}</Button>
     } else {
         tone = 'ok'
-        title = `${label} is ready on this computer`
+        title = t('localAgent.readyHere', { label })
         note = status.account?.email ? `Signed in as ${status.account.email}` : 'Enabled and signed in.'
     }
     return (
@@ -166,7 +168,7 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
             tone={tone === 'error' ? 'danger' : 'none'}
             size="sm"
             role={tone === 'error' ? 'alert' : 'status'}
-            aria-label={`${label} on this computer`}
+            aria-label={t('localAgent.onThisComputerAria', { label })}
             className="flex min-w-0 items-center gap-3"
         >
             <span className={cn('flex size-5 shrink-0 items-center justify-center', tone === 'ok' ? 'text-success' : tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
@@ -176,7 +178,7 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
                 <div className="text-sm font-medium text-foreground">{title}</div>
                 {note && <div className="mt-0.5 text-xs leading-snug text-muted-foreground">{note}</div>}
                 {engine.installing && (
-                    <div role="progressbar" aria-label={`Enabling ${label}`} aria-valuenow={engine.pct ?? undefined} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1 w-full overflow-hidden rounded-xs bg-muted">
+                    <div role="progressbar" aria-label={t('localAgent.enablingAria', { label })} aria-valuenow={engine.pct ?? undefined} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1 w-full overflow-hidden rounded-xs bg-muted">
                         <div className={cn('h-full bg-foreground/60 transition-[width]', engine.pct === null && 'w-1/3 animate-pulse')} style={engine.pct !== null ? { width: `${engine.pct}%` } : undefined} />
                     </div>
                 )}
@@ -187,7 +189,7 @@ export function EngineCard({ engine }: { engine: LocalEngine }) {
 }
 
 async function pickFolder(current: string): Promise<string | null> {
-    const { path } = await window.ipc.invoke('dialog:openDirectory', { title: 'Choose where the agent works', ...(current ? { defaultPath: current } : {}) })
+    const { path } = await window.ipc.invoke('dialog:openDirectory', { title: t('localAgent.chooseFolderTitle'), ...(current ? { defaultPath: current } : {}) })
     return path
 }
 
@@ -196,7 +198,7 @@ function FolderField({ value, onChange, disabled }: { value: string; onChange: (
         <div className="flex min-w-0 items-center gap-2">
             <Card variant="soft" size="none" className="flex h-8 min-w-0 flex-1 items-center gap-1.5 px-2 text-sm">
                 <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 truncate font-mono" title={value}>{value || 'No folder chosen'}</span>
+                <span className="min-w-0 truncate font-mono" title={value}>{value || t('localAgent.noFolderChosen')}</span>
             </Card>
             <Button
                 type="button"
@@ -205,17 +207,25 @@ function FolderField({ value, onChange, disabled }: { value: string; onChange: (
                 disabled={disabled}
                 onClick={() => void pickFolder(value).then((path) => path && onChange(path))}
             >
-                Change…
+                {t('localAgent.changeEllipsis')}
             </Button>
         </div>
     )
 }
 
+function policyLabel(value: Policy): string {
+    return value === 'yolo' ? t('localAgent.policyYolo') : value === 'auto-approve-reads' ? t('localAgent.policyAutoReads') : t('localAgent.policyAsk')
+}
+function policyNote(value: Policy): string {
+    return value === 'yolo' ? t('localAgent.policyYoloNote') : value === 'auto-approve-reads' ? t('localAgent.policyAutoReadsNote') : t('localAgent.policyAskNote')
+}
+
 function PolicyField({ value, onChange, disabled }: { value: Policy; onChange: (policy: Policy) => void; disabled?: boolean }) {
-    const note = POLICIES.find((p) => p.value === value)?.note
+    useI18n()
+    const note = policyNote(value)
     return (
         <div className="flex flex-col gap-1.5">
-            <div role="radiogroup" aria-label="Approvals" className="flex flex-wrap gap-1.5">
+            <div role="radiogroup" aria-label={t('localAgent.approvals')} className="flex flex-wrap gap-1.5">
                 {POLICIES.map((p) => (
                     <Button
                         key={p.value}
@@ -226,7 +236,7 @@ function PolicyField({ value, onChange, disabled }: { value: Policy; onChange: (
                         disabled={disabled}
                         onClick={() => onChange(p.value)}
                     >
-                        {p.label}
+                        {policyLabel(p.value)}
                     </Button>
                 ))}
             </div>
@@ -245,12 +255,12 @@ export function LocalAgentFields({ cwd, onCwd, policy, onPolicy }: {
     return (
         <>
             <div className="mt-4 flex flex-col gap-1.5">
-                <span className="text-sm font-medium text-foreground">Works in</span>
+                <span className="text-sm font-medium text-foreground">{t('localAgent.worksIn')}</span>
                 <FolderField value={cwd} onChange={onCwd} />
-                <span className="text-xs text-muted-foreground">The folder it opens on this computer. You can change it later from its page.</span>
+                <span className="text-xs text-muted-foreground">{t('localAgent.worksInNote')}</span>
             </div>
             <div className="mt-4 flex flex-col gap-1.5">
-                <span className="text-sm font-medium text-foreground">Approvals</span>
+                <span className="text-sm font-medium text-foreground">{t('localAgent.approvals')}</span>
                 <PolicyField value={policy} onChange={onPolicy} />
             </div>
         </>
@@ -258,14 +268,14 @@ export function LocalAgentFields({ cwd, onCwd, policy, onPolicy }: {
 }
 
 function statusLine(local: spaces.SpacesLocalAgent | undefined, whose: string): string {
-    if (!local) return `Runs on ${whose} computer.`
+    if (!local) return t('localAgent.runsOnOther', { whose })
     switch (local.status) {
         case 'online':
-            return 'Running on this computer. It answers while Rowboat is open.'
+            return t('localAgent.runningHere')
         case 'connecting':
-            return 'Connecting from this computer…'
+            return t('localAgent.connectingHere')
         case 'offline':
-            return 'Set up on this computer, but not connected. It reconnects on its own.'
+            return t('localAgent.notConnectedHere')
         case 'error':
             return local.error ?? 'Not running.'
     }
@@ -292,7 +302,7 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
             await fn()
             if (done) toast.success(done)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Something went wrong')
+            toast.error(err instanceof Error ? err.message : t('localAgent.somethingWentWrong'))
         } finally {
             setBusy(false)
         }
@@ -302,9 +312,9 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
         void run(() => window.ipc.invoke('spaces:updateLocalAgent', { orgId, agentId: agent.id, ...change }))
 
     return (
-        <section aria-label="This computer" className="flex min-w-0 flex-col gap-3">
+        <section aria-label={t('localAgent.thisComputerAria')} className="flex min-w-0 flex-col gap-3">
             <div>
-                <SectionTitle as="h3" size="sm" className="flex items-center gap-1.5"><Laptop className="size-4" /> On {mine ? 'your' : `${ownerName}’s`} computer</SectionTitle>
+                <SectionTitle as="h3" size="sm" className="flex items-center gap-1.5"><Laptop className="size-4" /> {mine ? t('localAgent.onYourComputer') : t('localAgent.onOwnersComputer', { owner: ownerName })}</SectionTitle>
                 <p role="status" className={cn('mt-0.5 text-sm leading-snug', here?.status === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
                     {mine && !here && LOCAL_RUNTIME ? 'Not running on this computer. Run it here to have it answer from this one.' : statusLine(here, mine ? 'your' : `${ownerName}’s`)}
                 </p>
@@ -312,17 +322,17 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
             {mine && LOCAL_RUNTIME && here && (
                 <>
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium text-foreground">Works in</span>
+                        <span className="text-sm font-medium text-foreground">{t('localAgent.worksIn')}</span>
                         <FolderField value={here.cwd} disabled={busy} onChange={(path) => update({ cwd: path })} />
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium text-foreground">Approvals</span>
+                        <span className="text-sm font-medium text-foreground">{t('localAgent.approvals')}</span>
                         <PolicyField value={here.policy} disabled={busy} onChange={(next) => update({ policy: next })} />
                     </div>
                     {here.status === 'error' && (
                         <div>
-                            <Button size="sm" disabled={busy} onClick={() => void run(() => window.ipc.invoke('spaces:connectLocalAgent', { orgId, agentId: agent.id, cwd: here.cwd, policy: here.policy }), `${agent.displayName} runs on this computer again`)}>
-                                {busy && <Spinner size="sm" />} Reconnect
+                            <Button size="sm" disabled={busy} onClick={() => void run(() => window.ipc.invoke('spaces:connectLocalAgent', { orgId, agentId: agent.id, cwd: here.cwd, policy: here.policy }), t('localAgent.runsHereAgain', { name: agent.displayName }))}>
+                                {busy && <Spinner size="sm" />} {t('connections.reconnect')}
                             </Button>
                         </div>
                     )}
@@ -332,11 +342,11 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
             {mine && LOCAL_RUNTIME && !here && local && (
                 <>
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium text-foreground">Works in</span>
+                        <span className="text-sm font-medium text-foreground">{t('localAgent.worksIn')}</span>
                         <FolderField value={cwd} disabled={busy} onChange={setCwd} />
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-sm font-medium text-foreground">Approvals</span>
+                        <span className="text-sm font-medium text-foreground">{t('localAgent.approvals')}</span>
                         <PolicyField value={policy} disabled={busy} onChange={setPolicy} />
                     </div>
                     <EngineCard engine={engine} />
@@ -349,13 +359,13 @@ export function LocalAgentSection({ orgId, agent, mine, ownerName }: { orgId: st
                                     // Installs its engine first when it isn't on this computer yet.
                                     await engine.install()
                                     await window.ipc.invoke('spaces:connectLocalAgent', { orgId, agentId: agent.id, cwd, policy })
-                                }, `${agent.displayName} runs on this computer now`)
+                                }, t('localAgent.runsHereNow', { name: agent.displayName }))
                             }
                         >
                             {(busy || engine.installing) && <Spinner size="sm" />}
-                            {engine.status && !engine.status.installed ? `Enable ${engine.label} and run it here` : 'Run on this computer'}
+                            {engine.status && !engine.status.installed ? t('localAgent.enableAndRunHere', { label: engine.label }) : t('localAgent.runOnThisComputer')}
                         </Button>
-                        <p className="mt-1 text-xs text-muted-foreground">Any other computer running it stops: one computer answers for it.</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{t('localAgent.oneComputerNote')}</p>
                     </div>
                 </>
             )}

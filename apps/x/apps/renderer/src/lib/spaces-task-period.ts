@@ -1,4 +1,5 @@
 import type { spaces } from '@x/shared'
+import { getIntlLocale, t } from '@/i18n'
 
 // The Tasks tab's Day | Week | Month (2026-12-20, Arjun in rowboat, "common
 // cal and tasks": "add week, month, day option just like calendar"). A task
@@ -20,6 +21,15 @@ import type { spaces } from '@x/shared'
 
 export type TaskPeriod = 'all' | 'day' | 'week' | 'month'
 export interface PeriodRange { start: Date; end: Date }
+
+export function getTaskPeriods(): Array<{ value: TaskPeriod; label: string }> {
+    return [
+        { value: 'all', label: t('time.periodAll') },
+        { value: 'month', label: t('time.periodMonth') },
+        { value: 'week', label: t('time.periodWeek') },
+        { value: 'day', label: t('time.periodDay') },
+    ]
+}
 
 export const TASK_PERIODS: Array<{ value: TaskPeriod; label: string }> = [
     { value: 'all', label: 'All' },
@@ -49,13 +59,14 @@ export function shiftPeriod(kind: TaskPeriod, at: Date, by: number): Date {
 
 /** "December 2026", "Dec 20 – 26, 2026", "Sunday, December 20, 2026": the calendar's own titles. */
 export function periodTitle(kind: TaskPeriod, range: PeriodRange): string {
-    if (kind === 'month') return range.start.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
-    if (kind === 'day') return range.start.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+    const loc = getIntlLocale()
+    if (kind === 'month') return range.start.toLocaleDateString(loc, { month: 'long', year: 'numeric' })
+    if (kind === 'day') return range.start.toLocaleDateString(loc, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
     const last = new Date(range.end.getFullYear(), range.end.getMonth(), range.end.getDate() - 1)
-    const short = (date: Date, year: boolean) => date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) })
+    const short = (date: Date, year: boolean) => date.toLocaleDateString(loc, { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) })
     if (range.start.getFullYear() !== last.getFullYear()) return `${short(range.start, true)} – ${short(last, true)}`
     if (range.start.getMonth() !== last.getMonth()) return `${short(range.start, false)} – ${short(last, true)}`
-    return `${short(range.start, false)} – ${last.getDate()}, ${last.getFullYear()}`
+    return loc.startsWith('zh') ? `${short(range.start, true)} – ${last.getDate()}日` : `${short(range.start, false)} – ${last.getDate()}, ${last.getFullYear()}`
 }
 
 /** When a finished task was finished; one finished before Harbor recorded it falls back to its last change, as the Done log does. */

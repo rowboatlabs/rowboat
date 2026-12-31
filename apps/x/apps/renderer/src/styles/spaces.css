@@ -97,12 +97,13 @@
   color: var(--muted-foreground);
 }
 .spaces-floating-day {
-  position: absolute;
-  top: 8px;
-  left: 50%;
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 5px 0;
+  background: var(--background);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   z-index: 19;
-  transform: translateX(-50%);
-  pointer-events: none;
   animation: spaces-floating-day-in 120ms ease-out;
 }
 .spaces-floating-day .spaces-day-chip { box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 8%, transparent); }
@@ -367,7 +368,7 @@
   --fc-classic-muted: var(--muted);
   --fc-classic-strong: var(--selected);
   --fc-classic-foreground: var(--foreground);
-  --fc-classic-faint-foreground: var(--ink-faint); /* the days outside the month */
+  --fc-classic-faint-foreground: var(--muted-foreground); /* the days outside the month (5.3:1 on paper) */
   --fc-classic-muted-foreground: var(--muted-foreground);
   /* A hairline grid (2026-12-10): the lines order the days, they are not content. */
   --fc-classic-border: color-mix(in srgb, var(--border) 65%, transparent);
@@ -426,9 +427,9 @@
 .space-calendar-day-number {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 24px; height: 24px; padding: 0 6px; border-radius: var(--radius-full);
-  font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--foreground);
+  font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--foreground);
 }
-.space-calendar-day-number.is-other { color: var(--muted-foreground); opacity: 0.7; }
+.space-calendar-day-number.is-other { color: var(--muted-foreground); font-weight: 400; }
 .space-calendar-day-number.is-today { background: var(--link); color: var(--on-color); font-weight: 600; }
 
 /* The Spaces rail floats the same way when docked (2026-11-13): the same

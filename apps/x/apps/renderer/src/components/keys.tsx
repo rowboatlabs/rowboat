@@ -34,7 +34,7 @@ export function Keys({ keys, tone = 'plain', className }: {
                 // Exception (kit/badge): the app's one keycap, a key's chip rather than a badge or a count.
                 <kbd key={key} className={cn(
                     'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-xs px-1 font-sans text-xs leading-none font-medium',
-                    tone === 'dark' ? 'bg-[color-mix(in_srgb,currentColor_16%,transparent)] text-inherit' : 'bg-selected text-muted-foreground',
+                    tone === 'dark' ? 'bg-[color-mix(in_srgb,currentColor_16%,transparent)] text-inherit' : 'bg-selected text-ink-secondary',
                 )}>{keyLabel(key)}</kbd>
             ))}
         </span>

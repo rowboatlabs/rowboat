@@ -1,6 +1,7 @@
 import type { spaces } from '@x/shared'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { resolveMentions } from '@/lib/spaces-presentation'
+import { t } from '@/i18n'
 
 type Item = spaces.SpacesActivityItem
 
@@ -29,20 +30,20 @@ export function actorLabel(actors: Item['actors'], names: ReadonlyMap<string, st
     }
     const labels = actors.map(one)
     if (labels.length <= 1) return labels[0] ?? 'Someone'
-    if (labels.length === 2) return `${labels[0]} and ${labels[1]}`
-    if (labels.length === 3) return `${labels[0]}, ${labels[1]} and ${labels[2]}`
-    return `${labels[0]}, ${labels[1]} and ${labels.length - 2} others`
+    if (labels.length === 2) return t('activityActor.two', { a: labels[0]!, b: labels[1]! })
+    if (labels.length === 3) return t('activityActor.three', { a: labels[0]!, b: labels[1]!, c: labels[2]! })
+    return t('activityActor.more', { a: labels[0]!, b: labels[1]!, count: labels.length - 2 })
 }
 
 /** The reason line after the actor: what they did, and where. */
 export function reasonLabel(item: Item): string {
-    const where = item.spaceKind === 'direct' ? '' : item.threadRootId ? ` in a thread in #${item.spaceName}` : ` in #${item.spaceName}`
+    const where = item.spaceKind === 'direct' ? '' : item.threadRootId ? t('activityReason.inThreadIn', { space: item.spaceName }) : t('activityReason.inSpace', { space: item.spaceName })
     switch (item.kind) {
-        case 'mention': return `mentioned you${where}`
-        case 'here': return `notified everyone${where}`
-        case 'dm': return item.threadRootId ? 'replied in a thread' : 'messaged you'
-        case 'reply': return `replied${where}`
-        case 'reaction': return `reacted ${item.emoji ?? ''} to your message${where}`
+        case 'mention': return t('activityReason.mentionedYou', { where })
+        case 'here': return t('activityReason.notifiedEveryone', { where })
+        case 'dm': return item.threadRootId ? t('activityReason.repliedInThread') : t('activityReason.messagedYou')
+        case 'reply': return t('activityReason.replied', { where })
+        case 'reaction': return t('activityReason.reacted', { emoji: item.emoji ?? '', where })
     }
 }
 

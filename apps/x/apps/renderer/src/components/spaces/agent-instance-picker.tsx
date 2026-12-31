@@ -6,6 +6,7 @@ import { Checkbox, Input } from '@/components/kit/input'
 import { instanceLabel, kindInfo } from '@/lib/agent-kinds'
 import { cn } from '@/lib/utils'
 import { Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // Which Agent37 instance a new agent is (Harbor spec §8 Connectors, Agent37,
 // 2026-10-05). An instance keeps its own memory and files, so a Rowboat agent
@@ -42,6 +43,7 @@ export function InstancePicker({ orgId, credential, choice, onChoice, defaultKin
     choice: InstanceChoice | null
     onChoice: (choice: InstanceChoice | null) => void
 }) {
+    const { t } = useI18n()
     const [found, setFound] = useState<{ key: string; instances: FoundInstance[] } | null>(null)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -63,7 +65,7 @@ export function InstancePicker({ orgId, credential, choice, onChoice, defaultKin
             else if (usable.length === 0) onChoice({ type: 'new', kind: defaultKind, monthlyBudgetUsd: 5, autoSleep: true })
         } catch (err) {
             setFound(null)
-            setError(err instanceof Error ? err.message : 'Could not list the instances')
+            setError(err instanceof Error ? err.message : t('instancePicker.listFailed'))
         } finally {
             setLoading(false)
         }
@@ -75,20 +77,20 @@ export function InstancePicker({ orgId, credential, choice, onChoice, defaultKin
 
     return (
         <div className="mt-4 flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-foreground">Instance</span>
+            <span className="text-sm font-medium text-foreground">{t('instancePicker.title')}</span>
             <span className="text-xs text-muted-foreground">
-                The agent is one Agent37 instance, with its own memory and files. Pick one this key reaches, or create one. It can’t be changed later.
+                {t('instancePicker.desc')}
             </span>
             {instances === null ? (
                 <div className="flex items-center gap-2">
                     <Button type="button" size="sm" variant="outline" onClick={() => void find()} disabled={!key || loading}>
                         {loading && <Spinner size="sm" />}
-                        Find instances
+                        {t('instancePicker.find')}
                     </Button>
-                    {!key && <span className="text-xs text-muted-foreground">Paste the key first.</span>}
+                    {!key && <span className="text-xs text-muted-foreground">{t('instancePicker.pasteKeyFirst')}</span>}
                 </div>
             ) : (
-                <div role="radiogroup" aria-label="Instance" className="flex flex-col gap-1">
+                <div role="radiogroup" aria-label={t('instancePicker.title')} className="flex flex-col gap-1">
                     {instances.map((i) => (
                         <RowButton
                             key={i.id}
@@ -105,25 +107,25 @@ export function InstancePicker({ orgId, credential, choice, onChoice, defaultKin
                         >
                             <span className="min-w-0 truncate">{instanceLabel(i)}</span>
                             <span className="shrink-0 text-xs text-muted-foreground">
-                                {i.kind ? `${kindInfo(i.kind).label} · ${i.status}` : `${i.template}: not Hermes or OpenClaw`}
+                                {i.kind ? `${kindInfo(i.kind).label} · ${i.status}` : t('instancePicker.notSupported', { template: i.template })}
                             </span>
                         </RowButton>
                     ))}
                     <RowButton
                         role="radio"
                         aria-checked={choice?.type === 'new'}
-                        aria-label="A new instance"
+                        aria-label={t('instancePicker.newInstance')}
                         selected={choice?.type === 'new'}
                         onClick={() => setNew({})}
                         className={cn('px-2.5 py-1.5 text-sm', choice?.type === 'new' && 'font-medium')}
                     >
-                        A new instance
+                        {t('instancePicker.newInstance')}
                     </RowButton>
                 </div>
             )}
             {newChoice && (
                 <Card size="sm" className="mt-1 flex flex-col gap-2">
-                    <div role="radiogroup" aria-label="New instance runs" className="flex gap-1.5">
+                    <div role="radiogroup" aria-label={t('instancePicker.newRunsAria')} className="flex gap-1.5">
                         {NEW_KINDS.map((k) => (
                             <Button
                                 key={k}
@@ -139,7 +141,7 @@ export function InstancePicker({ orgId, credential, choice, onChoice, defaultKin
                         ))}
                     </div>
                     <label className="flex items-center gap-2 text-sm">
-                        <span className="text-muted-foreground">Monthly model budget ($)</span>
+                        <span className="text-muted-foreground">{t('instancePicker.monthlyBudget')}</span>
                         <Input
                             value={budget}
                             onChange={(e) => {
@@ -147,18 +149,18 @@ export function InstancePicker({ orgId, credential, choice, onChoice, defaultKin
                                 const n = Number(e.target.value)
                                 if (e.target.value.trim() !== '' && Number.isFinite(n) && n >= 0) setNew({ monthlyBudgetUsd: n })
                             }}
-                            aria-label="Monthly model budget"
+                            aria-label={t('instancePicker.monthlyBudgetAria')}
                             inputMode="decimal"
                             size="sm"
                             className="w-20"
                         />
                     </label>
                     <label className="flex items-center gap-2 text-sm">
-                        <Checkbox checked={newChoice.autoSleep} onChange={(e) => setNew({ autoSleep: e.target.checked })} aria-label="Sleep when idle" />
-                        Sleep when idle (a mention wakes it, which can take a minute or two)
+                        <Checkbox checked={newChoice.autoSleep} onChange={(e) => setNew({ autoSleep: e.target.checked })} aria-label={t('instancePicker.sleepWhenIdleAria')} />
+                        {t('instancePicker.sleepWhenIdleLabel')}
                     </label>
                     <span className="text-xs text-muted-foreground">
-                        Billed to your Agent37 wallet: compute from {FROM_PER_MONTH} a month (disk only while asleep), plus model spend up to the budget. Creating it can take a few minutes.
+                        {t('instancePicker.billingNote', { price: FROM_PER_MONTH })}
                     </span>
                 </Card>
             )}

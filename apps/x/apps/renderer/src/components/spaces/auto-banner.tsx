@@ -4,6 +4,7 @@ import { Button, IconButton, TextButton } from '@/components/kit/button'
 import { Card } from '@/components/kit/card'
 import { Spinner } from '@/components/kit/page'
 import { Reveal } from '@/components/kit/reveal'
+import { useI18n } from '@/i18n'
 
 // The strip Auto puts above a composer (2026-09-23) when it has something to
 // say about the text in the box: "Auto put this reply here" over a thread
@@ -25,7 +26,7 @@ export interface BannerChip {
     onDecline: () => void
 }
 
-export function AutoBanner({ message, hint, actions, busy = false, onDismiss, dismissTitle, chips, chipsLabel = 'Tag' }: {
+export function AutoBanner({ message, hint, actions, busy = false, onDismiss, dismissTitle, chips, chipsLabel }: {
     message: string
     /** Quieter text after the message, e.g. how to confirm. */
     hint?: string
@@ -39,6 +40,8 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
     // One size everywhere (2026-09-24 review): every text node says text-sm
     // itself, so nothing inherits something else, and the message and the
     // actions differ only by colour, not by size or weight.
+    const { t } = useI18n()
+    const resolvedChipsLabel = chipsLabel ?? t('autoBanner.tag')
     return (
         <div className="shrink-0 px-[16px] pt-3">
             <Card variant="soft" size="none" role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-sm leading-5">
@@ -75,7 +78,7 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                 {chips && chips.length > 0 && (
                     /* w-full: its own line under the verdict. */
                     <div className="flex w-full flex-wrap items-center gap-1.5 pt-0.5">
-                        <span className="text-sm text-muted-foreground">{chipsLabel}</span>
+                        <span className="text-sm text-muted-foreground">{resolvedChipsLabel}</span>
                         {chips.map((chip) => (
                             // The chip and its × sit side by side (2026-12-08, kit
                             // buttons): the × was inside the chip's own border.
@@ -87,7 +90,7 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                                     pill
                                     onClick={chip.onToggle}
                                     aria-pressed={chip.added}
-                                    tooltip={chip.added ? 'Remove the tag' : 'Tag them'}
+                                    tooltip={chip.added ? t('autoBanner.removeTag') : t('autoBanner.tagThem')}
                                 >
                                     {chip.added && <Check />}
                                     {chip.label}
@@ -99,8 +102,8 @@ export function AutoBanner({ message, hint, actions, busy = false, onDismiss, di
                                             size="xs"
                                             round
                                             onClick={chip.onDecline}
-                                            label={`Not ${chip.label}`}
-                                            tooltip="Not this one"
+                                            label={t('autoBanner.notLabel', { label: chip.label })}
+                                            tooltip={t('autoBanner.notThisOne')}
                                         >
                                             <XIcon />
                                         </IconButton>

@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/kit/confirm-dialog'
 import { SectionTitle } from '@/components/kit/page'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/kit/tabs'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 // The agent page's layout (2026-10-27): a rail of vertical tabs down the left,
 // one per job, and the chosen job's screen on the right. A screen mounts the
@@ -25,6 +26,7 @@ export type AgentTab = {
 }
 
 export function AgentTabs({ tabs, value, onChange }: { tabs: AgentTab[]; value: string; onChange: (id: string) => void }) {
+    const { t: tr } = useI18n()
     const active = tabs.find((t) => t.id === value) ?? tabs[0]!
     // Screens seen so far stay mounted; a tab that has gone (alerts turned off, the VM deleted) just stops rendering.
     const [visited, setVisited] = useState<string[]>([active.id])
@@ -33,7 +35,7 @@ export function AgentTabs({ tabs, value, onChange }: { tabs: AgentTab[]; value: 
     // The kit's vertical tabs (2026-12-12, "controls"): the arrow keys, Home and End are Radix's.
     return (
         <Tabs value={active.id} onValueChange={onChange} orientation="vertical" className="grid min-w-0 gap-5 sm:grid-cols-[10.5rem_minmax(0,1fr)]">
-            <TabsList variant="vertical" aria-label="Agent" className="sm:sticky sm:top-0 sm:self-start">
+            <TabsList variant="vertical" aria-label={tr('graph.oneAgent')} className="sm:sticky sm:top-0 sm:self-start">
                 {tabs.map((t) => <TabsTrigger key={t.id} value={t.id} icon={t.icon} count={t.count}>{t.label}</TabsTrigger>)}
             </TabsList>
             {tabs

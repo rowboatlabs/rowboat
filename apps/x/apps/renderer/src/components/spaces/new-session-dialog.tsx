@@ -7,6 +7,7 @@ import { toast } from '@/components/kit/toast'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { refreshMyThreads } from '@/lib/spaces-my-threads'
+import { useI18n } from '@/i18n'
 
 /**
  * A new session from the Sessions tab (2026-12-24, Arjun in rowboat: "a plus
@@ -24,6 +25,7 @@ export function NewSessionDialog({ org, defaultSpaceId, onClose, onStarted }: {
 }) {
     const channels = org.spaces.filter((s) => !s.archived).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     const [spaceId, setSpaceId] = useState(() => channels.find((s) => s.id === defaultSpaceId)?.id ?? channels[0]?.id ?? '')
+    const { t } = useI18n()
     const [title, setTitle] = useState('')
     const [pending, setPending] = useState(false)
     const ready = spaceId !== '' && title.trim() !== '' && !pending
@@ -37,7 +39,7 @@ export function NewSessionDialog({ org, defaultSpaceId, onClose, onStarted }: {
             onStarted(spaceId, res.message.id)
             onClose()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not start the session')
+            toast.error(err instanceof Error ? err.message : t('stream.startSessionFailed'))
             setPending(false)
         }
     }
@@ -45,26 +47,26 @@ export function NewSessionDialog({ org, defaultSpaceId, onClose, onStarted }: {
         <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
             <DialogContent size="sm">
                 <DialogHeader>
-                    <DialogTitle>New session</DialogTitle>
-                    <DialogDescription>Short-lived work in a channel. It shows in your Sessions until it ends.</DialogDescription>
+                    <DialogTitle>{t('newSession.title')}</DialogTitle>
+                    <DialogDescription>{t('newSession.desc')}</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void start() }}>
                     <label className="flex flex-col gap-1.5 text-sm font-medium">
-                        Channel
+                        {t('newSession.channel')}
                         <Select value={spaceId} onValueChange={setSpaceId}>
-                            <SelectTrigger aria-label="Channel" className="w-full"><SelectValue placeholder="Pick a channel" /></SelectTrigger>
+                            <SelectTrigger aria-label={t('newSession.channel')} className="w-full"><SelectValue placeholder={t('newSession.pickChannel')} /></SelectTrigger>
                             <SelectContent>
                                 {channels.map((s) => <SelectItem key={s.id} value={s.id}>#{s.name}</SelectItem>)}
                             </SelectContent>
                         </Select>
                     </label>
                     <label className="flex flex-col gap-1.5 text-sm font-medium">
-                        Title
-                        <Input autoFocus value={title} maxLength={200} placeholder="What's it about?" onChange={(e) => setTitle(e.target.value)} />
+                        {t('tasks.titleLabel')}
+                        <Input autoFocus value={title} maxLength={200} placeholder={t('newSession.titlePlaceholder')} onChange={(e) => setTitle(e.target.value)} />
                     </label>
                     <DialogFooter className="gap-2 pt-1">
-                        <Button type="button" variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-                        <Button type="submit" size="sm" disabled={!ready}>{pending ? 'Starting…' : 'Start session'}</Button>
+                        <Button type="button" variant="outline" size="sm" onClick={onClose}>{t('common.cancel')}</Button>
+                        <Button type="submit" size="sm" disabled={!ready}>{pending ? t('newSession.starting') : t('newSession.startBtn')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

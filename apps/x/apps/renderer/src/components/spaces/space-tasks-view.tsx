@@ -5,17 +5,18 @@ import { Button, Pressable } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
 import { useTaskMoves } from '@/components/spaces/task-actions'
 import { TaskStatusGlyph, useTakeTask } from '@/components/spaces/task-card'
-import { LAYOUTS, LAYOUT_KEY, MINE_KEY, store, stored, storedLayout, type TasksLayout } from '@/components/spaces/task-layout'
+import { getTaskLayouts, LAYOUT_KEY, MINE_KEY, store, stored, storedLayout, type TasksLayout } from '@/components/spaces/task-layout'
 import { TaskViews } from '@/components/spaces/task-views'
 import { NewTaskDialog } from '@/components/spaces/task-dialog'
 import { TaskView } from '@/components/spaces/task-view'
 import { useSpaceLive } from '@/hooks/use-spaces'
 import {
-    TASK_COLUMNS, createTask, groupTasks, loadSpaceTasks, useSpaceTasks, useTaskRefs,
+    getTaskColumns, createTask, groupTasks, loadSpaceTasks, useSpaceTasks, useTaskRefs,
     type TaskDraft,
 } from '@/lib/spaces-tasks'
 import { toast } from '@/components/kit/toast'
 import { Page, SectionTitle, Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // The Tasks tab (2026-12-01, "pods, org charts and tasks"; harbor spec §7
 // Tasks): who is doing what in a space, and what got done, without reading
@@ -53,6 +54,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     /** The task's thread, drawn by the pane, which holds what a thread needs. */
     renderThread: (rootMessageId: string, taskId: string) => ReactNode
 }) {
+    const { t } = useI18n()
     const tasks = useSpaceTasks(orgId, space.id)
     const refs = useTaskRefs(orgId)
     const [layout, setLayout] = useState<TasksLayout>(storedLayout)
@@ -66,7 +68,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     const load = useMemo(() => () => {
         loadSpaceTasks(orgId, space.id).then(
             () => setLoaded(true),
-            (err: unknown) => { setLoaded(true); toast.error(err instanceof Error ? err.message : 'Could not load the tasks') },
+            (err: unknown) => { setLoaded(true); toast.error(err instanceof Error ? err.message : t('tasks.loadFailed')) },
         )
     }, [orgId, space.id])
     useEffect(load, [load])
@@ -104,19 +106,19 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
     const create = async (draft: TaskDraft) => {
         const written = await createTask(orgId, space.id, draft)
         // Harbor posted its card for the assignee: say so, or the message appears in the stream unexplained.
-        toast.success(written.message ? `Task created · posted in ${spaceLabel}` : 'Task created')
+        toast.success(written.message ? t('tasks.createdPosted', { place: spaceLabel }) : t('tasks.created'))
     }
 
     // The page every tab is (2026-12-10, "pages look the same"): the board fills
     // the column; the list and the log scroll as a page does.
     return (
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-            <Page title="Tasks" count={layout === 'done' ? finished : shown.length} className="space-tasks"
+            <Page title={t('tabs.tasks')} count={layout === 'done' ? finished : shown.length} className="space-tasks"
                 actions={<>
-                    {!loaded && <Spinner size="sm" label="Loading" className="text-muted-foreground" />}
-                    <Segmented label="Layout" value={layout} options={LAYOUTS} onChange={chooseLayout} />
-                    {selfMemberId && <Button variant="ghost" size="sm" aria-pressed={mine} tooltip="Assigned to you, or yours to review" onClick={toggleMine}>Mine</Button>}
-                    {writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />New task</Button>}
+                    {!loaded && <Spinner size="sm" label={t('common.loading')} className="text-muted-foreground" />}
+                    <Segmented label={t('tasks.layout')} value={layout} options={getTaskLayouts()} onChange={chooseLayout} />
+                    {selfMemberId && <Button variant="ghost" size="sm" aria-pressed={mine} tooltip={t('tasks.mineTooltip')} onClick={toggleMine}>{t('tasks.mine')}</Button>}
+                    {writable && <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-3.5" />{t('tasks.newTask')}</Button>}
                 </>}
                 body={layout === 'board' || (loaded && tasks.length === 0) ? 'fill' : 'scroll'}>
                 {loaded && tasks.length === 0 ? (
@@ -126,7 +128,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                     // in To do. It had been the kit's left-aligned empty state with a second
                     // New task button under the header's.
                     <div className="relative flex min-h-[420px] min-w-0 flex-1 gap-4 overflow-hidden">
-                        {TASK_COLUMNS.map((column, i) => (
+                        {getTaskColumns().map((column, i) => (
                             <section key={column.id} aria-label={column.label} className="flex min-h-0 min-w-44 flex-1 basis-0 flex-col">
                                 <SectionTitle as="h3" size="sm" className="mx-1 my-1.5 flex shrink-0 items-center">
                                     <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
@@ -140,7 +142,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                                         /* Exception: the dashed tile is a task card's place on the board, not a button's look. */
                                         <Pressable onClick={() => setCreating(true)}
                                             className="space-task-ghost flex h-[76px] items-center justify-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-                                            <Plus className="size-3.5" />New task
+                                            <Plus className="size-3.5" />{t('tasks.newTask')}
                                         </Pressable>
                                     ) : (
                                         <div aria-hidden="true" className="space-task-ghost h-[76px] opacity-60" />
@@ -150,8 +152,8 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
                         ))}
                         <div className="pointer-events-none absolute inset-x-0 top-[30%] flex flex-col items-center px-6 text-center">
                             <span className="grid size-10 place-items-center rounded-full bg-muted text-muted-foreground"><ListTodo className="size-5" /></span>
-                            <p className="mt-3 text-base font-medium text-foreground">No tasks in {spaceLabel} yet</p>
-                            <p className="mt-1 max-w-sm text-sm text-muted-foreground">Ask a person or an agent for a piece of work here. Its card lands on this board and moves as it gets done.</p>
+                            <p className="mt-3 text-base font-medium text-foreground">{t('tasks.emptySpaceTitle', { place: spaceLabel })}</p>
+                            <p className="mt-1 max-w-sm text-sm text-muted-foreground">{t('tasks.emptySpaceBody')}</p>
                         </div>
                     </div>
                 ) : (
@@ -168,7 +170,7 @@ export function SpaceTasksView({ orgId, space, spaceLabel, members, selfMemberId
 
             {/* The task sheet (2026-12-13): beside the board, which stays in view; on a narrow pane it covers most of it. */}
             {taskId && (
-                <aside key={taskId} aria-label={tasks.find((t) => t.id === taskId)?.title ?? 'Task'}
+                <aside key={taskId} aria-label={tasks.find((t) => t.id === taskId)?.title ?? t('tasks.task')}
                     className="space-task-sheet absolute top-3 right-3 bottom-3 z-20 flex w-[min(540px,calc(100%-1.5rem))] flex-col overflow-hidden">
                     <TaskView orgId={orgId} space={space} spaceLabel={spaceLabel} members={members} selfMemberId={selfMemberId} selfIsAdmin={selfIsAdmin} writable={writable}
                         taskId={taskId} tasks={tasks} placement="sheet" onBack={() => onOpenTask()}

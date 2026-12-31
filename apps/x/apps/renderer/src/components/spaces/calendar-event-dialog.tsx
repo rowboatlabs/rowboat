@@ -14,6 +14,7 @@ import { isDeparted, isRetiredAgent, memberLabel } from '@/lib/spaces-direct'
 import { draftTimes, viewerTimeZone, type EventDraft, type RepeatChoice } from '@/lib/spaces-calendar'
 import { cn } from '@/lib/utils'
 import { Spinner } from '@/components/kit/page'
+import { getIntlLocale, t, useI18n } from '@/i18n'
 
 // Creating and changing a calendar event (2026-11-28, harbor spec §7 The
 // space calendar): Google Calendar's quick form. A title, when, whether it
@@ -26,11 +27,11 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 function repeatLabels(startDate: string): Array<{ value: RepeatChoice; label: string }> {
     const day = new Date(`${startDate || '2026-01-01'}T12:00:00`)
     return [
-        { value: 'none', label: 'Does not repeat' },
-        { value: 'daily', label: 'Daily' },
-        { value: 'weekly', label: `Weekly on ${WEEKDAYS[day.getDay()]}` },
-        { value: 'weekdays', label: 'Every weekday (Monday to Friday)' },
-        { value: 'monthly', label: `Monthly on day ${day.getDate()}` },
+        { value: 'none', label: t('calendar.repeatNone') },
+        { value: 'daily', label: t('calendar.repeatDaily') },
+        { value: 'weekly', label: t('calendar.repeatWeeklyOn', { day: day.toLocaleDateString(getIntlLocale(), { weekday: 'long' }) }) },
+        { value: 'weekdays', label: t('calendar.repeatWeekdays') },
+        { value: 'monthly', label: t('calendar.repeatMonthlyOn', { day: day.getDate() }) },
     ]
 }
 
@@ -51,6 +52,7 @@ function AttendeePicker({ orgId, members, value, onChange }: {
     onChange: (next: string[]) => void
 }) {
     const [query, setQuery] = useState('')
+    const { t: tr } = useI18n()
     const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members])
     const candidates = useMemo(() => {
         const q = query.trim().toLowerCase()
@@ -67,7 +69,7 @@ function AttendeePicker({ orgId, members, value, onChange }: {
                     <span key={id} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 pl-1 pr-1 text-sm">
                         <MemberAvatar orgId={orgId} avatarUrl={member?.avatarUrl} id={id} name={name} size="sm" agent={member?.kind === 'agent'} agentKind={member?.agentKind} />
                         <span className="truncate">{name}</span>
-                        <IconButton type="button" label={`Remove ${name}`} onClick={() => toggle(id)}
+                        <IconButton type="button" label={tr('picker.removeItem', { title: name })} onClick={() => toggle(id)}
                             size="xs" round>
                             <X />
                         </IconButton>
@@ -77,15 +79,15 @@ function AttendeePicker({ orgId, members, value, onChange }: {
             <Popover onOpenChange={(open) => { if (!open) setQuery('') }}>
                 <PopoverTrigger asChild>
                     <Button type="button" variant="outline" size="sm" pill>
-                        <Plus />Add people or agents
+                        <Plus />{tr('calendar.addPeopleOrAgents')}
                     </Button>
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-72 rounded-xl p-0">
                     {/* The kit's Command (2026-12-08): arrow keys move through the list and Enter picks, as in every other picker. */}
-                    <Command shouldFilter={false} label="People and agents in this space">
-                        <CommandInput autoFocus value={query} onValueChange={setQuery} placeholder="Search this space" aria-label="Search this space" />
-                        <CommandList label="People and agents in this space" aria-multiselectable="true" className="max-h-60 p-1.5">
-                        <CommandEmpty>No one matches.</CommandEmpty>
+                    <Command shouldFilter={false} label={tr('calendar.peopleAndAgentsInSpace')}>
+                        <CommandInput autoFocus value={query} onValueChange={setQuery} placeholder={tr('picker.searchSpace')} aria-label={tr('picker.searchSpace')} />
+                        <CommandList label={tr('calendar.peopleAndAgentsInSpace')} aria-multiselectable="true" className="max-h-60 p-1.5">
+                        <CommandEmpty>{tr('picker.noOneMatches')}</CommandEmpty>
                         {candidates.map((m) => {
                             const on = value.includes(m.id)
                             return (
@@ -113,19 +115,20 @@ function AttendeePicker({ orgId, members, value, onChange }: {
  * so a slip is not undone by deleting a message.
  */
 export function DeleteEventButton({ repeats, disabled, onDelete }: { repeats: boolean; disabled?: boolean; onDelete: () => void | Promise<void> }) {
+    const { t: tr } = useI18n()
     const [asking, setAsking] = useState(false)
     if (!asking) {
         return (
             <Button type="button" variant="destructive-ghost" size="sm" disabled={disabled} onClick={() => setAsking(true)}>
-                <Trash2 />Delete
+                <Trash2 />{tr('common.delete')}
             </Button>
         )
     }
     return (
         <span className="inline-flex items-center gap-1.5 text-sm">
-            <span className="text-muted-foreground">{repeats ? 'Delete every occurrence?' : 'Delete this event?'}</span>
-            <Button type="button" variant="destructive" size="sm" disabled={disabled} onClick={() => { void onDelete() }}>Delete</Button>
-            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setAsking(false)}>Keep</Button>
+            <span className="text-muted-foreground">{repeats ? tr('calendar.deleteEveryOccurrence') : tr('calendar.deleteThisEvent')}</span>
+            <Button type="button" variant="destructive" size="sm" disabled={disabled} onClick={() => { void onDelete() }}>{tr('common.delete')}</Button>
+            <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setAsking(false)}>{tr('calendar.keep')}</Button>
         </span>
     )
 }
@@ -133,8 +136,8 @@ export function DeleteEventButton({ repeats, disabled, onDelete }: { repeats: bo
 /** Who saving will tell, in words, or nothing when it tells no one. */
 function tellLine(names: string[], spaceLabel: string, editing: boolean): string | null {
     if (names.length === 0) return null
-    const who = names.length <= 2 ? names.join(' and ') : `${names[0]}, ${names[1]} and ${names.length - 2} more`
-    return editing ? `${who} will get a message in ${spaceLabel} if the time changes or they are newly added.` : `${who} will get a message in ${spaceLabel} about this event.`
+    const who = names.length === 1 ? names[0]! : names.length === 2 ? t('calendar.tellWhoTwo', { a: names[0]!, b: names[1]! }) : t('calendar.tellWhoMore', { a: names[0]!, b: names[1]!, more: names.length - 2 })
+    return editing ? t('calendar.tellEdit', { who, place: spaceLabel }) : t('calendar.tellNew', { who, place: spaceLabel })
 }
 
 export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, initial, editing, onClose, onSave, onDelete }: {
@@ -151,6 +154,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
     onSave: (draft: EventDraft) => Promise<void>
     onDelete?: () => Promise<void>
 }) {
+    const { t: tr } = useI18n()
     const [draft, setDraft] = useState<EventDraft>(initial)
     const [busy, setBusy] = useState<'save' | 'delete' | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -189,7 +193,7 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
             await act()
             onClose()
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Could not save the event')
+            setError(err instanceof Error ? err.message : tr('calendar.saveFailed'))
         } finally {
             setBusy(null)
         }
@@ -199,31 +203,31 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
         <Dialog open onOpenChange={(open) => { if (!open && busy === null) onClose() }}>
             <DialogContent size="lg">
                 <DialogHeader>
-                    <DialogTitle>{editing ? 'Edit event' : 'New event'}</DialogTitle>
-                    <DialogDescription className="sr-only">{editing ? 'Change this calendar event.' : `Add an event to the calendar of ${spaceLabel}.`}</DialogDescription>
+                    <DialogTitle>{editing ? tr('calendar.editEvent') : tr('calendar.newEvent')}</DialogTitle>
+                    <DialogDescription className="sr-only">{editing ? tr('calendar.editEventDesc') : tr('calendar.newEventDesc', { place: spaceLabel })}</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); if (canSave) void run('save', () => onSave(draft)) }}>
-                    <Input autoFocus aria-label="Title" value={draft.title} maxLength={200} placeholder="Add a title" size="lg" onChange={(e) => set({ title: e.target.value })} />
+                    <Input autoFocus aria-label={tr('tasks.titleLabel')} value={draft.title} maxLength={200} placeholder={tr('calendar.addTitlePlaceholder')} size="lg" onChange={(e) => set({ title: e.target.value })} />
 
                     <div className="flex flex-col gap-2">
                         {/* Two rows, start over end: four fields on one line do not fit the dialog, and wrap mid-range.
                             A timed event starts with the first row alone (2026-11-30): most of what goes here is work
                             that begins at a time, and an end is added only when the length is real. */}
                         <div className="grid grid-cols-[auto_auto_auto_1fr] items-center gap-x-2 gap-y-2">
-                            <span className="pr-1 text-base text-muted-foreground">Starts</span>
-                            <Input type="date" aria-label="Start date" value={draft.startDate} size="md" className="w-auto" onChange={(e) => setStartDate(e.target.value)} />
-                            {draft.allDay ? <span /> : <Input type="time" aria-label="Start time" value={draft.startTime} step={300} size="md" className="w-auto" onChange={(e) => set({ startTime: e.target.value })} />}
+                            <span className="pr-1 text-base text-muted-foreground">{tr('calendar.starts')}</span>
+                            <Input type="date" aria-label={tr('calendar.startDateAria')} value={draft.startDate} size="md" className="w-auto" onChange={(e) => setStartDate(e.target.value)} />
+                            {draft.allDay ? <span /> : <Input type="time" aria-label={tr('calendar.startTimeAria')} value={draft.startTime} step={300} size="md" className="w-auto" onChange={(e) => set({ startTime: e.target.value })} />}
                             {showEnd ? <span /> : (
                                 <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={addEnd}>
-                                    <Plus />Add end time
+                                    <Plus />{tr('calendar.addEndTime')}
                                 </Button>
                             )}
                             {showEnd && <>
-                                <span className="pr-1 text-base text-muted-foreground">Ends</span>
-                                <Input type="date" aria-label="End date" value={draft.endDate} min={draft.startDate} size="md" className="w-auto" onChange={(e) => set({ endDate: e.target.value })} />
-                                {draft.allDay ? <span /> : <Input type="time" aria-label="End time" value={draft.endTime} step={300} size="md" className="w-auto" onChange={(e) => set({ endTime: e.target.value })} />}
+                                <span className="pr-1 text-base text-muted-foreground">{tr('calendar.ends')}</span>
+                                <Input type="date" aria-label={tr('calendar.endDateAria')} value={draft.endDate} min={draft.startDate} size="md" className="w-auto" onChange={(e) => set({ endDate: e.target.value })} />
+                                {draft.allDay ? <span /> : <Input type="time" aria-label={tr('calendar.endTimeAria')} value={draft.endTime} step={300} size="md" className="w-auto" onChange={(e) => set({ endTime: e.target.value })} />}
                                 {draft.allDay ? <span /> : (
-                                    <IconButton type="button" variant="ghost" size="lg" className="justify-self-start" label="Remove end time" tooltip="Remove end time" onClick={() => set({ hasEnd: false })}>
+                                    <IconButton type="button" variant="ghost" size="lg" className="justify-self-start" label={tr('calendar.removeEndTime')} tooltip={tr('calendar.removeEndTime')} onClick={() => set({ hasEnd: false })}>
                                         <X className="size-3.5" />
                                     </IconButton>
                                 )}
@@ -231,45 +235,45 @@ export function CalendarEventDialog({ orgId, spaceLabel, members, selfMemberId, 
                         </div>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                             <label className="flex cursor-pointer items-center gap-2 text-base">
-                                <Switch checked={draft.allDay} onCheckedChange={(allDay) => set({ allDay })} />All day
+                                <Switch checked={draft.allDay} onCheckedChange={(allDay) => set({ allDay })} />{tr('calendar.allDay')}
                             </label>
                             <Select value={draft.repeat} onValueChange={(repeat) => set({ repeat: repeat as RepeatChoice })}>
-                                <SelectTrigger aria-label="Repeat" size="md" className="w-auto min-w-44"><SelectValue /></SelectTrigger>
+                                <SelectTrigger aria-label={tr('calendar.repeatAria')} size="md" className="w-auto min-w-44"><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     {repeatLabels(draft.startDate).map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                             {draft.repeat !== 'none' && (
                                 <label className="flex items-center gap-2 text-base text-muted-foreground">
-                                    until
-                                    <Input type="date" aria-label="Repeat until" value={draft.until} min={draft.startDate} size="md" className="w-auto" onChange={(e) => set({ until: e.target.value })} />
+                                    {tr('calendar.untilLower')}
+                                    <Input type="date" aria-label={tr('calendar.repeatUntilAria')} value={draft.until} min={draft.startDate} size="md" className="w-auto" onChange={(e) => set({ until: e.target.value })} />
                                 </label>
                             )}
                         </div>
-                        {!draft.allDay && <p className="text-sm text-muted-foreground">Times are in your time zone, {viewerTimeZone().replace(/_/g, ' ')}.</p>}
+                        {!draft.allDay && <p className="text-sm text-muted-foreground">{tr('calendar.timeZoneHint', { tz: viewerTimeZone().replace(/_/g, ' ') })}</p>}
                     </div>
 
-                    <Field label="For">
+                    <Field label={tr('calendar.forAria')}>
                         <AttendeePicker orgId={orgId} members={members} value={draft.attendees} onChange={(attendees) => set({ attendees })} />
                     </Field>
 
-                    <Field label="Description" htmlFor="calendar-event-description">
-                        <Textarea id="calendar-event-description" value={draft.description} maxLength={4000} rows={3} placeholder="What is this for?" onChange={(e) => set({ description: e.target.value })} />
+                    <Field label={tr('tasks.description')} htmlFor="calendar-event-description">
+                        <Textarea id="calendar-event-description" value={draft.description} maxLength={4000} rows={3} placeholder={tr('calendar.descPlaceholder')} onChange={(e) => set({ description: e.target.value })} />
                     </Field>
 
                     {(error ?? (!times.ok && draft.title.trim() ? times.problem : null)) && (
                         <p role="alert" className="text-sm text-destructive">{error ?? (!times.ok ? times.problem : '')}</p>
                     )}
-                    {tell && <p className="text-sm text-muted-foreground">{tell} Nothing is sent when the event starts.</p>}
+                    {tell && <p className="text-sm text-muted-foreground">{tell}{tr('calendar.nothingSentAtStart')}</p>}
 
                     <DialogFooter className="items-center gap-2 sm:justify-between">
                         {editing && onDelete ? (
                             <DeleteEventButton repeats={editing.recurrence !== undefined} disabled={busy !== null} onDelete={() => run('delete', onDelete)} />
                         ) : <span />}
                         <div className="flex items-center gap-2">
-                            <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={onClose}>Cancel</Button>
+                            <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={onClose}>{tr('common.cancel')}</Button>
                             <Button type="submit" size="sm" disabled={!canSave}>
-                                {busy === 'save' && <Spinner size="sm" />}{editing ? 'Save' : 'Create'}
+                                {busy === 'save' && <Spinner size="sm" />}{editing ? tr('common.save') : tr('common.create')}
                             </Button>
                         </div>
                     </DialogFooter>

@@ -3,6 +3,7 @@ import { KlipyClient, KLIPY_SEARCH_PLACEHOLDER, type KlipyGif } from '@x/spaces-
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/kit/popover'
 import { SearchField } from '@/components/kit/search-field'
 import { Pressable } from '@/components/kit/button'
+import { useI18n } from '@/i18n'
 
 // The GIF picker (2026-12-15, Spaces thread "support posting gifs"): trending
 // GIFs, or KLIPY's search, in a popover; a pick is posted at once by the
@@ -44,6 +45,7 @@ function klipy(): KlipyClient {
 type Results = { query: string; gifs: KlipyGif[]; page: number; hasNext: boolean; error: boolean }
 
 function GifGrid({ query, onPick }: { query: string; onPick: (gif: KlipyGif) => void }) {
+    const { t } = useI18n()
     const [results, setResults] = useState<Results | null>(null)
     const loadingMore = useRef(false)
 
@@ -68,8 +70,8 @@ function GifGrid({ query, onPick }: { query: string; onPick: (gif: KlipyGif) => 
         ).finally(() => { loadingMore.current = false })
     }
 
-    if (current?.error) return <div className="px-1 py-6 text-center text-sm text-muted-foreground">Couldn't reach KLIPY.</div>
-    if (current && current.gifs.length === 0) return <div className="px-1 py-6 text-center text-sm text-muted-foreground">No GIFs match.</div>
+    if (current?.error) return <div className="px-1 py-6 text-center text-sm text-muted-foreground">{t('gif.unreachable')}</div>
+    if (current && current.gifs.length === 0) return <div className="px-1 py-6 text-center text-sm text-muted-foreground">{t('gif.noMatches')}</div>
     return (
         <div
             className="h-80 overflow-y-auto"
@@ -84,7 +86,7 @@ function GifGrid({ query, onPick }: { query: string; onPick: (gif: KlipyGif) => 
                     <Pressable
                         key={gif.slug}
                         type="button"
-                        aria-label={`Send ${gif.title}`}
+                        aria-label={t('gif.sendAria', { title: gif.title })}
                         onClick={() => onPick(gif)}
                         className="overflow-hidden rounded-md bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         style={{ aspectRatio: `${gif.preview.width} / ${gif.preview.height}` }}
@@ -110,6 +112,7 @@ export function GifPickerPopover({ open, onOpenChange, onPick, children }: {
     children: ReactNode
 }) {
     const [query, setQuery] = useState('')
+    const { t } = useI18n()
     const pick = (gif: KlipyGif) => {
         onOpenChange(false)
         void klipy().shared(gif.slug, query)
@@ -126,7 +129,7 @@ export function GifPickerPopover({ open, onOpenChange, onPick, children }: {
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onClear={() => setQuery('')}
-                    placeholder={KLIPY_SEARCH_PLACEHOLDER}
+                    placeholder={t('gif.searchPlaceholder')}
                 />
                 {open && <GifGrid query={query} onPick={pick} />}
             </PopoverContent>

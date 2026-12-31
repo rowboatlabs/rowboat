@@ -12,6 +12,7 @@ import {
 } from '@x/spaces-client'
 import { tokenEmail } from '@/lib/spaces-account'
 import { ACCOUNT_URL, APEX_URL, DEV_HARBOR } from './config'
+import { t } from '@/i18n'
 
 // The browser's Rowboat session (2026-10-09, the Spaces web app): the phone's
 // journey, as a full-page redirect. The apex names the authorization server;
@@ -114,7 +115,7 @@ export type SignInProvider = 'google' | 'azure' | 'apple'
  */
 export async function beginSignIn(returnTo: string, provider?: SignInProvider): Promise<never> {
     const issuer = await discoverIssuer(APEX_URL)
-    if (!issuer) throw new Error('This Spaces server names no sign-in provider.')
+    if (!issuer) throw new Error(t('web.noSignInProvider'))
     const meta = await authServerMetadata(issuer)
     const clientId = await clientIdFor(meta.issuer)
     const pending: PendingSignIn = { issuer: meta.issuer, clientId, verifier: randomToken(32), state: randomToken(16), returnTo }
@@ -142,10 +143,10 @@ export async function completeSignIn(url: URL): Promise<string> {
     const pending = readJson<PendingSignIn>(sessionStorage, PENDING_KEY)
     sessionStorage.removeItem(PENDING_KEY)
     const error = url.searchParams.get('error')
-    if (error) throw new Error(`Sign-in was not completed: ${url.searchParams.get('error_description') ?? error}`)
-    if (!pending || url.searchParams.get('state') !== pending.state) throw new Error('This sign-in was not started here. Try signing in again.')
+    if (error) throw new Error(t('web.signInNotCompleted', { reason: url.searchParams.get('error_description') ?? error }))
+    if (!pending || url.searchParams.get('state') !== pending.state) throw new Error(t('web.signInNotStartedHere'))
     const code = url.searchParams.get('code')
-    if (!code) throw new Error('Sign-in failed: the provider sent no authorization code.')
+    if (!code) throw new Error(t('web.signInNoAuthCode'))
     const meta = await authServerMetadata(pending.issuer)
     const tokens = await exchangeCode(meta, { code, clientId: pending.clientId, redirectUri: redirectUri(), verifier: pending.verifier })
     writeSession({ issuer: meta.issuer, clientId: pending.clientId, tokens })
@@ -162,11 +163,11 @@ export function signOut(): void {
 /** A bearer for Harbor; refreshed when near expiry, or when the last one was refused. */
 export async function getAccessToken(opts?: { forceRefresh?: boolean }): Promise<string> {
     const seen = readSession()
-    if (!seen) throw new Error('Not signed in.')
+    if (!seen) throw new Error(t('web.notSignedIn'))
     if (!opts?.forceRefresh && seen.tokens.expiresAt - Date.now() > REFRESH_EARLY_MS) return seen.tokens.access
     const refresh = async (): Promise<string> => {
         const latest = readSession()
-        if (!latest) throw new Error('Not signed in.')
+        if (!latest) throw new Error(t('web.notSignedIn'))
         // Another tab refreshed while this one waited for the lock.
         if (latest.tokens.access !== seen.tokens.access && latest.tokens.expiresAt - Date.now() > REFRESH_EARLY_MS) return latest.tokens.access
         try {

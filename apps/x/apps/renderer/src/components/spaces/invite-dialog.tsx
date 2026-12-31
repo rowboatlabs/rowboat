@@ -7,6 +7,7 @@ import { InviteLinkPanel } from '@/components/spaces/invite-link'
 import { listNames } from '@/lib/spaces-invites'
 import { useSpaceDirectory } from '@/hooks/use-space-directory'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
+import { useI18n } from '@/i18n'
 
 /**
  * Invite people to the org (harbor, 2026-10-19): an invite is to the org,
@@ -24,6 +25,7 @@ export function InviteDialog({ org, open, onOpenChange, selfIsAdmin = false }: {
 }) {
     const directory = useSpaceDirectory(org.id, open)
     // Defaults the inviter is not in still count: the directory lists every open space.
+    const { t } = useI18n()
     const defaults = useMemo(() => {
         const byId = new Map<string, string>()
         for (const space of org.spaces) if (space.isDefault && !space.archived) byId.set(space.id, space.name)
@@ -53,32 +55,32 @@ export function InviteDialog({ org, open, onOpenChange, selfIsAdmin = false }: {
         <Dialog open={open} onOpenChange={close}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>Invite people to {org.name}</DialogTitle>
+                    <DialogTitle>{t('sidebar.invitePeopleTo', { org: org.name })}</DialogTitle>
                     <DialogDescription>
                         {guest
-                            ? 'A guest joins only the spaces you pick. They can’t browse other spaces, and see only the people in theirs.'
+                            ? t('invite.guestDesc')
                             : <>{defaults.size > 0
-                            ? `Everyone you invite joins ${listNames([...defaults.values()].map((name) => `#${name}`))}.`
-                            : 'Everyone you invite joins the server and can browse its open spaces.'}
-                        {listable.length > 0 && ' Add spaces to bring them straight there.'}</>}
+                            ? t('invite.defaultsJoin', { spaces: listNames([...defaults.values()].map((name) => `#${name}`)) })
+                            : t('invite.openJoin')}
+                        {listable.length > 0 && t('invite.addSpacesSuffix')}</>}
                     </DialogDescription>
                 </DialogHeader>
                 {selfIsAdmin && (
                     <label className="flex cursor-pointer items-center gap-2 px-2 text-base">
                         <Checkbox checked={guest} onChange={() => { setMinted(null); setChosen([]); setGuest((prev) => !prev) }} />
-                        <span>Invite as a guest</span>
-                        <span className="text-sm text-muted-foreground">for someone outside the team</span>
+                        <span>{t('invite.asGuest')}</span>
+                        <span className="text-sm text-muted-foreground">{t('invite.guestHint')}</span>
                     </label>
                 )}
                 {listable.length > 0 && (
                     <fieldset className="flex max-h-60 flex-col gap-0.5 overflow-auto">
-                        <legend className="sr-only">Spaces to add</legend>
+                        <legend className="sr-only">{t('invite.spacesToAdd')}</legend>
                         {listable.map((space) => (
                             <label key={space.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-base hover:bg-accent">
                                 <Checkbox checked={chosen.includes(space.id)} onChange={() => toggle(space.id)} />
                                 {space.visibility === 'open'
                                     ? <Hash className="size-3.5 shrink-0 text-muted-foreground" />
-                                    : <Lock aria-label="Private space" className="size-3.5 shrink-0 text-muted-foreground" />}
+                                    : <Lock aria-label={t('spaceHeader.privateSpace')} className="size-3.5 shrink-0 text-muted-foreground" />}
                                 <span className="min-w-0 flex-1 truncate">{space.name}</span>
                             </label>
                         ))}
@@ -86,7 +88,7 @@ export function InviteDialog({ org, open, onOpenChange, selfIsAdmin = false }: {
                 )}
                 {minted === null ? (
                     <div className="flex justify-end">
-                        <Button disabled={guest && chosen.length === 0} tooltip={guest && chosen.length === 0 ? 'Pick at least one space for the guest' : undefined} onClick={() => setMinted(Date.now())}>Create invite link</Button>
+                        <Button disabled={guest && chosen.length === 0} tooltip={guest && chosen.length === 0 ? t('invite.pickSpaceForGuest') : undefined} onClick={() => setMinted(Date.now())}>{t('invite.createLink')}</Button>
                     </div>
                 ) : (
                     <InviteLinkPanel key={minted} orgId={org.id} spaceIds={chosen} guest={guest} />

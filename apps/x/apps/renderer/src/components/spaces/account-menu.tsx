@@ -12,6 +12,7 @@ import { useSpacesOrgs } from '@/hooks/use-spaces'
 import { Pressable, RowButton } from '@/components/kit/button'
 import { avatarColorClass, initials } from '@/lib/spaces-presentation'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 // Your Spaces account, at the foot of the Spaces rail: who you are, your
 // role on each server, and your profile. The web app's rail had it first
@@ -42,34 +43,35 @@ function Face({ id, name, large, orgId, avatarUrl }: { id: string; name: string;
 }
 
 export function SpacesAccountMenu({ email, children, variant = 'face' }: { email: string | null; children?: ReactNode; variant?: 'face' | 'row' }) {
+    const { t } = useI18n()
     const { orgs } = useSpacesOrgs()
     const [editing, setEditing] = useState(false)
     const members = useMyMembers()
     const me = orgs.map((org) => members.get(org.id)).find((member) => member !== undefined)
     const profileOrg = orgs.find(org => members.get(org.id) === me)
-    const name = me?.displayName ?? email?.split('@')[0] ?? 'You'
+    const name = me?.displayName ?? email?.split('@')[0] ?? t('common.you')
     const faceId = me?.id ?? email ?? 'you'
     const now = useAvailabilityClock()
     const status = currentStatus(me?.availability, now)
     const online = usePeopleOnline(profileOrg?.id ?? '').has(me?.id ?? '')
-    const presence = online ? 'Online' : 'Away'
+    const presence = online ? t('status.online') : t('status.away')
     return (
         <>
             <Popover>
                 <PopoverTrigger asChild>
                     {variant === 'row' ? (
-                        <RowButton type="button" aria-label="Your account" title={name}
+                        <RowButton type="button" aria-label={t('account.yourAccount')} title={name}
                             className="flex h-11 items-center gap-2.5 px-2">
                             <Face id={faceId} name={name} orgId={profileOrg?.id} avatarUrl={me?.avatarUrl} />
                             <span className="flex min-w-0 flex-1 flex-col leading-tight">
                                 <span className="truncate text-sm font-semibold">{name}</span>
-                                <span className="truncate text-xs text-muted-foreground">{status ? `${status.emoji || '💬'} ${status.text}` : `${presence} · set a status`}</span>
+                                <span className="truncate text-xs text-muted-foreground">{status ? `${status.emoji || '💬'} ${status.text}` : t('account.setStatusSuffix', { presence })}</span>
                             </span>
                             <MoreHorizontal className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                         </RowButton>
                     ) : (
                         // Exception (kit/button): your avatar tile, the face is the content.
-                        <Pressable type="button" aria-label="Your account" title={name} className="rounded-md">
+                        <Pressable type="button" aria-label={t('account.yourAccount')} title={name} className="rounded-md">
                             <Face id={faceId} name={name} orgId={profileOrg?.id} avatarUrl={me?.avatarUrl} />
                         </Pressable>
                     )}
@@ -85,20 +87,20 @@ export function SpacesAccountMenu({ email, children, variant = 'face' }: { email
                     <AvailabilityMenu />
                     {orgs.length > 0 && (
                         <div className="border-t border-border px-3 py-2">
-                            <div className="pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Servers</div>
+                            <div className="pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('account.servers')}</div>
                             {orgs.map((org) => {
                                 const role = members.get(org.id)?.guest ? 'guest' : members.get(org.id)?.role
                                 return (
                                     <div key={org.id} className="flex items-center justify-between gap-2 py-1 text-base">
                                         <span className="truncate">{org.name}</span>
-                                        {role && <span className="shrink-0 text-sm text-muted-foreground">{role === 'admin' ? 'Admin' : role === 'guest' ? 'Guest' : 'Member'}</span>}
+                                        {role && <span className="shrink-0 text-sm text-muted-foreground">{role === 'admin' ? t('role.admin') : role === 'guest' ? t('role.guest') : t('role.member')}</span>}
                                     </div>
                                 )
                             })}
                         </div>
                     )}
                     <div className="border-t border-border p-1">
-                        <RowButton type="button" className="flex items-center gap-2 px-2 py-1.5 text-base" onClick={() => setEditing(true)}>Edit Spaces profile</RowButton>
+                        <RowButton type="button" className="flex items-center gap-2 px-2 py-1.5 text-base" onClick={() => setEditing(true)}>{t('account.editSpacesProfile')}</RowButton>
                         {children}
                     </div>
                 </PopoverContent>

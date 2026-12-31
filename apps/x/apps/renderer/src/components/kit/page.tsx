@@ -3,6 +3,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { Button } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 // How a page is put together (2026-12-08, "standardised components" in
 // rowboat): the same header on every page, the same few heading sizes, the
@@ -200,11 +201,13 @@ export function EmptyState({ icon, title, children, action, align, size, classNa
 }
 
 /** While a page's or a pane's content loads: the spinner and what is loading, announced once. */
-export function LoadingState({ label = 'Loading…', align, size, className }: StateProps & { label?: ReactNode }) {
+export function LoadingState({ label, align, size, className }: StateProps & { label?: ReactNode }) {
+    const { t } = useI18n()
+    const resolvedLabel = label ?? t('common.loading')
     return (
         <div data-slot="loading-state" role="status" className={cn(state({ align, size }), className)}>
             <span className={cn('flex items-center gap-2 text-muted-foreground', size === 'sm' ? 'text-sm' : 'text-base')}>
-                <Spinner size={size === 'sm' ? 'sm' : 'md'} />{label}
+                <Spinner size={size === 'sm' ? 'sm' : 'md'} />{resolvedLabel}
             </span>
         </div>
     )
@@ -216,7 +219,7 @@ const said = (text: string) => text.trim().replace(/[.!]+$/, '').toLowerCase()
 const repeats = (title: ReactNode, detail: ReactNode) => typeof title === 'string' && typeof detail === 'string' && said(title) === said(detail)
 
 /** When a page's or a pane's content could not load: what failed, why, and a way to try again. */
-export function ErrorState({ title, children, onRetry, retryLabel = 'Try again', action, align, size, className }: StateProps & {
+export function ErrorState({ title, children, onRetry, retryLabel, action, align, size, className }: StateProps & {
     /** What could not load: "Could not load the graph". */
     title: ReactNode
     /** Why, when it is known: the error's own words. */
@@ -226,13 +229,15 @@ export function ErrorState({ title, children, onRetry, retryLabel = 'Try again',
     /** A way on that is not trying again: back to the list. */
     action?: ReactNode
 }) {
+    const { t } = useI18n()
+    const resolvedRetryLabel = retryLabel ?? t('common.tryAgain')
     return (
         <div data-slot="error-state" role="alert" data-size={size ?? 'md'} className={cn('group/state', state({ align, size }), className)}>
             <span className={cn(TILE, 'bg-destructive/10 text-destructive')}><AlertCircle /></span>
             <p className={cn('font-medium text-foreground', size === 'sm' ? 'mt-2 text-sm' : 'mt-4 text-base')}>{title}</p>
             {children && !repeats(title, children) && <div className={cn('mt-1 max-w-sm text-muted-foreground [overflow-wrap:anywhere]', size === 'sm' ? 'text-sm' : 'text-base')}>{children}</div>}
             {(onRetry || action) && <div className="mt-4 flex flex-wrap items-center gap-2">
-                {onRetry && <Button variant="outline" size="sm" onClick={onRetry}>{retryLabel}</Button>}
+                {onRetry && <Button variant="outline" size="sm" onClick={onRetry}>{resolvedRetryLabel}</Button>}
                 {action}
             </div>}
         </div>

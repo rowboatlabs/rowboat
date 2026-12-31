@@ -21,6 +21,7 @@ import { invokeSpace } from '@/lib/spaces-invoke'
 import { memberLabel } from '@/lib/spaces-direct'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { toast } from '@/components/kit/toast'
+import { useI18n } from '@/i18n'
 
 export { accepts } from '@/components/spaces/chart-edit'
 
@@ -74,6 +75,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
         teams: new Set(problems.flatMap((p) => (p.teamId ? [p.teamId] : []))),
         positions: new Set(problems.flatMap((p) => p.positionIds ?? [])),
     }), [problems])
+    const { t } = useI18n()
     const [selected, setSelected] = useState<string | undefined>(undefined)
     const [reviewing, setReviewing] = useState(false)
     const [discarding, setDiscarding] = useState(false)
@@ -113,7 +115,7 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
         if (!self.memberId) return
         const template = spaces.chartTemplate(id, self.memberId)
         const taken = new Set([...draft.positions.map((p) => p.id), ...draft.teams.map((t) => t.id)])
-        if (template.some((op) => (op.op === 'create_position' || op.op === 'name_team') && op.ref !== undefined && taken.has(op.ref))) { toast('That template is already in this draft.'); return }
+        if (template.some((op) => (op.op === 'create_position' || op.op === 'name_team') && op.ref !== undefined && taken.has(op.ref))) { toast(t('chart.templateAlreadyInDraft')); return }
         changeDraft(org.id, (history) => pushHistory(history, [...history.ops, ...template]))
     }
 
@@ -134,8 +136,8 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                     <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-base text-muted-foreground"
                         onDragOver={(event) => { if (accepting({ kind: 'canvas' })) event.preventDefault() }}
                         onDrop={(event) => { event.preventDefault(); dropOnCanvas() }}>
-                        <p className="font-medium text-foreground">An empty chart</p>
-                        <p className="max-w-sm">Drag the Position block here for the first position, or start from a template. Nothing is sent until you apply the draft.</p>
+                        <p className="font-medium text-foreground">{t('chart.emptyChart')}</p>
+                        <p className="max-w-sm">{t('chart.emptyChartHint')}</p>
                     </div>
                 ) : (
                     <ChartCanvas orgId={org.id} chart={draft} members={members} filter={filter} selected={selected} edit={edit}
@@ -151,17 +153,17 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                 )}
             </div>
 
-            <footer aria-label="Draft" role="region" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-background px-4 py-2.5">
-                <Badge variant="info" size="md">Draft</Badge>
-                <span data-draft-count className="text-base font-medium">{ops.length === 0 ? 'No changes yet' : count}</span>
-                {session.proposal && <span className="text-sm text-muted-foreground">from {members.get(session.proposal.by.memberId) ? memberLabel(members.get(session.proposal.by.memberId)!) : 'a member'}’s proposal</span>}
-                {problems.length > 0 && <TextButton type="button" variant="destructive" data-draft-problems onClick={() => setReviewing(true)} className="text-sm font-medium">{problems.length} {problems.length === 1 ? 'problem' : 'problems'}</TextButton>}
-                <span className="text-sm text-muted-foreground">Nothing is sent until you {canApply ? 'apply' : 'propose'} it.</span>
+            <footer aria-label={t('filesTab.draft')} role="region" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-background px-4 py-2.5">
+                <Badge variant="info" size="md">{t('filesTab.draft')}</Badge>
+                <span data-draft-count className="text-base font-medium">{ops.length === 0 ? t('chart.noChangesYet') : count}</span>
+                {session.proposal && <span className="text-sm text-muted-foreground">{t('chart.fromProposal', { name: members.get(session.proposal.by.memberId) ? memberLabel(members.get(session.proposal.by.memberId)!) : t('secrets.aMember') })}</span>}
+                {problems.length > 0 && <TextButton type="button" variant="destructive" data-draft-problems onClick={() => setReviewing(true)} className="text-sm font-medium">{problems.length === 1 ? t('chart.problemOne') : t('chart.problemsCount', { count: problems.length })}</TextButton>}
+                <span className="text-sm text-muted-foreground">{canApply ? t('chart.nothingSentApply') : t('chart.nothingSentPropose')}</span>
                 <span className="min-w-0 flex-1" />
-                <IconButton size="lg" label="Undo" tooltip="Undo" disabled={session.history.past.length === 0} onClick={undo}><Undo2 className="size-3.5" /></IconButton>
-                <IconButton size="lg" label="Redo" tooltip="Redo" disabled={session.history.future.length === 0} onClick={redo}><Redo2 className="size-3.5" /></IconButton>
-                <Button variant="outline" size="sm" onClick={() => (ops.length === 0 && !session.proposal ? endDraft(org.id) : setDiscarding(true))}>Discard</Button>
-                <Button size="sm" disabled={ops.length === 0} onClick={() => setReviewing(true)}>{canApply ? 'Review and apply' : 'Review and propose'}</Button>
+                <IconButton size="lg" label={t('chart.undo')} tooltip={t('chart.undo')} disabled={session.history.past.length === 0} onClick={undo}><Undo2 className="size-3.5" /></IconButton>
+                <IconButton size="lg" label={t('chart.redo')} tooltip={t('chart.redo')} disabled={session.history.future.length === 0} onClick={redo}><Redo2 className="size-3.5" /></IconButton>
+                <Button variant="outline" size="sm" onClick={() => (ops.length === 0 && !session.proposal ? endDraft(org.id) : setDiscarding(true))}>{t('common.discard')}</Button>
+                <Button size="sm" disabled={ops.length === 0} onClick={() => setReviewing(true)}>{canApply ? t('chart.reviewAndApply') : t('chart.reviewAndPropose')}</Button>
             </footer>
 
             {reviewing && (
@@ -178,13 +180,13 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
                         // Its card says so at once; the `chart_proposal` event says the same when it arrives.
                         if (session.proposal && self.memberId) noteChartProposal(org.id, { ...session.proposal, state: 'applied', decidedBy: { memberId: self.memberId, actingMode: 'direct' }, decidedAt: new Date().toISOString() })
                         endDraft(org.id)
-                        toast.success(`Applied: ${count}`)
+                        toast.success(t('chart.appliedToast', { count }))
                         // New teams are new spaces, and holders were added to others.
                         void refreshSpacesOrgs()
                     }}
                     onProposed={(spaceId) => {
                         endDraft(org.id)
-                        toast.success(`Proposed in #${shareable.find((s) => s.id === spaceId)?.name ?? 'the space'}`)
+                        toast.success(t('chart.proposedInToast', { space: shareable.find((s) => s.id === spaceId)?.name ?? t('chart.theSpaceFallback') }))
                         onOpenSpace(spaceId)
                     }} />
             )}
@@ -194,10 +196,10 @@ export function ChartDraft({ org, chart, roster, members, self, session, filter,
             <ConfirmDialog open={discarding}
                 onOpenChange={setDiscarding}
                 onConfirm={() => endDraft(org.id)}
-                title="Discard this draft?"
-                description={<>{ops.length === 0 ? 'The proposal stays open on its card.' : `${count[0]!.toUpperCase()}${count.slice(1)} will be dropped. Nothing was sent, so the chart stays as it is${session.proposal ? ', and the proposal stays open on its card' : ''}.`}</>}
-                confirmLabel="Discard"
-                cancelLabel="Keep drafting" destructive />
+                title={t('chart.discardDraftTitle')}
+                description={<>{ops.length === 0 ? t('chart.discardEmptyProposalDesc') : session.proposal ? t('chart.discardChangesProposalDesc', { changes: count }) : t('chart.discardChangesDesc', { changes: count })}</>}
+                confirmLabel={t('common.discard')}
+                cancelLabel={t('chart.keepDrafting')} destructive />
         </>
     )
 }

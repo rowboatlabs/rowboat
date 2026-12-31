@@ -61,6 +61,7 @@ import { useSpaceMembers } from '@/hooks/use-space-members'
 import { PaneHeader } from '@/components/kit/page'
 import { useConfirm } from '@/components/kit/use-confirm'
 import { useMessageActions } from './use-message-actions'
+import { useI18n } from '@/i18n'
 
 // The space's one stream: ROOT messages in order; each message's flat thread
 // lives behind its reply chip (annotation model — replying creates nothing,
@@ -158,6 +159,7 @@ export function GeneralStream({
     onAddPeople?: () => void
     onOpenFiles?: () => void
 }) {
+    const { t } = useI18n()
     const { confirm, dialog: confirmDialog } = useConfirm()
     const { member, writable } = useSpaceAccess()
     const [seed, setSeed] = useState<{ text: string; nonce: number; append?: boolean } | null>(null)
@@ -735,7 +737,7 @@ export function GeneralStream({
             if (sessionId && onOpenSession) onOpenSession(sessionId)
             else if (!sessionId) toast('No agent chat for this thread yet')
         } catch {
-            toast.error('Could not open the agent chat')
+            toast.error(t('stream.openChatFailed'))
         }
     }
 
@@ -751,7 +753,7 @@ export function GeneralStream({
             const { stopped } = await invokeSpace('spaces:stopRowboat', { orgId: org.id, spaceId: space.id, threadRootId: rootMessageId })
             if (!stopped) toast('Nothing to stop — the run already finished')
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not stop the run')
+            toast.error(err instanceof Error ? err.message : t('thread.stopRunFailed'))
         }
     }
 
@@ -792,7 +794,7 @@ export function GeneralStream({
             onOpenThread(res.message.id)
             void refreshMyThreads(org.id)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not start the session')
+            toast.error(err instanceof Error ? err.message : t('stream.startSessionFailed'))
         }
     }
     const createPoll = async (input: spaces.SpacesNewPollInput) => {
@@ -803,7 +805,7 @@ export function GeneralStream({
             markStreamRead(org.id, space.id, posted.offset, { sync: false })
             analytics.spacesMessagePosted({ kind: 'general', mentionsRowboat: false })
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not post the poll')
+            toast.error(err instanceof Error ? err.message : t('thread.postPollFailed'))
             throw err
         }
     }
@@ -1186,14 +1188,14 @@ export function GeneralStream({
         <section className="flex-1 min-w-0 min-h-0 flex flex-col">
             {confirmDialog}
             {showHeader && <PaneHeader size="split" className="gap-2.5">
-                <span className="text-base font-semibold">Messages</span>
+                <span className="text-base font-semibold">{t('tabs.messages')}</span>
                 <span className="flex-1" />
-                {stream.error && <span className="text-sm text-destructive truncate" title={stream.error}>messages unavailable</span>}
+                {stream.error && <span className="text-sm text-destructive truncate" title={stream.error}>{t('stream.messagesUnavailable')}</span>}
                 {onClose && (
                     <IconButton
                         size="sm"
-                        tooltip="Close the chat — the file takes the width"
-                        label="Close chat"
+                        tooltip={t('thread.closeChatTooltip')}
+                        label={t('thread.closeChat')}
                         onClick={onClose}
                     >
                         <X />
@@ -1201,6 +1203,7 @@ export function GeneralStream({
                 )}
             </PaneHeader>}
             <div className="relative flex-1 min-h-0 flex flex-col">
+            {!inline && <FloatingDay scrollRef={scrollRef} hidden={hasNewLine && newCount > 0 && !newJumped} />}
             <div
                 ref={scrollRef}
                 className="flex-1 min-h-0 spaces-message-list overflow-y-auto pb-1"
@@ -1257,10 +1260,10 @@ export function GeneralStream({
                 {stream.ready && !snapping && messageRows === 0 && !(space.kind === 'shared' && !space.archived) && (
                     <div className="px-2 py-6 text-base text-muted-foreground">
                         {space.kind === 'direct' && (space.participants ?? []).length === 1
-                            ? `Your notes to self — drafts, links, files for later. Only you can see this${LOCAL_RUNTIME ? ', and @rowboat-local works here too' : ''}.`
+                            ? (LOCAL_RUNTIME ? t('stream.emptySelfNotesLocal') : t('stream.emptySelfNotes'))
                             : space.kind === 'direct'
-                                ? `Private to the two of you — say hello${LOCAL_RUNTIME ? ', or @rowboat-local to ask your agent' : ''}.`
-                                : `Nothing here yet — say hello${LOCAL_RUNTIME ? ', or @rowboat-local to ask your agent' : ''}.`}
+                                ? (LOCAL_RUNTIME ? t('stream.emptyDirectLocal') : t('stream.emptyDirect'))
+                                : (LOCAL_RUNTIME ? t('stream.emptySpaceLocal') : t('stream.emptySpace'))}
                     </div>
                 )}
                 {rows}
@@ -1268,8 +1271,6 @@ export function GeneralStream({
                 <div ref={bottomRef} />
                 </div>
             </div>
-            {/* The day floats over a scrolled stream (2026-12-11); inline cards carry it in their sticky headers. */}
-            {!inline && <FloatingDay scrollRef={scrollRef} hidden={hasNewLine && newCount > 0 && !newJumped} />}
             {hasNewLine && newCount > 0 && !newJumped && (
                 <Button
                     variant="overlay"
@@ -1279,7 +1280,7 @@ export function GeneralStream({
                     className="absolute top-2 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-top-2"
                 >
                     <ArrowUp className="size-3 text-warning" />
-                    {newCount} new — jump to unread
+                    {t('thread.newJumpUnread', { count: newCount })}
                 </Button>
             )}
             {detached ? (
@@ -1293,7 +1294,7 @@ export function GeneralStream({
                     disabled={snapping}
                     className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2"
                 >
-                    {stream.newerSince ? `Jump to latest · ${stream.newerSince} new` : 'Jump to latest'}
+                    {stream.newerSince ? t('thread.jumpLatestNew', { count: stream.newerSince }) : t('thread.jumpLatest')}
                     <ArrowDown className="size-3" />
                 </Button>
             ) : awayFromBottom && (() => {
@@ -1308,7 +1309,7 @@ export function GeneralStream({
                         onClick={scrollToBottom}
                         className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-bottom-2"
                     >
-                        {unseen > 0 ? `${unseen} new ${unseen === 1 ? 'message' : 'messages'}` : 'Latest'}
+                        {unseen > 0 ? (unseen === 1 ? t('stream.newMsgOne') : t('stream.newMsgMany', { count: unseen })) : t('stream.latest')}
                         <ArrowDown className="size-3" />
                     </Button>
                 )
@@ -1335,21 +1336,21 @@ export function GeneralStream({
                     // that matters: the closest thread by name when Jev gave it
                     // real probability, a picker only when it gave none.
                     message={verdict.reason === 'new-message'
-                        ? 'Auto: new message.'
+                        ? t('stream.autoNewMessage')
                         : verdict.reason === 'no-candidates'
-                          ? 'Auto: nothing here to reply to yet.'
-                          : 'Auto: probably a new message.'}
-                    hint="Send again to post it."
+                          ? t('stream.autoNoCandidates')
+                          : t('stream.autoProbablyNew')}
+                    hint={t('stream.sendAgainHint')}
                     actions={[
-                        { label: 'Post to the stream', onClick: confirmStreamPost },
+                        { label: t('stream.postToStream'), onClick: confirmStreamPost },
                         ...(verdict.runnerUp
-                            ? [{ label: `Reply in "${shortLabel(verdict.runnerUp.label)}" instead`, onClick: () => moveDraftToThread(verdict.runnerUp!.threadRootId) }]
+                            ? [{ label: t('stream.replyInInstead', { label: shortLabel(verdict.runnerUp.label) }), onClick: () => moveDraftToThread(verdict.runnerUp!.threadRootId) }]
                             : verdict.reason !== 'no-candidates'
-                              ? [{ label: 'Pick a thread', onClick: () => setPicking(true) }]
+                              ? [{ label: t('stream.pickThread'), onClick: () => setPicking(true) }]
                               : []),
                     ]}
                     onDismiss={() => setVerdict(null)}
-                    dismissTitle="Hide this; the next send asks Auto again"
+                    dismissTitle={t('stream.autoDismissTitle')}
                     chips={tagChips}
                 />
             )}
@@ -1359,9 +1360,9 @@ export function GeneralStream({
                 // joins it below (spaces.css), so you type at the card's foot.
                 <div className="spaces-reply-header flex items-center gap-2 text-sm text-muted-foreground">
                     <CornerDownRight className="size-3.5 shrink-0" aria-hidden />
-                    <span className={cn('min-w-0 truncate text-base font-semibold text-foreground', !(targetOffscreen && targetLast) && 'flex-1')}><span className="sr-only">Replying to </span>{replyingTo ? replyingTo.label : quoteFor(replyRoot).label}</span>
+                    <span className={cn('min-w-0 truncate text-base font-semibold text-foreground', !(targetOffscreen && targetLast) && 'flex-1')}><span className="sr-only">{t('stream.replyingToSr')}</span>{replyingTo ? replyingTo.label : quoteFor(replyRoot).label}</span>
                     {targetOffscreen && targetLast && (
-                        <RowButton title="Go to the thread's latest message"
+                        <RowButton title={t('stream.goToLatestMsg')}
                             onClick={() => requestJump({ topicId: STREAM_READ_KEY, messageId: targetLast.id, offset: targetLast.offset })}
                             className="spaces-reply-jump flex min-w-0 flex-1 items-center gap-1.5 px-1.5 py-0.5">
                             <span className="min-w-0 truncate">
@@ -1376,18 +1377,18 @@ export function GeneralStream({
                             <span aria-hidden className="text-ink-faint">·</span>
                             {peopleOnly ? (
                                 <>
-                                    <span>To people only</span>
+                                    <span>{t('stream.toPeopleOnly')}</span>
                                     <TextButton variant="link" onClick={() => setPeopleOnly(false)}>
-                                        Include {followUp.displayName}
+                                        {t('stream.includeAgent', { name: followUp.displayName })}
                                     </TextButton>
                                 </>
                             ) : (
                                 <>
-                                    <span>to <span className="font-medium text-foreground">{followUp.displayName}</span></span>
+                                    <span>{t('stream.toAgentPrefix')}<span className="font-medium text-foreground">{followUp.displayName}</span></span>
                                     <IconButton
                                         size="xs"
-                                        label={`Send to people only, not ${followUp.displayName}`}
-                                        tooltip="Send to people only"
+                                        label={t('stream.sendToPeopleNot', { name: followUp.displayName })}
+                                        tooltip={t('stream.sendToPeopleTooltip')}
                                         onClick={() => setPeopleOnly(true)}
                                     >
                                         <X />
@@ -1398,12 +1399,12 @@ export function GeneralStream({
                         </span>
                     )}
                     {replyingTo ? (
-                        <IconButton size="xs" label="Cancel reply" onClick={cancelReply}>
+                        <IconButton size="xs" label={t('stream.cancelReply')} onClick={cancelReply}>
                             <X className="size-3.5" />
                         </IconButton>
                     ) : (
                         <TextButton variant="link" className="shrink-0" onClick={dismissImplicit}>
-                            New message instead
+                            {t('stream.newMessageInstead')}
                         </TextButton>
                     )}
                 </div>
@@ -1418,10 +1419,10 @@ export function GeneralStream({
                 // The placeholder just names where you're writing; @rowboat-local is typed
                 // (the Ask Rowboat chip was removed 2026-12-11).
                 placeholder={replyRoot !== undefined
-                    ? `Message ${shortLabel(replyingTo ? replyingTo.label : quoteFor(replyRoot).label)}`
+                    ? t('stream.messageTarget', { target: shortLabel(replyingTo ? replyingTo.label : quoteFor(replyRoot).label) })
                     : space.kind === 'direct'
-                      ? (isSelfDirect(space, org.memberId) ? 'Note to self' : `Message ${memberNames.get(directAvatarId(space, org.memberId)) ?? 'them'}`)
-                      : `Message #${space.name}`}
+                      ? (isSelfDirect(space, org.memberId) ? t('stream.noteToSelf') : t('stream.messageTarget', { target: memberNames.get(directAvatarId(space, org.memberId)) ?? t('stream.themFallback') }))
+                      : t('stream.messageTarget', { target: `#${space.name}` })}
                 busy={routing}
                 focusNonce={focusNonce}
                 draftKey={memoryKey}
@@ -1450,7 +1451,7 @@ export function GeneralStream({
                     await invokeSpace('spaces:schedule', {
                         orgId: org.id, spaceId: space.id, body, at: at.toISOString(), kind: 'message',
                     })
-                    toast.success(`Scheduled — sends ${formatScheduleTime(at)}`)
+                    toast.success(t('thread.scheduledToast', { time: formatScheduleTime(at) }))
                 }}
                 onCreatePoll={() => openPollRef.current?.()}
                 onType={onType}
@@ -1473,9 +1474,9 @@ export function GeneralStream({
                                 const result = await invokeSpace('spaces:createInvite', { orgId: org.id, spaceIds: [space.id] })
                                 await navigator.clipboard.writeText(result.link)
                                 analytics.spacesInviteLinkCopied()
-                                toast.success('Invite link copied to clipboard')
+                                toast.success(t('thread.inviteCopied'))
                             } catch (err) {
-                                toast.error(err instanceof Error ? err.message : 'Could not create an invite')
+                                toast.error(err instanceof Error ? err.message : t('spacesView.couldNotCreateInvite'))
                             }
                         },
                     },
@@ -1529,9 +1530,9 @@ export function GeneralStream({
                                 await invokeSpace('spaces:schedule', {
                                     orgId: org.id, spaceId: space.id, body: parsed.text, at: parsed.at.toISOString(), kind: 'reminder',
                                 })
-                                toast.success(`Reminder set for ${formatScheduleTime(parsed.at)}`)
+                                toast.success(t('thread.reminderSetToast', { time: formatScheduleTime(parsed.at) }))
                             } catch (err) {
-                                toast.error(err instanceof Error ? err.message : 'Could not set the reminder')
+                                toast.error(err instanceof Error ? err.message : t('thread.reminderFailed'))
                             }
                         },
                     }] : []),
@@ -1542,7 +1543,7 @@ export function GeneralStream({
                             const state = getSpaceReadState(org.id, space.id)
                             markStreamRead(org.id, space.id, Math.max(state?.head ?? 0, newestSettledOffset()))
                             for (const [root, t] of state?.threads ?? []) if (t.following) markThreadRead(org.id, space.id, root, t.lastReplyOffset)
-                            toast.success('Marked read')
+                            toast.success(t('stream.markedRead'))
                         },
                     },
                 ]}

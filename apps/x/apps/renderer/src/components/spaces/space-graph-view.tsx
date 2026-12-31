@@ -15,6 +15,7 @@ import {
 } from '@/lib/space-graph-model'
 import { cn } from '@/lib/utils'
 import { EmptyState, ErrorState, LoadingState, Page, PageColumn, SectionTitle, Spinner } from '@/components/kit/page'
+import { getIntlLocale, t, useI18n } from '@/i18n'
 
 // The space graph (2026-11-12, harbor spec §8 Space graph): what a space's
 // threads are about, as a map to look through. The server sends facts; the
@@ -29,9 +30,34 @@ import { EmptyState, ErrorState, LoadingState, Page, PageColumn, SectionTitle, S
 // and a card lists them. Why an edge weighs what it does is no longer shown;
 // it was for tuning the graph, not for reading it.
 
-const TYPE_LABEL: Record<DrawnType, string> = { topic: 'Topics', person: 'People', agent: 'Agents', reference: 'PRs and issues' }
-const TYPE_ONE: Record<GraphNodeType, string> = { person: 'Person', agent: 'Agent', topic: 'Topic', reference: 'PR or issue', code: 'Code identifier', thread: 'Thread' }
-const CATEGORY: Record<string, string> = { external_product: 'outside product', own_component: 'own component', feature: 'feature', practice: 'team practice', technology: 'technology' }
+function typeLabel(type: DrawnType): string {
+    switch (type) {
+        case 'topic': return t('graph.typeTopics')
+        case 'person': return t('sidebar.people')
+        case 'agent': return t('sidebar.agents')
+        case 'reference': return t('graph.typePrsIssues')
+    }
+}
+function typeOne(type: GraphNodeType): string {
+    switch (type) {
+        case 'person': return t('search.person')
+        case 'agent': return t('graph.oneAgent')
+        case 'topic': return t('graph.oneTopic')
+        case 'reference': return t('graph.onePrIssue')
+        case 'code': return t('graph.oneCodeId')
+        case 'thread': return t('spacesView.threadRegion')
+    }
+}
+function categoryLabel(cat: string): string {
+    switch (cat) {
+        case 'external_product': return t('graph.catExternal')
+        case 'own_component': return t('graph.catOwnComponent')
+        case 'feature': return t('graph.catFeature')
+        case 'practice': return t('graph.catPractice')
+        case 'technology': return t('graph.catTechnology')
+        default: return cat
+    }
+}
 /** While threads wait to be judged the view asks again, so a new graph fills in as it is built. */
 const POLL_MS = 5_000
 /** A node's radius: a floor for its type, and what the heaviest of its type adds. */
@@ -56,8 +82,8 @@ interface ForceGraphApi {
     _destructor(): void
 }
 const endId = (end: string | SimNode): string => (typeof end === 'string' ? end : end.id)
-const dateOf = (iso: string): string => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-const count = (n: number, one: string): string => `${n} ${n === 1 ? one : `${one}s`}`
+const dateOf = (iso: string): string => new Date(iso).toLocaleDateString(getIntlLocale(), { month: 'short', day: 'numeric' })
+const threadCount = (n: number): string => (n === 1 ? t('graph.threadOne', { count: n }) : t('graph.threadsCount', { count: n }))
 
 function Dot({ type }: { type: GraphNodeType }) {
     return <span aria-hidden="true" className="space-graph-dot" style={{ background: `var(--graph-${type})` }} />
@@ -82,12 +108,14 @@ export function SpaceGraphView({ orgId, space, members, selfId, admin, refreshTi
     onOpenThread: (rootMessageId: string) => void
     onOpenSettings: () => void
 }) {
+    const { t: tr } = useI18n()
+    const modes: readonly { value: Mode; label: string }[] = [{ value: 'team', label: tr('graph.modeTeam') }, { value: 'topics', label: tr('graph.modeTopics') }]
     const [mode, setMode] = useState<Mode>('team')
-    const switcher = <Segmented label="Graph of" size="sm" value={mode} onChange={setMode} options={MODES} />
+    const switcher = <Segmented label={tr('graph.graphOf')} size="sm" value={mode} onChange={setMode} options={modes} />
     // A tab of the space, so the page every tab is (2026-12-10, "pages look the
     // same"): the title in the column, the graph edge to edge under it.
-    return <Page title="Graph" className="space-graph text-sm" body="bleed"
-        description="Who asks whom for what here, and what the conversations are about.">
+    return <Page title={tr('tabs.graph')} className="space-graph text-sm" body="bleed"
+        description={tr('graph.pageDesc')}>
         {mode === 'team'
             ? <SpaceTeamView orgId={orgId} space={space} members={members} selfId={selfId} refreshTick={refreshTick} onOpenThread={onOpenThread} switcher={switcher} />
             : <TopicsView orgId={orgId} space={space} members={members} admin={admin} refreshTick={refreshTick} onOpenThread={onOpenThread} onOpenSettings={onOpenSettings} switcher={switcher} />}
@@ -104,6 +132,7 @@ function TopicsView({ orgId, space, members, admin, refreshTick, onOpenThread, o
     onOpenSettings: () => void
     switcher: ReactNode
 }) {
+    const { t: tr } = useI18n()
     const [graph, setGraph] = useState<spaces.SpaceGraph | null>(null)
     const [error, setError] = useState<string | null>(null)
 
@@ -112,7 +141,7 @@ function TopicsView({ orgId, space, members, admin, refreshTick, onOpenThread, o
         let current = true
         invokeSpace('spaces:getSpaceGraph', { orgId, spaceId: space.id }).then(
             (next) => { if (current) { setGraph(next); setError(null) } },
-            (err: unknown) => { if (current) setError(err instanceof Error ? err.message : 'Could not load the graph') },
+            (err: unknown) => { if (current) setError(err instanceof Error ? err.message : tr('graph.loadFailed')) },
         )
         return () => { current = false }
     }, [orgId, space.id, space.graph, refreshTick, reload])
@@ -126,13 +155,13 @@ function TopicsView({ orgId, space, members, admin, refreshTick, onOpenThread, o
     const roster = useMemo(() => new Map(members.map((m) => [m.id, m.kind === 'agent' ? 'agent' as const : 'person' as const])), [members])
     const model = useMemo(() => (graph && graph.status === 'ready' ? buildGraphModel(graph, GRAPH_SETTINGS, roster) : null), [graph, roster])
 
-    if (error && !graph) return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><ErrorState title="Could not load the graph" onRetry={() => setReload((n) => n + 1)}>{error}</ErrorState></PageColumn></>
+    if (error && !graph) return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><ErrorState title={tr('graph.loadFailed')} onRetry={() => setReload((n) => n + 1)}>{error}</ErrorState></PageColumn></>
     if (!graph) return <><GraphBar switcher={switcher} /><LoadingState align="center" className="flex-1 justify-center" /></>
-    if (graph.status === 'unavailable') return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><EmptyState icon={<Network />} title="The graph is not available on this server">It needs Jev, the model that judges what each thread is about, and this server has no key for it.</EmptyState></PageColumn></>
+    if (graph.status === 'unavailable') return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><EmptyState icon={<Network />} title={tr('graph.unavailableTitle')}>{tr('graph.unavailableBody')}</EmptyState></PageColumn></>
     if (graph.status === 'off') return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start">
-        <EmptyState icon={<Network />} title="The graph is off for this space" action={admin && <Button variant="outline" onClick={onOpenSettings}>Open Space settings</Button>}>{admin ? 'Turning it on sends this space’s messages to Jev, a decision model, to work out what each thread is about.' : 'An admin of this space can turn it on in Space settings.'}</EmptyState>
+        <EmptyState icon={<Network />} title={tr('graph.offTitle')} action={admin && <Button variant="outline" onClick={onOpenSettings}>{tr('graph.openSpaceSettings')}</Button>}>{admin ? tr('graph.offBodyAdmin') : tr('graph.offBodyMember')}</EmptyState>
     </PageColumn></>
-    if (graph.status === 'building' || !model) return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><EmptyState icon={<Spinner />} title="Building the graph">{graph.pending > 0 ? `${graph.pending} threads to read. Recent ones come first, and a thread is read once it has been quiet for ten minutes.` : 'Reading this space’s threads.'}</EmptyState></PageColumn></>
+    if (graph.status === 'building' || !model) return <><GraphBar switcher={switcher} /><PageColumn className="flex flex-1 items-start"><EmptyState icon={<Spinner />} title={tr('graph.buildingTitle')}>{graph.pending > 0 ? tr('graph.buildingPending', { count: graph.pending }) : tr('graph.buildingReading')}</EmptyState></PageColumn></>
 
     return <GraphMap model={model} pending={graph.pending} onOpenThread={onOpenThread} switcher={switcher} />
 }
@@ -143,6 +172,7 @@ function TopicsView({ orgId, space, members, admin, refreshTick, onOpenThread, o
 interface Lit { only: DrawnType | null; found: ReadonlySet<string> | null }
 
 function GraphMap({ model, pending, onOpenThread, switcher }: { model: GraphModel; pending: number; onOpenThread: (rootMessageId: string) => void; switcher: ReactNode }) {
+    const { t: tr } = useI18n()
     const [picked, setPicked] = useState<string | null>(null)
     const [only, setOnly] = useState<DrawnType | null>(null)
     const [query, setQuery] = useState('')
@@ -163,7 +193,7 @@ function GraphMap({ model, pending, onOpenThread, switcher }: { model: GraphMode
 
     return <>
         <GraphBar switcher={switcher}>
-            <span className="text-muted-foreground">{[drawn.nodes.length < drawn.total ? `The ${drawn.nodes.length} strongest of ${drawn.total}. Search finds the rest.` : '', pending > 0 ? `${count(pending, 'thread')} still to read.` : ''].filter(Boolean).join(' ')}</span>
+            <span className="text-muted-foreground">{[drawn.nodes.length < drawn.total ? tr('graph.strongestOf', { shown: drawn.nodes.length, total: drawn.total }) : '', pending > 0 ? tr('graph.stillToRead', { threads: threadCount(pending) }) : ''].filter(Boolean).join(' ')}</span>
         </GraphBar>
         <div className="relative flex min-h-0 flex-1">
         {/* The canvas ends where an open card begins, so what a pick lights is framed beside the card, not under it. */}
@@ -171,24 +201,24 @@ function GraphMap({ model, pending, onOpenThread, switcher }: { model: GraphMode
             <GraphCanvas drawn={drawn} model={model} picked={shown} lit={lit} onPick={pick} tip={tip} setTip={setTip} />
         </div>
         <div className="pointer-events-none absolute bottom-3 right-3 top-3 flex w-72 flex-col items-end gap-2">
-            <Card variant="floating" size="sm" aria-label="Show only" className="pointer-events-auto w-44">
-                <div className="mb-1 text-sm text-muted-foreground">Show only</div>
+            <Card variant="floating" size="sm" aria-label={tr('graph.showOnly')} className="pointer-events-auto w-44">
+                <div className="mb-1 text-sm text-muted-foreground">{tr('graph.showOnly')}</div>
                 {types.map((type) => <RowButton key={type} aria-pressed={only === type} selected={only === type} onClick={() => setOnly(only === type ? null : type)} className="flex items-center gap-2 px-1.5 py-1">
-                    <Dot type={type} /><span className="truncate">{TYPE_LABEL[type]}</span><X className={cn('ml-auto size-3 text-muted-foreground', only !== type && 'invisible')} />
+                    <Dot type={type} /><span className="truncate">{typeLabel(type)}</span><X className={cn('ml-auto size-3 text-muted-foreground', only !== type && 'invisible')} />
                 </RowButton>)}
             </Card>
             {shown !== null && <NodeCard key={shown} model={model} id={shown} onPick={pick} onOpenThread={onOpenThread} />}
         </div>
         <div className="absolute bottom-3 left-1/2 w-72 max-w-[calc(100%-120px)] -translate-x-1/2">
             {/* Exception (kit/command): a combobox over the search field; the field keeps focus and drives it with the arrow keys. */}
-            {query.trim() !== '' && <Card variant="floating" size="none" id="space-graph-results" role="listbox" aria-label="Search results" className="mb-1 p-1">
+            {query.trim() !== '' && <Card variant="floating" size="none" id="space-graph-results" role="listbox" aria-label={tr('graph.searchResultsAria')} className="mb-1 p-1">
                 {results.length === 0
-                    ? <p className="px-2 py-1 text-muted-foreground">Nothing in the graph by that name.</p>
+                    ? <p className="px-2 py-1 text-muted-foreground">{tr('graph.noGraphMatch')}</p>
                     : results.map((id, i) => <RowButton key={id} id={`space-graph-result-${i}`} role="option" aria-selected={i === active} selected={i === active} tabIndex={-1} onMouseEnter={() => setActive(i)} onClick={() => choose(id)} className="flex items-center gap-2 px-2 py-1">
-                        <Dot type={model.typeOf(id)} /><span className="min-w-0 flex-1 truncate">{labelOf(model, id)}</span><span className="shrink-0 text-muted-foreground">{TYPE_ONE[model.typeOf(id)]}</span>
+                        <Dot type={model.typeOf(id)} /><span className="min-w-0 flex-1 truncate">{labelOf(model, id)}</span><span className="shrink-0 text-muted-foreground">{typeOne(model.typeOf(id))}</span>
                     </RowButton>)}
             </Card>}
-            <SearchField value={query} onChange={(e) => search(e.target.value)} onClear={() => search('')} placeholder="Search the graph…" className="bg-raised shadow-md"
+            <SearchField value={query} onChange={(e) => search(e.target.value)} onClear={() => search('')} placeholder={tr('graph.searchPlaceholder')} className="bg-raised shadow-md"
                 role="combobox" aria-expanded={query.trim() !== ''} aria-controls="space-graph-results" aria-activedescendant={results.length > 0 && query.trim() !== '' ? `space-graph-result-${active}` : undefined}
                 onKeyDown={(e) => {
                     if (results.length === 0) return
@@ -297,9 +327,9 @@ function GraphCanvas({ drawn, model, picked, lit, onPick, tip, setTip }: {
             ctx.globalAlpha = 1
         }
         const nodeTip = (n: SimNode): ReactNode => <><div className="font-medium">{n.label}</div>
-            <div className="text-sm text-muted-foreground">{TYPE_ONE[n.type]} · {count((live.current.model.byNode.get(n.id) ?? []).length, 'thread')}</div></>
-        const linkTip = (l: SimLink): ReactNode => <><div className="font-medium">{labelOf(live.current.model, endId(l.source))} and {labelOf(live.current.model, endId(l.target))}</div>
-            <div className="text-sm text-muted-foreground">Share {count(l.threads, 'thread')}</div></>
+            <div className="text-sm text-muted-foreground">{typeOne(n.type)} · {threadCount((live.current.model.byNode.get(n.id) ?? []).length)}</div></>
+        const linkTip = (l: SimLink): ReactNode => <><div className="font-medium">{t('graph.linkAnd', { a: labelOf(live.current.model, endId(l.source)), b: labelOf(live.current.model, endId(l.target)) })}</div>
+            <div className="text-sm text-muted-foreground">{t('graph.shareThreads', { threads: threadCount(l.threads) })}</div></>
         void import('force-graph').then(({ default: ForceGraph }) => {
             if (disposed) return
             // eslint-disable-next-line @typescript-eslint/no-explicit-any -- force-graph's builder types do not survive a custom node shape; the calls below are its documented API
@@ -391,9 +421,9 @@ function GraphCanvas({ drawn, model, picked, lit, onPick, tip, setTip }: {
         <div ref={mount} className="absolute inset-0" />
         {tip && <Card variant="floating" size="none" role="tooltip" className="pointer-events-none absolute z-10 max-w-72 px-3 py-2" style={{ left: tip.x, top: tip.y }}>{tip.body}</Card>}
         <div className="absolute bottom-3 left-3 flex flex-col gap-1">
-            <IconButton variant="outline" size="lg" label="Zoom in" onClick={() => zoomBy(1.5)}><Plus className="size-3.5" /></IconButton>
-            <IconButton variant="outline" size="lg" label="Zoom out" onClick={() => zoomBy(1 / 1.5)}><Minus className="size-3.5" /></IconButton>
-            <IconButton variant="outline" size="lg" label="Fit the graph" onClick={() => frame(500)}><Maximize2 className="size-3.5" /></IconButton>
+            <IconButton variant="outline" size="lg" label={t('graph.zoomIn')} onClick={() => zoomBy(1.5)}><Plus className="size-3.5" /></IconButton>
+            <IconButton variant="outline" size="lg" label={t('graph.zoomOut')} onClick={() => zoomBy(1 / 1.5)}><Minus className="size-3.5" /></IconButton>
+            <IconButton variant="outline" size="lg" label={t('graph.fitGraph')} onClick={() => frame(500)}><Maximize2 className="size-3.5" /></IconButton>
         </div>
     </div>
 }
@@ -405,6 +435,7 @@ function NodeCard({ model, id, onPick, onOpenThread }: { model: GraphModel; id: 
     const entity = model.entities.get(id)
     const type = model.typeOf(id)
     const member = type === 'person' || type === 'agent'
+    const { t: tr } = useI18n()
     const partners = useMemo(() => partnersOf(model, id), [model, id])
     // A topic's threads by what they weigh; a person's by when, since "what are they on now" is the question.
     const threads = useMemo(() => [...(model.byNode.get(id) ?? [])].sort((a, b) => (member ? Date.parse(b.thread.lastAt) - Date.parse(a.thread.lastAt) : b.weight - a.weight)), [model, id, member])
@@ -413,18 +444,18 @@ function NodeCard({ model, id, onPick, onOpenThread }: { model: GraphModel; id: 
     const partnerRow = (p: Partner) => <RowButton key={p.id} onClick={() => onPick(p.id)} className={cn(CARD_ROW, 'flex items-center gap-2')}>
         <Dot type={p.type} /><span className="min-w-0 flex-1 truncate" title={labelOf(model, p.id)}>{labelOf(model, p.id)}</span>
     </RowButton>
-    const people = <CardRows title={type === 'topic' ? 'Who works on it' : member ? 'Works with' : 'Who worked on it'} items={of('person', 'agent')} row={partnerRow} />
-    const topics = <CardRows title={member ? 'Works on' : type === 'topic' ? 'Comes up with' : 'About'} items={of('topic')} row={partnerRow} />
-    const references = <CardRows title="PRs and issues" items={of('reference')} row={partnerRow} />
-    const threadRows = <CardRows title={member ? 'Recent threads' : 'Threads'} items={threads} row={(e) => <RowButton key={e.threadId} onClick={() => onOpenThread(e.thread.rootMessageId)} title="Open the thread" className={cn(CARD_ROW, 'flex items-baseline gap-2')}>
+    const people = <CardRows title={type === 'topic' ? tr('graph.whoWorksOnIt') : member ? tr('graph.worksWith') : tr('graph.whoWorkedOnIt')} items={of('person', 'agent')} row={partnerRow} />
+    const topics = <CardRows title={member ? tr('graph.worksOn') : type === 'topic' ? tr('graph.comesUpWith') : tr('graph.about')} items={of('topic')} row={partnerRow} />
+    const references = <CardRows title={tr('graph.typePrsIssues')} items={of('reference')} row={partnerRow} />
+    const threadRows = <CardRows title={member ? tr('search.recentThreads') : tr('tabs.threads')} items={threads} row={(e) => <RowButton key={e.threadId} onClick={() => onOpenThread(e.thread.rootMessageId)} title={tr('team.openTheThread')} className={cn(CARD_ROW, 'flex items-baseline gap-2')}>
         <span className="line-clamp-2 min-w-0 flex-1 break-words">{e.thread.title}</span><Badge variant="outline" size="md" pill>{e.thread.kind}</Badge>
     </RowButton>} />
     return <Card variant="floating" size="md" aria-label={entity?.label ?? id} className="pointer-events-auto relative min-h-0 w-full overflow-y-auto">
-        <IconButton label="Close" size="sm" className="absolute right-2 top-2" onClick={() => onPick(null)}><X className="size-3.5" /></IconButton>
+        <IconButton label={tr('common.close')} size="sm" className="absolute right-2 top-2" onClick={() => onPick(null)}><X className="size-3.5" /></IconButton>
         <div className="flex items-center gap-2 pr-6"><Dot type={type} /><SectionTitle className="min-w-0 break-words">{entity?.label ?? id}</SectionTitle></div>
-        <p className="mt-0.5 text-sm text-muted-foreground">{TYPE_ONE[type]}{entity?.category ? ` · ${CATEGORY[entity.category] ?? entity.category}` : ''} · {count(threads.length, 'thread')}{latest > 0 ? ` · latest ${dateOf(new Date(latest).toISOString())}` : ''}</p>
-        {entity && entity.aliases.length > 0 && <p className="text-sm text-muted-foreground">Also “{entity.aliases.join('”, “')}”</p>}
-        {entity?.url && <a href={entity.url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-base text-link hover:underline">Open on GitHub</a>}
+        <p className="mt-0.5 text-sm text-muted-foreground">{typeOne(type)}{entity?.category ? ` · ${categoryLabel(entity.category)}` : ''} · {threadCount(threads.length)}{latest > 0 ? tr('graph.latestDate', { date: dateOf(new Date(latest).toISOString()) }) : ''}</p>
+        {entity && entity.aliases.length > 0 && <p className="text-sm text-muted-foreground">{tr('graph.alsoAliases', { aliases: entity.aliases.join('”、“') })}</p>}
+        {entity?.url && <a href={entity.url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-base text-link hover:underline">{tr('graph.openOnGithub')}</a>}
         {member ? <>{topics}{threadRows}{references}{people}</> : type === 'topic' ? <>{people}{threadRows}{references}{topics}</> : <>{threadRows}{topics}{people}</>}
     </Card>
 }

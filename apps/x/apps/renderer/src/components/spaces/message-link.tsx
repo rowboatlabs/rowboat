@@ -9,6 +9,7 @@ import { SpaceNavContext, SpaceRefsContext } from '@/components/spaces/space-nav
 import { findSpace, useSpacesOrgs } from '@/hooks/use-spaces'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import { cn } from '@/lib/utils'
+import { t } from '@/i18n'
 
 // Message links read the way Slack reads them (2026-12-11, Ramnique in
 // rowboat: a pasted link showed only "message"): the link is a chip saying
@@ -86,7 +87,7 @@ export function MessageLinkChip({ orgAddress, spaceId, messageId, children, labe
     const text = own ?? (facts ? messageLinkLabel(facts.author, facts.place) : 'message')
     if (!orgId || !nav?.onOpenMessage) {
         return (
-            <span title="Not available to you" className={cn(CHIP, 'text-muted-foreground underline decoration-dotted underline-offset-2')}>
+            <span title={t('messageLink.unavailable')} className={cn(CHIP, 'text-muted-foreground underline decoration-dotted underline-offset-2')}>
                 <MessageSquare className="size-3 shrink-0 self-center" />
                 <span className="truncate">{own ?? children ?? 'message'}</span>
             </span>
@@ -97,7 +98,7 @@ export function MessageLinkChip({ orgAddress, spaceId, messageId, children, labe
         <Pressable
             type="button"
             onClick={() => nav.onOpenMessage?.(orgId, spaceId, messageId)}
-            title="Go to message"
+            title={t('messageLink.goTo')}
             className={cn(CHIP, 'cursor-pointer rounded-xs bg-[var(--stream-mention-wash)] px-[3px] py-px font-medium text-[var(--stream-link)] hover:brightness-95 dark:hover:brightness-110')}
         >
             <MessageSquare className="size-3 shrink-0 self-center" />
@@ -144,7 +145,7 @@ function MessageLinkCard({ orgAddress, spaceId, messageId }: { orgAddress: strin
     const frame = 'mt-2 flex w-full max-w-[560px] flex-col rounded-xl border border-border bg-background px-3.5 py-3 no-underline'
     return open ? (
         // Exception (kit/button): a quoted message, the whole card opens it, as Slack's does.
-        <Pressable type="button" onClick={open} title="Go to message" data-message-link-card className={cn(frame, 'cursor-pointer transition-colors hover:bg-accent/40')}>{body}</Pressable>
+        <Pressable type="button" onClick={open} title={t('messageLink.goTo')} data-message-link-card className={cn(frame, 'cursor-pointer transition-colors hover:bg-accent/40')}>{body}</Pressable>
     ) : (
         <div data-message-link-card className={frame}>{body}</div>
     )

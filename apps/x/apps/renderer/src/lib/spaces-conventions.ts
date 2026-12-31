@@ -1,5 +1,6 @@
 import type { spaces } from '@x/shared'
 import { isHuddleWarm } from '@x/spaces-client/dist/huddle-ask.js'
+import { getIntlLocale, t } from '@/i18n'
 
 // Chat conventions under the annotation model (spec §7, 2026-09-01): one
 // stream of root messages per space, flat threads behind reply chips
@@ -55,8 +56,8 @@ export function withArchived(root: spaces.Message, archived: boolean): spaces.Me
 
 /** A plain thread's archive action: a session ends and reopens (2026-11-05); any other thread archives. */
 export function sessionArchiveLabel(root: spaces.Message): string {
-    if (root.session) return root.archived ? 'Reopen session' : 'End session'
-    return root.archived ? 'Unarchive' : 'Archive'
+    if (root.session) return root.archived ? t('conventions.reopenSession') : t('conventions.endSession')
+    return root.archived ? t('common.unarchive') : t('common.archive')
 }
 
 /** A root with its session mark set, retitled or cleared (harbor setSession, 2026-11-05). */
@@ -184,12 +185,12 @@ export function dayKey(iso: string): string {
 
 export function formatDayLabel(iso: string, now: Date = new Date()): string {
     const d = new Date(iso)
-    if (d.toDateString() === now.toDateString()) return 'Today'
+    if (d.toDateString() === now.toDateString()) return t('time.today')
     const y = new Date(now)
     y.setDate(now.getDate() - 1)
-    if (d.toDateString() === y.toDateString()) return 'Yesterday'
+    if (d.toDateString() === y.toDateString()) return t('time.yesterday')
     const sameYear = d.getFullYear() === now.getFullYear()
-    return d.toLocaleDateString([], sameYear ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
+    return d.toLocaleDateString(getIntlLocale(), sameYear ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 // ---------------------------------------------------------------------------

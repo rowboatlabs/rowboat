@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 import { DialogContent as ShadcnDialogContent } from '@/components/ui/dialog'
 import { IconButton } from '@/components/kit/button'
 import { cn } from '@/lib/utils'
+import { t } from '@/i18n'
 
 // The parts of shadcn's dialog the app uses (DESIGN_LANGUAGE.md, "The kit").
 export {
@@ -58,7 +59,7 @@ export function DialogContent({ showCloseButton = true, size = 'md', className, 
             {children}
             {showCloseButton && (
                 <DialogPrimitive.Close asChild>
-                    <IconButton label="Close" className="absolute top-2.5 right-2.5">
+                    <IconButton label={t('common.close')} className="absolute top-2.5 right-2.5">
                         <X />
                     </IconButton>
                 </DialogPrimitive.Close>

@@ -1,6 +1,7 @@
 import type { spaces } from '@x/shared'
 import type { OrgWithSpaces } from '@/hooks/use-spaces'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
+import { t } from '@/i18n'
 
 // Direct messages are spaces of kind 'direct' (contract 2026-09-07): the same
 // container with a fixed two-member roster and a placeholder name. Everything
@@ -33,8 +34,8 @@ export function selfDirectRefused(err: unknown): boolean {
 
 /** The user-facing reason a self-DM could not be opened. */
 export function selfDirectFailureMessage(orgName: string, err: unknown): string {
-    if (selfDirectRefused(err)) return `Notes to self need a newer server — ${orgName} hasn't been updated yet`
-    return err instanceof Error ? err.message : 'Could not open your notes'
+    if (selfDirectRefused(err)) return t('direct.notesNeedNewerServer', { org: orgName })
+    return err instanceof Error ? err.message : t('direct.openNotesFailed')
 }
 
 /** Your self-DM: a direct space whose only participant is you (2026-09-08). */
@@ -57,16 +58,16 @@ export function directAvatarId(space: spaces.Space, selfId: string): string {
 export function directLabel(space: spaces.Space, members: readonly spaces.Member[], selfId: string): string {
     if (isSelfDirect(space, selfId)) {
         const me = members.find((m) => m.id === selfId)
-        return me ? `${me.displayName} (you)` : SELF_DIRECT_LABEL
+        return me ? `${me.displayName}${t('common.youSuffix')}` : t('common.you')
     }
     const other = otherParticipant(space, selfId)
-    if (!other) return 'Direct message'
+    if (!other) return t('direct.fallbackName')
     return members.find((m) => m.id === other)?.displayName ?? other
 }
 
 /** What to call a space wherever it is named: its name, or for a DM the other person (from the orgs store). */
 export function spaceDisplayName(org: Pick<OrgWithSpaces, 'directLabels'>, space: spaces.Space): string {
-    return space.kind === 'direct' ? (org.directLabels[space.id] ?? 'Direct message') : space.name
+    return space.kind === 'direct' ? (org.directLabels[space.id] ?? t('direct.fallbackName')) : space.name
 }
 
 /**
@@ -76,8 +77,8 @@ export function spaceDisplayName(org: Pick<OrgWithSpaces, 'directLabels'>, space
  * org (2026-10-19, `Member.removedAt`).
  */
 export function memberLabel(member: Pick<spaces.Member, 'displayName' | 'deactivatedAt' | 'removedAt'>): string {
-    if (member.deactivatedAt) return `${member.displayName} (deactivated)`
-    if (member.removedAt) return `${member.displayName} (removed)`
+    if (member.deactivatedAt) return t('direct.memberDeactivated', { name: member.displayName })
+    if (member.removedAt) return t('direct.memberRemoved', { name: member.displayName })
     return member.displayName
 }
 

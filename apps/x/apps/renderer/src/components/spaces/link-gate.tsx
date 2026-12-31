@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/kit/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/kit/dialog'
 import { isTrustedDomain, linkDomain, trustDomain } from '@/lib/trusted-domains'
+import { useI18n } from '@/i18n'
 
 /**
  * A hostname short enough to label a button with. Tunnel and preview hosts
@@ -22,6 +23,7 @@ function shortDomain(domain: string): string {
  * isn't http(s), which renders inert.
  */
 export function useLinkGate(href: string): { open: (() => void) | null; gate: ReactNode } {
+    const { t } = useI18n()
     const [confirming, setConfirming] = useState(false)
     const cancelRef = useRef<HTMLButtonElement>(null)
     const domain = linkDomain(href)
@@ -36,12 +38,12 @@ export function useLinkGate(href: string): { open: (() => void) | null; gate: Re
                 // not mean "trust this domain forever".
                 onOpenAutoFocus={(e) => { e.preventDefault(); cancelRef.current?.focus() }}
             >
-                <DialogTitle>Leaving Rowboat</DialogTitle>
+                <DialogTitle>{t('linkGate.title')}</DialogTitle>
                 {/* min-w-0 throughout: these are grid children, which
                     size to their content by default and would push a
                     long hostname straight through the card's edge. */}
                 <div className="min-w-0 text-base text-muted-foreground">
-                    This link opens in your browser:
+                    {t('linkGate.desc')}
                     <div className="mt-2 max-h-24 overflow-y-auto break-all rounded-md bg-muted px-2 py-1.5 font-mono text-sm text-foreground">{href}</div>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
@@ -53,16 +55,16 @@ export function useLinkGate(href: string): { open: (() => void) | null; gate: Re
                         size="sm"
                         className="mr-auto min-w-0 max-w-full"
                         tooltip={domain}
-                        aria-label={`Trust ${domain}`}
+                        aria-label={t('linkGate.trustDomain', { domain })}
                         onClick={() => { trustDomain(domain); setConfirming(false); go() }}
                     >
-                        <span className="min-w-0 truncate">Trust {shortDomain(domain)}</span>
+                        <span className="min-w-0 truncate">{t('linkGate.trustDomain', { domain: shortDomain(domain) })}</span>
                     </Button>
                     {/* Grouped so the answer to the dialog never splits
                         across lines when the trust control wraps. */}
                     <div className="flex shrink-0 items-center gap-2">
-                        <Button ref={cancelRef} variant="outline" size="sm" onClick={() => setConfirming(false)}>Cancel</Button>
-                        <Button size="sm" onClick={() => { setConfirming(false); go() }}>Open link</Button>
+                        <Button ref={cancelRef} variant="outline" size="sm" onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
+                        <Button size="sm" onClick={() => { setConfirming(false); go() }}>{t('linkGate.openLink')}</Button>
                     </div>
                 </div>
             </DialogContent>

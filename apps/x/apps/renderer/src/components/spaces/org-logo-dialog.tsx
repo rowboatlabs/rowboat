@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { Button } from '@/components/kit/button'
-import { Input } from '@/components/kit/input'
 import { OrgMonogram } from '@/components/spaces/atoms'
 import { setOrgLogoUrl, useOrgLogo, useOrgLogoUrl } from '@/hooks/use-org-logo'
 import { ImageCropDialog } from './image-crop-dialog'
 import { IMAGE_TYPES, type CroppedImage } from '@/lib/image-crop'
+import { useI18n } from '@/i18n'
 
 // The org's logo, for its admins (2026-12-07, Harbor policy.canSetOrgLogo):
 // choose a picture, crop it square, save; or remove it and go back to the
@@ -16,14 +16,18 @@ export function OrgLogoDialog({ org, onClose }: { org: { id: string; name: strin
     const current = useOrgLogo(org.id)
     const hasLogo = Boolean(useOrgLogoUrl(org.id))
     // undefined: unchanged; null: remove; an image: the new logo.
+    const { t } = useI18n()
     const [next, setNext] = useState<CroppedImage | null>()
     const [cropping, setCropping] = useState<File>()
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState('')
+    const [pickedName, setPickedName] = useState<string | null>(null)
+    const fileInputRef = useRef<HTMLInputElement>(null)
     const pick = (file?: File) => {
         if (!file) return
         setError('')
-        if (!IMAGE_TYPES.includes(file.type)) { setError('Choose a PNG, JPEG, WebP, or GIF image.'); return }
+        if (!IMAGE_TYPES.includes(file.type)) { setError(t('orgLogo.invalidType')); return }
+        setPickedName(file.name)
         setCropping(file)
     }
     const save = async () => {
@@ -40,28 +44,35 @@ export function OrgLogoDialog({ org, onClose }: { org: { id: string; name: strin
             }
             onClose()
         } catch (err) {
-            setError(`Could not update the logo. ${err instanceof Error ? err.message : 'Please try again.'}`)
+            setError(t('orgLogo.updateFailed', { msg: err instanceof Error ? err.message : t('orgLogo.tryAgainPeriod') }))
         } finally { setSaving(false) }
     }
     const preview = next === null ? undefined : next?.preview ?? current
     const busy = saving || cropping !== undefined
     return <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
         <DialogContent>
-            <DialogHeader><DialogTitle>Organization logo</DialogTitle><DialogDescription>Everyone in {org.name} sees this.</DialogDescription></DialogHeader>
+            <DialogHeader><DialogTitle>{t('orgLogo.title')}</DialogTitle><DialogDescription>{t('orgLogo.desc', { org: org.name })}</DialogDescription></DialogHeader>
             {error && <p role="alert" className="text-base text-destructive">{error}</p>}
             <fieldset disabled={busy} className="flex items-center gap-4 disabled:opacity-60">
-                {preview ? <img src={preview} alt="Logo preview" className="size-20 shrink-0 rounded-2xl object-cover" /> : <OrgMonogram org={{ name: org.name, address: org.address }} size="xl" className="size-20" />}
+                {preview ? <img src={preview} alt={t('orgLogo.previewAlt')} className="size-20 shrink-0 rounded-2xl object-cover" /> : <OrgMonogram org={{ name: org.name, address: org.address }} size="xl" className="size-20" />}
                 <div className="space-y-2">
-                    <label className="block text-base font-medium">Logo<Input aria-label="Logo" type="file" accept={IMAGE_TYPES.join(',')} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} /></label>
-                    <p className="text-sm text-muted-foreground">PNG, JPEG, WebP, or GIF. You can crop it to a square.</p>
-                    {(next || (next !== null && hasLogo)) && <Button type="button" variant="ghost" size="sm" onClick={() => setNext(null)}>Remove logo</Button>}
+                    <div className="space-y-1.5">
+                        <span className="block text-base font-medium">{t('orgLogo.label')}</span>
+                        <input ref={fileInputRef} aria-label={t('orgLogo.label')} type="file" accept={IMAGE_TYPES.join(',')} className="sr-only" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
+                        <div className="flex items-center gap-3">
+                            <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>{t('orgLogo.chooseFile')}</Button>
+                            <span className="truncate text-sm text-muted-foreground">{pickedName ?? t('orgLogo.noFileChosen')}</span>
+                        </div>
+                    </div>
+                    <p className="text-sm text-muted-foreground">{t('orgLogo.hint')}</p>
+                    {(next || (next !== null && hasLogo)) && <Button type="button" variant="ghost" size="sm" onClick={() => setNext(null)}>{t('orgLogo.remove')}</Button>}
                 </div>
             </fieldset>
             <DialogFooter>
-                <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-                <Button type="button" disabled={busy || next === undefined} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</Button>
+                <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{t('common.cancel')}</Button>
+                <Button type="button" disabled={busy || next === undefined} onClick={() => void save()}>{saving ? t('common.saving') : t('common.save')}</Button>
             </DialogFooter>
         </DialogContent>
-        {cropping && <ImageCropDialog file={cropping} title="Crop the logo" onCancel={() => setCropping(undefined)} onCropped={(image) => { setNext(image); setCropping(undefined) }} />}
+        {cropping && <ImageCropDialog file={cropping} title={t('orgLogo.cropTitle')} onCancel={() => setCropping(undefined)} onCropped={(image) => { setNext(image); setCropping(undefined) }} />}
     </Dialog>
 }

@@ -11,13 +11,14 @@ import { SpaceMembersProvider, SpaceProfilesProvider } from '@/components/spaces
 import { SpaceRefsProvider } from '@/components/spaces/space-nav'
 import { useTaskMoves } from '@/components/spaces/task-actions'
 import { useTakeTask } from '@/components/spaces/task-card'
-import { LAYOUTS, LAYOUT_KEY, store, storedLayout, type TasksLayout } from '@/components/spaces/task-layout'
+import { getTaskLayouts, LAYOUT_KEY, store, storedLayout, type TasksLayout } from '@/components/spaces/task-layout'
 import { TaskView } from '@/components/spaces/task-view'
 import { TaskViews } from '@/components/spaces/task-views'
 import { memberLabel } from '@/lib/spaces-direct'
 import { readFinishedFrom, useAllTasks, useMyTasks, type TaskScope } from '@/lib/spaces-my-tasks'
-import { TASK_PERIODS, periodRange, periodTitle, shiftPeriod, taskInPeriod, type TaskPeriod } from '@/lib/spaces-task-period'
+import { TASK_PERIODS, getTaskPeriods, periodRange, periodTitle, shiftPeriod, taskInPeriod, type TaskPeriod } from '@/lib/spaces-task-period'
 import { useLatestTasks, useTaskRefs } from '@/lib/spaces-tasks'
+import { useI18n, type MessageKey } from '@/i18n'
 
 /**
  * Tasks across the server: the Activity page's Tasks tab (2026-12-19, "common
@@ -74,9 +75,9 @@ function storedPeriod(): TaskPeriod {
     return 'week'
 }
 
-const EMPTY: Record<TaskScope, { title: string; body: string }> = {
-    mine: { title: 'Nothing is waiting on you', body: 'Tasks given to you, or sent to you for review, show up here. Open a space’s Tasks tab to take one.' },
-    all: { title: 'No tasks yet', body: 'Tasks in any space you are in show up here. Open a space’s Tasks tab to add one.' },
+const EMPTY_KEYS: Record<TaskScope, { title: MessageKey; body: MessageKey }> = {
+    mine: { title: 'tasks.emptyMineTitle', body: 'tasks.emptyMineBody' },
+    all: { title: 'tasks.emptyAllTitle', body: 'tasks.emptyAllBody' },
 }
 
 export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThread }: {
@@ -89,6 +90,7 @@ export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThre
     /** A task's thread, in its space. */
     onOpenThread: (spaceId: string, rootMessageId: string) => void
 }) {
+    const { t } = useI18n()
     const [scope, setScope] = useState<TaskScope>(storedScope)
     const [layout, setLayout] = useState<TasksLayout>(storedLayout)
     const [open, setOpen] = useState<spaces.TaskRef | null>(null)
@@ -174,31 +176,31 @@ export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThre
             <SpaceProfilesProvider members={roster} here={NO_ONE_HERE} selfId={selfId}>
                 <SpaceRefsProvider refs={refsOf}>
                     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-                        <Page label="Activity" title="Activity" tabs={tabs} className="space-tasks"
+                        <Page label={t('tabs.activity')} title={t('tabs.activity')} tabs={tabs} className="space-tasks"
                             description={scope === 'all'
                                 ? 'Everyone’s tasks, in every space you are in.'
                                 : 'The tasks that are yours to do or to review, in every space you are in.'}
                             toolbar={<>
-                                <Segmented label="Whose tasks" value={scope} onChange={chooseScope} options={[{ value: 'all', label: 'Everyone' }, { value: 'mine', label: 'Mine' }]} />
+                                <Segmented label={t('tasks.whoseTasks')} value={scope} onChange={chooseScope} options={[{ value: 'all', label: t('server.inviteEveryone') }, { value: 'mine', label: t('tasks.mine') }]} />
                                 {range && <>
-                                    <Button variant="outline" size="sm" onClick={() => { const today = new Date(); setNow(today); setAt(today) }}>Today</Button>
+                                    <Button variant="outline" size="sm" onClick={() => { const today = new Date(); setNow(today); setAt(today) }}>{t('time.today')}</Button>
                                     <div className="flex items-center">
-                                        <IconButton variant="ghost" size="lg" label="Previous" onClick={() => setAt((shown) => shiftPeriod(period, shown, -1))}><ChevronLeft className="size-[18px]" /></IconButton>
-                                        <IconButton variant="ghost" size="lg" label="Next" disabled={atLatest} onClick={() => setAt((shown) => shiftPeriod(period, shown, 1))}><ChevronRight className="size-[18px]" /></IconButton>
+                                        <IconButton variant="ghost" size="lg" label={t('common.previous')} onClick={() => setAt((shown) => shiftPeriod(period, shown, -1))}><ChevronLeft className="size-[18px]" /></IconButton>
+                                        <IconButton variant="ghost" size="lg" label={t('common.next')} disabled={atLatest} onClick={() => setAt((shown) => shiftPeriod(period, shown, 1))}><ChevronRight className="size-[18px]" /></IconButton>
                                     </div>
                                     <SectionTitle aria-live="polite" className="truncate">{periodTitle(period, range)}</SectionTitle>
                                 </>}
                                 <div className="min-w-0 flex-1" />
-                                <Segmented label="Period" value={period} options={TASK_PERIODS} onChange={choosePeriod} />
-                                <Segmented label="Layout" value={layout} options={LAYOUTS} onChange={chooseLayout} />
+                                <Segmented label={t('tasks.period')} value={period} options={getTaskPeriods()} onChange={choosePeriod} />
+                                <Segmented label={t('tasks.layout')} value={layout} options={getTaskLayouts()} onChange={chooseLayout} />
                             </>}
                             body={layout === 'board' && loaded && shown.length > 0 ? 'fill' : 'scroll'}>
                             {!loaded && <LoadingState />}
                             {loaded && shown.length === 0
                                 ? (range && whose.length > 0
                                     // Something to show, but not in this period: say that, not that there are no tasks.
-                                    ? <EmptyState icon={<ListTodo />} title={`Nothing in ${periodTitle(period, range)}`}>No task was open or finished then. Try another period, or All.</EmptyState>
-                                    : <EmptyState icon={<ListTodo />} title={EMPTY[scope].title}>{EMPTY[scope].body}</EmptyState>)
+                                    ? <EmptyState icon={<ListTodo />} title={t('tasks.nothingInPeriod', { period: periodTitle(period, range) })}>{t('tasks.nothingInPeriodBody')}</EmptyState>
+                                    : <EmptyState icon={<ListTodo />} title={t(EMPTY_KEYS[scope].title)}>{t(EMPTY_KEYS[scope].body)}</EmptyState>)
                                 : loaded && (
                                     // `mine` is for a space's own empty lines; here an empty page has said so already.
                                     <TaskViews layout={layout} tasks={shown} refs={refs} mine={false} selectedId={open?.taskId} mayWrite={mayWrite}
@@ -211,7 +213,7 @@ export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThre
 
                         {/* The task sheet, as beside a space's board (2026-12-13). */}
                         {open && openSpace && (
-                            <aside key={open.taskId} aria-label={openTask?.title ?? 'Task'}
+                            <aside key={open.taskId} aria-label={openTask?.title ?? t('tasks.task')}
                                 className="space-task-sheet absolute top-3 right-3 bottom-3 z-20 flex w-[min(540px,calc(100%-1.5rem))] flex-col overflow-hidden">
                                 <TaskView orgId={org.id} space={openSpace} spaceLabel={labelOf(open.spaceId)} members={membersOf(open.spaceId)} selfMemberId={selfId}
                                     selfIsAdmin={roster.find((m) => m.id === selfId)?.role === 'admin'} writable={!openSpace.archived}
@@ -220,7 +222,7 @@ export function ActivityTasks({ org, active = true, tabs, onOpenTask, onOpenThre
                                     renderThread={(rootMessageId) => (
                                         <div className="p-3">
                                             <Button variant="outline" size="sm" className="w-full justify-center" onClick={() => onOpenThread(open.spaceId, rootMessageId)}>
-                                                <MessageSquare className="size-3.5" />Open thread in {labelOf(open.spaceId)}
+                                                <MessageSquare className="size-3.5" />{t('tasks.openThreadIn', { place: labelOf(open.spaceId) })}
                                             </Button>
                                         </div>
                                     )} />

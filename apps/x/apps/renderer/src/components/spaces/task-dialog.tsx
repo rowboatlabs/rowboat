@@ -9,6 +9,7 @@ import { nameIn } from '@/components/spaces/task-actions'
 import { MemberPicker, TaskRefPicker } from '@/components/spaces/task-pickers'
 import type { TaskDraft } from '@/lib/spaces-tasks'
 import { Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // Opening a task (2026-12-01, "pods, org charts and tasks"; harbor spec §7
 // Tasks): what is wanted, what done looks like, who it is for, who checks
@@ -41,6 +42,7 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
     /** Creates; a throw keeps the dialog open with what was typed. */
     onCreate: (draft: TaskDraft) => Promise<void>
 }) {
+    const { t } = useI18n()
     const [title, setTitle] = useState(initial?.title ?? '')
     const [description, setDescription] = useState(initial?.description ?? '')
     const [assignee, setAssignee] = useState<string | undefined>(initial?.assignee)
@@ -52,7 +54,7 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
     const [error, setError] = useState<string | null>(null)
 
     const canCreate = title.trim().length > 0 && !busy
-    const tell = assignee && assignee !== selfMemberId ? `${nameIn(members, assignee)} will get a message in ${spaceLabel} about this task.` : null
+    const tell = assignee && assignee !== selfMemberId ? t('tasks.assigneeNotified', { name: nameIn(members, assignee), place: spaceLabel }) : null
 
     const submit = async () => {
         if (!canCreate) return
@@ -71,7 +73,7 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
             })
             onClose()
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Could not create the task')
+            setError(err instanceof Error ? err.message : t('tasks.createFailed'))
         } finally {
             setBusy(false)
         }
@@ -81,44 +83,44 @@ export function NewTaskDialog({ orgId, spaceLabel, members, selfMemberId, tasks,
         <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
             <DialogContent size="lg">
                 <DialogHeader>
-                    <DialogTitle>New task</DialogTitle>
-                    <DialogDescription className="sr-only">{`Open a task in ${spaceLabel}.`}</DialogDescription>
+                    <DialogTitle>{t('tasks.newTask')}</DialogTitle>
+                    <DialogDescription className="sr-only">{t('tasks.openTaskInDesc', { place: spaceLabel })}</DialogDescription>
                 </DialogHeader>
                 <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-                    <Input autoFocus aria-label="Title" value={title} maxLength={200} placeholder="What needs doing?" size="lg" onChange={(e) => { setTitle(e.target.value); setError(null) }} />
+                    <Input autoFocus aria-label={t('tasks.titleLabel')} value={title} maxLength={200} placeholder={t('tasks.titlePlaceholder')} size="lg" onChange={(e) => { setTitle(e.target.value); setError(null) }} />
 
-                    <Field label="Description" htmlFor="new-task-description">
-                        <Textarea id="new-task-description" value={description} maxLength={10000} rows={3} placeholder="What does done look like?" onChange={(e) => setDescription(e.target.value)} />
+                    <Field label={t('tasks.description')} htmlFor="new-task-description">
+                        <Textarea id="new-task-description" value={description} maxLength={10000} rows={3} placeholder={t('tasks.descriptionPlaceholder')} onChange={(e) => setDescription(e.target.value)} />
                     </Field>
 
                     <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                        <Field label="Assignee">
-                            <MemberPicker orgId={orgId} members={members} value={assignee} onChange={setAssignee} label="Assignee" placeholder="Unassigned" clearLabel="Unassigned" className="w-full" />
+                        <Field label={t('tasks.assignee')}>
+                            <MemberPicker orgId={orgId} members={members} value={assignee} onChange={setAssignee} label={t('tasks.assignee')} placeholder={t('tasks.unassigned')} clearLabel={t('tasks.unassigned')} className="w-full" />
                         </Field>
-                        <Field label="Reviewer">
-                            <MemberPicker orgId={orgId} members={members} value={reviewer} onChange={setReviewer} label="Reviewer" placeholder="No reviewer" clearLabel="No reviewer" className="w-full" />
+                        <Field label={t('tasks.reviewer')}>
+                            <MemberPicker orgId={orgId} members={members} value={reviewer} onChange={setReviewer} label={t('tasks.reviewer')} placeholder={t('tasks.noReviewer')} clearLabel={t('tasks.noReviewer')} className="w-full" />
                         </Field>
                     </div>
 
-                    <Field label="Due" htmlFor="new-task-due">
+                    <Field label={t('tasks.due')} htmlFor="new-task-due">
                         <Input id="new-task-due" type="date" value={due} size="md" className="w-auto self-start" onChange={(e) => setDue(e.target.value)} />
                     </Field>
 
-                    <Field label="Part of">
-                        <TaskRefPicker tasks={tasks} refs={refs} value={parent} onChange={setParent} multiple={false} label="Part of" addLabel="Pick a task" />
+                    <Field label={t('tasks.partOf')}>
+                        <TaskRefPicker tasks={tasks} refs={refs} value={parent} onChange={setParent} multiple={false} label={t('tasks.partOf')} addLabel={t('tasks.pickTask')} />
                     </Field>
-                    <Field label="Waits on">
-                        <TaskRefPicker tasks={tasks} refs={refs} value={waitsOn} onChange={setWaitsOn} multiple label="Waits on" addLabel="Add a task" />
+                    <Field label={t('tasks.waitsOn')}>
+                        <TaskRefPicker tasks={tasks} refs={refs} value={waitsOn} onChange={setWaitsOn} multiple label={t('tasks.waitsOn')} addLabel={t('tasks.addTask')} />
                     </Field>
 
                     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                     {tell ? <p className="text-sm text-muted-foreground">{tell}</p>
-                        : !assignee ? <p className="text-sm text-muted-foreground">With no assignee, any member can take it. No message is posted.</p> : null}
+                        : !assignee ? <p className="text-sm text-muted-foreground">{t('tasks.noAssigneeHint')}</p> : null}
 
                     <DialogFooter className="gap-2">
-                        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>Cancel</Button>
+                        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>{t('common.cancel')}</Button>
                         <Button type="submit" size="sm" disabled={!canCreate}>
-                            {busy && <Spinner size="sm" />}Create
+                            {busy && <Spinner size="sm" />}{t('common.create')}
                         </Button>
                     </DialogFooter>
                 </form>

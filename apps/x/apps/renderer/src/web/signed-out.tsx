@@ -4,6 +4,7 @@ import { Button } from '@/components/kit/button'
 import { openServerDialog } from '@/lib/server-dialog'
 import { GoogleIcon, MicrosoftIcon } from "@/components/onboarding/provider-icons"
 import { beginSignIn, type SignInProvider } from './account'
+import { useI18n } from '@/i18n'
 
 // The web app signed out (2026-10-13): a sign-in page, not the desktop's
 // empty Spaces pane. Signing in returns to the address it started from, so
@@ -37,12 +38,13 @@ const PROVIDERS: { id: SignInProvider; label: string; icon: ReactNode }[] = [
 ]
 
 export function SignedOut() {
+    const { t } = useI18n()
     const [busy, setBusy] = useState<SignInProvider | null>(null)
     const signIn = (provider: SignInProvider) => {
         setBusy(provider)
         beginSignIn(`${window.location.pathname}${window.location.search}`, provider).catch((err: unknown) => {
             setBusy(null)
-            toast.error(err instanceof Error ? err.message : 'Sign-in failed.')
+            toast.error(err instanceof Error ? err.message : t('web.signInFailed'))
         })
     }
     return (
@@ -50,18 +52,18 @@ export function SignedOut() {
             <div className="w-full max-w-xs text-center">
                 <img src="/logo-only.png" alt="" className="mx-auto size-10 rounded-lg" />
                 {/* Exception (kit/page): the sign-in page's centred hero title under the logo, not a page header. */}
-                <h1 className="mt-5 text-2xl font-semibold tracking-tight">Sign in to Rowboat</h1>
+                <h1 className="mt-5 text-2xl font-semibold tracking-tight">{t('web.signInTitle')}</h1>
                 <div className="mt-6 flex flex-col gap-2">
                     {PROVIDERS.map((p) => (
                         <Button key={p.id} variant="outline" className="w-full" onClick={() => signIn(p.id)} disabled={busy !== null}>
                             {p.icon}
-                            {busy === p.id ? 'Redirecting…' : `Continue with ${p.label}`}
+                            {busy === p.id ? t('web.redirecting') : t('web.continueWith', { provider: p.label })}
                         </Button>
                     ))}
                 </div>
-                <p className="mt-4 text-sm text-muted-foreground">New here? Continuing creates your account.</p>
+                <p className="mt-4 text-sm text-muted-foreground">{t('web.newHereHint')}</p>
                 <Button type="button" variant="ghost" size="sm" className="mt-4" onClick={() => openServerDialog({ kind: 'join' })}>
-                    Have an invite link?
+                    {t('web.haveInviteLink')}
                 </Button>
             </div>
         </main>

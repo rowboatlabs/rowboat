@@ -22,6 +22,7 @@ import { participantsOf } from '@/components/spaces/thread-list'
 import { sessionAgo, useMinuteClock } from '@/lib/spaces-session-time'
 import { isHuddleSession } from '@/lib/huddle-session'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
+import { useI18n } from '@/i18n'
 
 /**
  * The Sessions tab (2026-12-23): every active session you started, were
@@ -43,6 +44,7 @@ export function RailSessions({ org, selectedThreadId, onOpenThread, onOpenSpace 
     onOpenThread: (spaceId: string, rootMessageId: string) => void
     onOpenSpace: (spaceId: string) => void
 }) {
+    const { t: tr } = useI18n()
     const { shown, muted } = useRailSessions(org.id)
     const [mutedOpen, setMutedOpen] = useState(false)
     // The rail is outside any space: the org's roster names the faces (2026-12-24).
@@ -50,12 +52,12 @@ export function RailSessions({ org, selectedThreadId, onOpenThread, onOpenSpace 
     const roster = useOrgRoster(org.id, spaceIds)
     useReadStateVersion() // each row reads its own badge
     if (shown.length === 0 && muted.length === 0) {
-        return <p className="px-2 py-2 text-sm text-muted-foreground">No active sessions. Start one with + above, or /session in any channel.</p>
+        return <p className="px-2 py-2 text-sm text-muted-foreground">{tr('sessions.empty')}</p>
     }
     const mute = (t: spaces.ThreadListing) => {
         muteSession(org.id, t)
-        toast(`Muted “${threadTitleOf(t.topic, t.root)}”. It comes back if you're mentioned.`, {
-            action: { label: 'Undo', onClick: () => unmuteSession(org.id, t) },
+        toast(tr('sessions.mutedToast', { title: threadTitleOf(t.topic, t.root) }), {
+            action: { label: tr('common.undo'), onClick: () => unmuteSession(org.id, t) },
         })
     }
     // Ending is the thread's own archive (harbor archiveThread, or the
@@ -66,19 +68,19 @@ export function RailSessions({ org, selectedThreadId, onOpenThread, onOpenSpace 
         : invokeSpace('spaces:archiveThread', { orgId: org.id, spaceId: t.spaceId, rootMessageId: t.root.id, archived }))
         .then(() => refreshMyThreads(org.id))
     const end = (t: spaces.ThreadListing) => {
-        setArchived(t, true).then(() => toast(`Ended “${threadTitleOf(t.topic, t.root)}”.`, {
-            action: { label: 'Undo', onClick: () => void setArchived(t, false).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not reopen the session')) },
-        }), (err) => toast.error(err instanceof Error ? err.message : 'Could not end the session'))
+        setArchived(t, true).then(() => toast(tr('sessions.endedToast', { title: threadTitleOf(t.topic, t.root) }), {
+            action: { label: tr('common.undo'), onClick: () => void setArchived(t, false).catch((err) => toast.error(err instanceof Error ? err.message : tr('sessions.reopenFailed'))) },
+        }), (err) => toast.error(err instanceof Error ? err.message : tr('sessions.endFailed')))
     }
     return <SpaceProfilesProvider members={roster} here={NO_ONE_HERE} selfId={org.memberId}><div className="flex flex-col gap-0.5 pt-0.5">
-        {shown.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">Nothing here: every session is muted.</p>}
+        {shown.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">{tr('sessions.allMuted')}</p>}
         {shown.map((t) => <SessionRow key={`${t.spaceId}/${t.root.id}`} org={org} t={t} on={t.root.id === selectedThreadId}
             onOpen={() => onOpenThread(t.spaceId, t.root.id)} onOpenChannel={() => onOpenSpace(t.spaceId)} mute={{ muted: false, onClick: () => mute(t) }} onEnd={() => end(t)} />)}
         {muted.length > 0 && <>
             <RowButton onClick={() => setMutedOpen((open) => !open)} aria-expanded={mutedOpen}
                 className="mt-1 flex h-7 items-center gap-2 px-2 text-sm text-muted-foreground">
                 <BellOff className="size-3.5 shrink-0" />
-                <span className="flex-1 truncate">Muted ({muted.length})</span>
+                <span className="flex-1 truncate">{tr('sessions.mutedCount', { count: muted.length })}</span>
                 <ChevronDown data-closed={!mutedOpen || undefined} className="spaces-chev size-3.5 shrink-0" />
             </RowButton>
             {mutedOpen && muted.map((t) => <SessionRow key={`${t.spaceId}/${t.root.id}`} org={org} t={t} on={t.root.id === selectedThreadId} dim
@@ -99,6 +101,7 @@ function SessionRow({ org, t, on, dim = false, onOpen, onOpenChannel, onEnd, mut
     onEnd: () => void
     mute: { muted: boolean; onClick: () => void }
 }) {
+    const { t: tr, intlLocale } = useI18n()
     const spaceNames = useSpaceNames(org.id)
     const title = resolveMentions(threadTitleOf(t.topic, t.root), new Map(), spaceNames)
     const space = org.spaces.find((s) => s.id === t.spaceId) ?? org.directs.find((s) => s.id === t.spaceId)
@@ -121,14 +124,14 @@ function SessionRow({ org, t, on, dim = false, onOpen, onOpenChannel, onEnd, mut
                     <span className="flex items-baseline gap-2">
                         <span className={cn('min-w-0 flex-1 truncate text-base text-foreground', unread && 'font-semibold')}>{title}</span>
                         {/* Superhuman's list (2026-12-24): when it last moved, on the title's line. */}
-                        {ago && <time dateTime={t.lastActivityAt} title={new Date(t.lastActivityAt).toLocaleString()}
+                        {ago && <time dateTime={t.lastActivityAt} title={new Date(t.lastActivityAt).toLocaleString(intlLocale)}
                             className={cn('shrink-0 text-xs tabular-nums', unread ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{ago}</time>}
                     </span>
                     <span className="flex items-center gap-1.5">
                         {/* A huddle is a session too (2026-12-24, Arjun): its headphones say which. */}
-                        {huddle && <THREAD_KIND_ICON.huddle aria-label="Huddle" className="size-3 shrink-0 text-muted-foreground" />}
+                        {huddle && <THREAD_KIND_ICON.huddle aria-label={tr('sessions.huddle')} className="size-3 shrink-0 text-muted-foreground" />}
                         <span className="min-w-0 truncate text-xs text-muted-foreground">{where}</span>
-                        {people.length > 0 && <span aria-label={`With ${people.map(nameOf).join(', ')}`} title={people.map(nameOf).join(', ')}
+                        {people.length > 0 && <span aria-label={tr('sessions.withPeople', { names: people.map(nameOf).join(', ') })} title={people.map(nameOf).join(', ')}
                             className="flex shrink-0 items-center -space-x-1">
                             {people.slice(0, 3).map((id) => <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" className="size-4 text-2xs ring-1 ring-sidebar" />)}
                             {people.length > 3 && <span className="pl-1.5 text-2xs text-muted-foreground">+{people.length - 3}</span>}
@@ -141,13 +144,13 @@ function SessionRow({ org, t, on, dim = false, onOpen, onOpenChannel, onEnd, mut
         </ContextMenuTrigger>
         <ContextMenuContent>
             <ContextMenuItem onClick={onEnd}>
-                <CircleCheck className="mr-2 size-3.5" /> End session
+                <CircleCheck className="mr-2 size-3.5" /> {tr('sessions.endSession')}
             </ContextMenuItem>
             <ContextMenuItem onClick={mute.onClick}>
-                {mute.muted ? <Bell className="mr-2 size-3.5" /> : <BellOff className="mr-2 size-3.5" />} {mute.muted ? 'Unmute session' : 'Mute session'}
+                {mute.muted ? <Bell className="mr-2 size-3.5" /> : <BellOff className="mr-2 size-3.5" />} {mute.muted ? tr('sessions.unmuteSession') : tr('sessions.muteSession')}
             </ContextMenuItem>
             <ContextMenuItem onClick={onOpenChannel}>
-                <Hash className="mr-2 size-3.5" /> Go to {where}
+                <Hash className="mr-2 size-3.5" /> {tr('sessions.goTo', { where })}
             </ContextMenuItem>
         </ContextMenuContent>
     </ContextMenu>

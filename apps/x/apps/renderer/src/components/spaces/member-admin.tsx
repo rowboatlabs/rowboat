@@ -7,6 +7,7 @@ import { refreshMembers, refreshOrgRoster } from '@/hooks/use-space-members'
 import { isDeparted } from '@/lib/spaces-direct'
 import { isConnectionMember } from '@x/shared/dist/spaces.js'
 import { toast } from '@/components/kit/toast'
+import { useI18n } from '@/i18n'
 
 // An admin's acts on a person or an agent (Harbor spec §4 Roles, 2026-10-19):
 // remove them from this space, remove them from the server, make them an
@@ -62,6 +63,7 @@ export function MemberAdminProvider({ orgId, orgName, selfId, isAdmin, space, sp
 
 /** The admin rows of a member's profile popover; nothing for a non-admin, yourself where it can't apply, or a departed member. */
 export function MemberAdminActions({ member, onAct }: { member: spaces.Member | undefined; onAct: () => void }) {
+    const { t } = useI18n()
     const admin = useContext(MemberAdminContext)
     const [busy, setBusy] = useState(false)
     if (!admin?.isAdmin || !member || isDeparted(member)) return null
@@ -82,9 +84,9 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
         try {
             await window.ipc.invoke('spaces:setMemberGuest', { orgId: admin.orgId, memberId: member.id, guest })
             refreshOrgRoster(admin.orgId)
-            toast.success(guest ? `${member.displayName} is now a guest` : `${member.displayName} is now a full member`)
+            toast.success(guest ? t('memberAdmin.nowGuest', { name: member.displayName }) : t('memberAdmin.nowFullMember', { name: member.displayName }))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not change that')
+            toast.error(err instanceof Error ? err.message : t('memberAdmin.changeFailed'))
         } finally {
             setBusy(false)
         }
@@ -96,9 +98,9 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
         try {
             await window.ipc.invoke('spaces:setMemberRole', { orgId: admin.orgId, memberId: member.id, role })
             refreshOrgRoster(admin.orgId)
-            toast.success(role === 'admin' ? `${member.displayName} is now an admin` : `${member.displayName} is no longer an admin`)
+            toast.success(role === 'admin' ? t('memberAdmin.nowAdmin', { name: member.displayName }) : t('memberAdmin.noLongerAdmin', { name: member.displayName }))
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not change their role')
+            toast.error(err instanceof Error ? err.message : t('memberAdmin.changeRoleFailed'))
         } finally {
             setBusy(false)
         }
@@ -107,31 +109,31 @@ export function MemberAdminActions({ member, onAct }: { member: spaces.Member | 
         <div className="flex flex-col gap-1 border-t border-border p-2 text-sm text-muted-foreground">
             {member.guest && (
                 <Button variant="ghost" size="xs" disabled={busy} className="justify-start" onClick={() => void setGuest(false)}>
-                    <UserCheck /> Make full member
+                    <UserCheck /> {t('memberAdmin.makeFullMember')}
                 </Button>
             )}
             {canMakeGuest && (
-                <Button variant="ghost" size="xs" disabled={busy} className="justify-start" tooltip="They keep their spaces, and stop seeing the rest of the server" onClick={() => void setGuest(true)}>
-                    <UserRoundSearch /> Make guest
+                <Button variant="ghost" size="xs" disabled={busy} className="justify-start" tooltip={t('memberAdmin.makeGuestTooltip')} onClick={() => void setGuest(true)}>
+                    <UserRoundSearch /> {t('memberAdmin.makeGuest')}
                 </Button>
             )}
             {canSetRole && !member.guest && (member.role === 'admin' ? (
                 <Button variant="ghost" size="xs" disabled={busy} className="justify-start" onClick={() => void setRole('member')}>
-                    <ShieldOff /> {self ? 'Step down as admin' : 'Remove admin'}
+                    <ShieldOff /> {self ? t('memberAdmin.stepDownAdmin') : t('memberAdmin.removeAdmin')}
                 </Button>
             ) : (
                 <Button variant="ghost" size="xs" disabled={busy} className="justify-start" onClick={() => void setRole('admin')}>
-                    <ShieldCheck /> Make admin
+                    <ShieldCheck /> {t('memberAdmin.makeAdmin')}
                 </Button>
             ))}
             {canRemoveFromSpace && (
                 <Button variant="ghost" size="xs" className="justify-start" onClick={() => { onAct(); admin.removeFromSpace(member) }}>
-                    <UserMinus /> Remove from {admin.space!.name}
+                    <UserMinus /> {t('memberAdmin.removeFromTarget', { target: admin.space!.name })}
                 </Button>
             )}
             {canRemoveFromOrg && (
                 <Button variant="destructive-ghost" size="xs" className="justify-start" onClick={() => { onAct(); admin.removeFromOrg(member) }}>
-                    <UserX /> Remove from {admin.orgName}
+                    <UserX /> {t('memberAdmin.removeFromTarget', { target: admin.orgName })}
                 </Button>
             )}
         </div>
@@ -146,16 +148,17 @@ function RemoveFromSpaceDialog({ orgId, space, member, onClose }: {
     member: spaces.Member
     onClose: () => void
 }) {
+    const { t } = useI18n()
     const remove = async () => {
         await window.ipc.invoke('spaces:removeMember', { orgId, spaceId: space.id, memberId: member.id })
         refreshMembers(orgId, space.id, { force: true })
-        toast.success(`Removed ${member.displayName} from ${space.name}`)
+        toast.success(t('memberAdmin.removedFromTarget', { name: member.displayName, target: space.name }))
     }
     return (
         <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={remove}
-            title={`Remove ${member.displayName} from ${space.name}?`}
-            description={`They stop seeing this space${space.visibility === 'open' ? ', though they can join it again while it’s open' : ''}. What they wrote here stays.`}
-            confirmLabel="Remove" destructive />
+            title={t('memberAdmin.removeFromTargetTitle', { name: member.displayName, target: space.name })}
+            description={space.visibility === 'open' ? t('memberAdmin.removeFromOpenSpaceDesc') : t('memberAdmin.removeFromPrivateSpaceDesc')}
+            confirmLabel={t('common.remove')} destructive />
     )
 }
 
@@ -165,17 +168,18 @@ export function RemoveFromOrgDialog({ orgId, orgName, member, onClose }: {
     member: spaces.Member
     onClose: () => void
 }) {
+    const { t } = useI18n()
     const remove = async () => {
         await window.ipc.invoke('spaces:removeOrgMember', { orgId, memberId: member.id })
         refreshOrgRoster(orgId)
-        toast.success(`Removed ${member.displayName} from ${orgName}`)
+        toast.success(t('memberAdmin.removedFromTarget', { name: member.displayName, target: orgName }))
     }
     return (
         <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={remove}
-            title={`Remove ${member.displayName} from ${orgName}?`}
+            title={t('memberAdmin.removeFromTargetTitle', { name: member.displayName, target: orgName })}
             description={member.kind === 'agent'
-                ? 'The agent leaves every space and its keys stop working. Its messages stay.'
-                : 'They leave every space and can no longer sign in. Their messages stay, and their direct messages are kept. A new invite brings them back.'}
-            confirmLabel="Remove from server" destructive />
+                ? t('memberAdmin.removeAgentOrgDesc')
+                : t('memberAdmin.removeHumanOrgDesc')}
+            confirmLabel={t('memberAdmin.removeFromServer')} destructive />
     )
 }

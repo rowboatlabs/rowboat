@@ -12,6 +12,7 @@ import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
 import { toast } from '@/components/kit/toast'
 import { SlackLogo } from './connection-logo'
 import { SlackSignInWaiting } from './slack-sign-in'
+import { t, useI18n } from '@/i18n'
 
 // The org's Slack workspaces (harbor spec §8 Slack channels, 2026-12-10), for
 // its admins, from the server menu beside the org's other settings: add
@@ -27,12 +28,13 @@ export function SlackAppDialog({ org, names, onClose }: {
     onClose: () => void
 }) {
     const status = useSlack(org.id)
+    useI18n()
     const [loadError, setLoadError] = useState<string | null>(null)
     const [checking, setChecking] = useState(false)
     const [removing, setRemoving] = useState<spaces.SlackInstall | null>(null)
     const reload = useCallback(() => loadSlack(org.id).then(
         () => setLoadError(null),
-        (err: unknown) => setLoadError(refusalText(err, 'Could not load Slack')),
+        (err: unknown) => setLoadError(refusalText(err, t('slackApp.loadFailed'))),
     ), [org.id])
     useEffect(() => { void reload() }, [reload])
     useSlackOnFocus(reload)
@@ -48,14 +50,14 @@ export function SlackAppDialog({ org, names, onClose }: {
             <DialogContent size="md" className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>Slack</DialogTitle>
-                    <DialogDescription>Add Rowboat to {org.name}’s Slack workspaces, so spaces can mirror their channels.</DialogDescription>
+                    <DialogDescription>{t('slackApp.desc', { org: org.name })}</DialogDescription>
                 </DialogHeader>
                 {!status && !loadError && <LoadingState size="sm" />}
                 {loadError && <p role="alert" className="text-base text-destructive">{loadError}</p>}
-                {status && !status.available && <Card asChild size="sm" className="text-base text-muted-foreground"><p role="status">This server has no Slack app.</p></Card>}
+                {status && !status.available && <Card asChild size="sm" className="text-base text-muted-foreground"><p role="status">{t('slackApp.noApp')}</p></Card>}
                 {status?.available && (
                     <>
-                        {status.installs.length === 0 && <EmptyState title="Rowboat isn’t in any Slack workspace yet." />}
+                        {status.installs.length === 0 && <EmptyState title={t('slackApp.empty')} />}
                         {status.installs.length > 0 && (
                             <ul className="divide-y divide-border">
                                 {status.installs.map((install) => (
@@ -64,16 +66,16 @@ export function SlackAppDialog({ org, names, onClose }: {
                                         <div className="min-w-0 flex-1 basis-40">
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <span className="truncate text-base font-medium">{install.workspace.name}</span>
-                                                {install.status === 'broken' && <Badge variant="danger" size="md">Needs adding again</Badge>}
+                                                {install.status === 'broken' && <Badge variant="danger" size="md">{t('slackApp.needsReadd')}</Badge>}
                                             </div>
                                             <p className="truncate text-sm text-muted-foreground">
-                                                {install.workspace.domain} · Added by {names.get(install.installedBy) ?? 'a former member'}{' '}
+                                                {t('slackApp.addedBy', { domain: install.workspace.domain, name: names.get(install.installedBy) ?? t('connections.formerMember') })}{' '}
                                                 <span title={formatFullTimestamp(install.installedAt)}>{formatFeedTime(install.installedAt)}</span>
                                             </p>
                                         </div>
                                         <div className="flex gap-2">
-                                            {install.status === 'broken' && <Button variant="outline" size="sm" disabled={signIn.busy} onClick={() => void signIn.start()}>Add again</Button>}
-                                            <Button variant="destructive-ghost" size="sm" onClick={() => setRemoving(install)}>Remove</Button>
+                                            {install.status === 'broken' && <Button variant="outline" size="sm" disabled={signIn.busy} onClick={() => void signIn.start()}>{t('slackApp.addAgain')}</Button>}
+                                            <Button variant="destructive-ghost" size="sm" onClick={() => setRemoving(install)}>{t('common.remove')}</Button>
                                         </div>
                                     </li>
                                 ))}
@@ -82,7 +84,7 @@ export function SlackAppDialog({ org, names, onClose }: {
                         {signIn.waiting && <SlackSignInWaiting url={signIn.waiting} checking={checking} onCheck={() => void check()} />}
                         {signIn.error && <p role="alert" className="text-base text-destructive">{signIn.error}</p>}
                         <div className="flex justify-end">
-                            <Button disabled={signIn.busy} onClick={() => void signIn.start()}>Add to Slack</Button>
+                            <Button disabled={signIn.busy} onClick={() => void signIn.start()}>{t('slackApp.addToSlack')}</Button>
                         </div>
                     </>
                 )}
@@ -104,15 +106,15 @@ function RemoveInstallDialog({ orgId, install, onClose, onRemoved }: {
         try {
             await window.ipc.invoke('spaces:removeSlackInstall', { orgId, workspaceId: install.workspace.id })
         } catch (err) {
-            throw new Error(refusalText(err, 'Could not remove it'))
+            throw new Error(refusalText(err, t('slackApp.removeFailed')))
         }
-        toast.success(`Removed Rowboat from ${install.workspace.name}`)
+        toast.success(t('slackApp.removedToast', { workspace: install.workspace.name }))
         onRemoved()
     }
     return (
         <ConfirmDialog open onOpenChange={(open) => { if (!open) onClose() }} onConfirm={remove}
-            title={`Remove Rowboat from ${install.workspace.name}?`}
-            description="Spaces can no longer mirror its channels. A space that mirrors one has to stop first."
-            confirmLabel="Remove" destructive />
+            title={t('slackApp.removeTitle', { workspace: install.workspace.name })}
+            description={t('slackApp.removeDesc')}
+            confirmLabel={t('common.remove')} destructive />
     )
 }

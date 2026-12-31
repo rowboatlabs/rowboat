@@ -2,6 +2,7 @@ import type { spaces } from '@x/shared'
 import { spaceFileKind, spaceFileTitle, type SpaceFileKind } from '@/lib/spaces-file-kind'
 import { folderOf } from '@/lib/spaces-files-browse'
 import type { FolderItem } from '@/components/spaces/files-browser'
+import { getIntlLocale, t } from '@/i18n'
 
 // Search and the filters over the whole space (2026-12-21, the Files redesign in rowboat, from the
 // prototype Gagan picked: "All, Recent, Unread, By agents" and the kinds). Browsing is one folder at a
@@ -11,6 +12,24 @@ import type { FolderItem } from '@/components/spaces/files-browser'
 export type FilesFilter = 'all' | 'recent' | 'unread' | 'pinned' | 'agents' | 'docs' | 'boards' | 'lists' | 'media'
 
 /** The smart filters, then (after a rule) the kinds, as the prototype Gagan picked has them. */
+export function getSmartFilters(): { value: FilesFilter; label: string }[] {
+    return [
+        { value: 'all', label: t('files.filterAll') },
+        { value: 'recent', label: t('files.filterRecents') },
+        { value: 'unread', label: t('files.filterUnread') },
+        { value: 'pinned', label: t('files.pinned') },
+        { value: 'agents', label: t('files.filterByAgents') },
+    ]
+}
+export function getKindFilters(): { value: FilesFilter; label: string }[] {
+    return [
+        { value: 'docs', label: t('files.filterDocs') },
+        { value: 'boards', label: t('files.filterBoards') },
+        { value: 'lists', label: t('files.filterLists') },
+        { value: 'media', label: t('files.filterMedia') },
+    ]
+}
+
 export const SMART_FILTERS: { value: FilesFilter; label: string }[] = [
     { value: 'all', label: 'All' },
     { value: 'recent', label: 'Recents' },
@@ -66,10 +85,10 @@ export function recencySections(items: FolderItem[], now: number): { label: stri
     midnight.setHours(0, 0, 0, 0)
     const today = midnight.getTime()
     const groups: { label: string; from: number; items: FolderItem[] }[] = [
-        { label: 'Today', from: today, items: [] },
-        { label: 'Yesterday', from: today - DAY, items: [] },
-        { label: 'Previous 7 days', from: today - 7 * DAY, items: [] },
-        { label: 'Earlier', from: -Infinity, items: [] },
+        { label: t('time.today'), from: today, items: [] },
+        { label: t('time.yesterday'), from: today - DAY, items: [] },
+        { label: t('files.prev7Days'), from: today - 7 * DAY, items: [] },
+        { label: t('files.earlier'), from: -Infinity, items: [] },
     ]
     for (const item of items) groups.find((g) => Date.parse(item.updatedAt) >= g.from)!.items.push(item)
     return groups.filter((g) => g.items.length > 0).map(({ label, items }) => ({ label, items }))
@@ -81,10 +100,10 @@ export function changedAgo(iso: string, now: number): string {
     const at = Date.parse(iso)
     if (Number.isNaN(at)) return ''
     const minutes = Math.max(0, Math.floor((now - at) / 60_000))
-    if (minutes < 1) return 'just now'
-    if (minutes < 60) return `${minutes}m ago`
-    if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h ago`
-    if (minutes < 7 * 24 * 60) return `${Math.floor(minutes / (24 * 60))}d ago`
+    if (minutes < 1) return t('files.justNow')
+    if (minutes < 60) return t('files.minutesAgo', { count: minutes })
+    if (minutes < 24 * 60) return t('files.hoursAgo', { count: Math.floor(minutes / 60) })
+    if (minutes < 7 * 24 * 60) return t('files.daysAgoShort', { count: Math.floor(minutes / (24 * 60)) })
     const date = new Date(at)
-    return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(date.getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) })
+    return date.toLocaleDateString(getIntlLocale(), { day: 'numeric', month: 'short', ...(date.getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) })
 }

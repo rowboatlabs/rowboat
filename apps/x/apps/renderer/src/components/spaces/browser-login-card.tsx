@@ -6,6 +6,7 @@ import { Card } from '@/components/kit/card'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { browserSignedInReply, refusalText } from '@/lib/spaces-connections'
 import { Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // The space's browser asking someone to sign in (2026-12-07, Arjun: "can the
 // agent not give me the link to the browser tab when it needs me to sign
@@ -22,6 +23,7 @@ export function BrowserLoginCard({ card, message, orgId, memberNames }: {
     orgId?: string
     memberNames: Map<string, string>
 }) {
+    const { t } = useI18n()
     const [busy, setBusy] = useState<'open' | 'done' | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [told, setTold] = useState(false)
@@ -62,24 +64,24 @@ export function BrowserLoginCard({ card, message, orgId, memberNames }: {
     }
 
     return (
-        <Card size="sm" className="max-w-xl" aria-label={`Sign in to ${card.site}`}>
+        <Card size="sm" className="max-w-xl" aria-label={t('browserLogin.signInTo', { site: card.site })}>
             <div className="flex items-start gap-2">
                 <Globe aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0">
-                    <p className="text-base font-medium">Sign in to {card.site}</p>
+                    <p className="text-base font-medium">{t('browserLogin.signInTo', { site: card.site })}</p>
                     <p className="mt-0.5 text-sm text-muted-foreground">
-                        {agent} is waiting in this space’s browser. Whatever you sign in to here, every agent in the space can use as that account.
+                        {t('browserLogin.waitingDesc', { agent })}
                     </p>
                 </div>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button size="sm" disabled={busy !== null || !orgId} onClick={() => void open()}>
                     {busy === 'open' && <Spinner size="sm" />}
-                    Open browser
+                    {t('browserLogin.openBrowser')}
                 </Button>
                 <Button size="sm" variant="outline" disabled={busy !== null || !orgId || told} onClick={() => void done()}>
                     {busy === 'done' && <Spinner size="sm" />}
-                    {told ? `Told ${agent}` : 'I’ve signed in'}
+                    {told ? t('browserLogin.toldAgent', { agent }) : t('browserLogin.signedIn')}
                 </Button>
             </div>
             {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}

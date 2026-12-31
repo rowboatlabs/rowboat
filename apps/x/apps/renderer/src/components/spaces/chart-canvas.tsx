@@ -10,6 +10,7 @@ import { Badge } from '@/components/kit/badge'
 import { IconButton, Pressable, TextButton } from '@/components/kit/button'
 import { Input } from '@/components/kit/input'
 import '@/styles/spaces-chart.css'
+import { t } from '@/i18n'
 
 // The org chart's canvas (2026-12-01, "pods, org charts and tasks"; a tree of
 // positions with named teams since 2026-12-02, Arjun: "a team is a named
@@ -349,7 +350,7 @@ export function PositionWorkLine({ position, className }: { position: Pick<Posit
         <span className={cn('flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground', className)}>
             {work.status ? <span aria-hidden="true" className="space-task-dot" data-status={work.status} /> : <span aria-hidden="true" className="space-chart-idle" />}
             <span className={cn('truncate', work.status && work.status !== 'open' && 'text-foreground')} title={work.text}>{work.text}</span>
-            {work.more > 0 && <span className="shrink-0 tabular-nums" title={`${work.more} more open ${work.more === 1 ? 'task' : 'tasks'}`}>+{work.more}</span>}
+            {work.more > 0 && <span className="shrink-0 tabular-nums" title={work.more === 1 ? t('chart.moreOpenTaskOne') : t('chart.moreOpenTasksMany', { count: work.more })}>+{work.more}</span>}
         </span>
     )
 }
@@ -384,7 +385,7 @@ function PositionBox({ position, view, folding }: { position: Position; view: Ca
             <div className="flex min-w-0 items-center gap-1.5">
                 {folding}
                 {renaming ? (
-                    <RenameInput value={position.title} label="Position title" className="text-sm font-semibold leading-5" onDone={(value) => edit.onRename(position.id, value)} />
+                    <RenameInput value={position.title} label={t('chart.positionTitleAria')} className="text-sm font-semibold leading-5" onDone={(value) => edit.onRename(position.id, value)} />
                 ) : (
                     // Exception (kit/button): the title stretched over a chart box, which draws its own focus outline.
                     <Pressable type="button" onClick={() => view.onOpenPosition(position.id)} onDoubleClick={edit ? () => edit.onStartRename(position.id) : undefined}
@@ -392,7 +393,7 @@ function PositionBox({ position, view, folding }: { position: Position; view: Ca
                         {position.title}
                     </Pressable>
                 )}
-                {dri && team && <ChartTag data-position-dri variant="info" title={`Runs #${team.spaceName} as its DRI`}>DRI</ChartTag>}
+                {dri && team && <ChartTag data-position-dri variant="info" title={t('chart.runsAsDri', { space: team.spaceName })}>DRI</ChartTag>}
                 {edit && <span className="relative z-10 ml-auto flex shrink-0 items-center">{edit.positionMenu(position)}</span>}
             </div>
             <PositionHolder position={position} member={member} orgId={view.orgId} />
@@ -459,17 +460,17 @@ function TeamLabel({ team, view }: { team: Team; view: CanvasView }) {
     return (
         <header data-team={team.id} data-private={team.visibility === 'private'} data-pending={view.edit?.pending.teams.has(team.id) || undefined} data-problem={view.edit?.problems.teams.has(team.id) || undefined}
             className="space-chart-team-label flex min-w-0 items-center gap-1" title={[team.purpose, counts].filter(Boolean).join('\n')}>
-            <Mark aria-label={team.visibility === 'private' ? 'Private channel' : undefined} aria-hidden={team.visibility === 'private' ? undefined : true} className="ml-1 size-3 shrink-0 text-muted-foreground" />
+            <Mark aria-label={team.visibility === 'private' ? t('chart.privateChannel') : undefined} aria-hidden={team.visibility === 'private' ? undefined : true} className="ml-1 size-3 shrink-0 text-muted-foreground" />
             {opens ? (
-                <TextButton type="button" variant="inherit" tooltip={`Open #${team.spaceName}`} onClick={() => view.onOpenChannel(team.spaceId)} className="min-w-0 truncate text-sm font-semibold leading-5">
+                <TextButton type="button" variant="inherit" tooltip={t('files.openItemAria', { title: `#${team.spaceName}` })} onClick={() => view.onOpenChannel(team.spaceId)} className="min-w-0 truncate text-sm font-semibold leading-5">
                     {team.name}
                 </TextButton>
             ) : <span className="min-w-0 truncate text-sm font-semibold leading-5">{team.name}</span>}
             {/* Its channel, when the team is called something else: one shared with other teams, or renamed (2026-12-02). */}
-            {team.spaceName !== team.name && <span data-team-channel className="min-w-0 shrink truncate text-xs text-muted-foreground" title={`Its channel is #${team.spaceName}`}>in #{team.spaceName}</span>}
+            {team.spaceName !== team.name && <span data-team-channel className="min-w-0 shrink truncate text-xs text-muted-foreground" title={t('chart.itsChannelIs', { space: team.spaceName })}>{t('chart.inSpaceName', { name: team.spaceName })}</span>}
             <span className="min-w-0 flex-1" />
             {team.autonomous && (
-                <span data-team-autonomous role="img" aria-label="Autonomous channel" title={autonomyLine(team, view.members)} className="inline-flex shrink-0 items-center text-progress">
+                <span data-team-autonomous role="img" aria-label={t('chart.autonomousChannel')} title={autonomyLine(team, view.members)} className="inline-flex shrink-0 items-center text-progress">
                     <Bot aria-hidden="true" className="size-3.5" />
                 </span>
             )}
@@ -500,20 +501,20 @@ function PositionHead({ position, view, below }: { position: Position; view: Can
         if (editing && panel.current) reveal(panel.current)
     }, [position.title, editing, reveal])
     const folding = below > 0 ? (
-        <IconButton type="button" label={`${collapsed ? 'Expand' : 'Collapse'} ${position.title}`} aria-expanded={!collapsed} onClick={() => view.onToggleCollapsed(position.id)}
+        <IconButton type="button" label={collapsed ? t('chart.expandTitle', { title: position.title }) : t('chart.collapseTitle', { title: position.title })} aria-expanded={!collapsed} onClick={() => view.onToggleCollapsed(position.id)}
             size="xs" className="relative z-10 -ml-1 shrink-0">
             {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
         </IconButton>
     ) : undefined
     return (
-        <section ref={panel} {...(team ? { 'aria-label': `Team ${team.name}` } : {})} data-head={position.id} data-archived={team?.archived || undefined} className="space-chart-head flex flex-col gap-1">
+        <section ref={panel} {...(team ? { 'aria-label': t('chart.teamAria', { name: team.name }) } : {})} data-head={position.id} data-archived={team?.archived || undefined} className="space-chart-head flex flex-col gap-1">
             {team && <TeamLabel team={team} view={view} />}
             {position.reportsToHidden && <p className="px-1 text-xs italic text-muted-foreground">reports to a position you can’t see</p>}
             <PositionBox position={position} view={view} folding={folding} />
             {collapsed && below > 0 && <p data-folded className="px-1 text-xs text-muted-foreground">{below} {below === 1 ? 'position' : 'positions'} folded</p>}
             {edit && (
                 // Exception (kit/button): the chart's drop slot for a new report, its dashed outline shows where a drop lands.
-                <Pressable type="button" data-add-report={position.id} aria-label={`Add a report to ${position.title}`} data-drop={over || undefined} onClick={() => edit.onAddReport(position.id)}
+                <Pressable type="button" data-add-report={position.id} aria-label={t('chart.addReportTo', { title: position.title })} data-drop={over || undefined} onClick={() => edit.onAddReport(position.id)}
                     {...dropProps(edit, { kind: 'report', id: position.id }, over, setOver)}
                     className="space-chart-add-report flex h-6 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <Plus aria-hidden="true" className="size-3" />Add a report
@@ -526,7 +527,7 @@ function PositionHead({ position, view, below }: { position: Position; view: Can
 /** The reports of a position with none of their own: one column that hangs from it, runs of one title folded. */
 function ReportColumn({ position, rows, view }: { position: Position; rows: readonly PositionRow[]; view: CanvasView }) {
     return (
-        <div role="group" aria-label={`Reports to ${position.title}`} data-reports={position.id} className="space-chart-staff flex flex-col">
+        <div role="group" aria-label={t('chart.reportsToAria', { title: position.title })} data-reports={position.id} className="space-chart-staff flex flex-col">
             {rows.map((row) => (row.kind === 'one'
                 ? <PositionBox key={row.position.id} position={row.position} view={view} />
                 : <PositionRun key={`run:${row.positions[0]!.id}`} run={row} view={view} />))}
@@ -624,7 +625,7 @@ export function ChartCanvas({ orgId, chart, members, filter, selected, onOpenPos
     }), [orgId, chart, members, filter, selected, collapsed, openRuns, onOpenPosition, onOpenChannel, edit])
     const roots = spaces.rootPositions(chart)
     return (
-        <ChartViewport handle={viewport} onZoom={onZoom} aria-label="Org chart canvas" role="group" data-drop={over || undefined}
+        <ChartViewport handle={viewport} onZoom={onZoom} aria-label={t('chart.canvasAria')} role="group" data-drop={over || undefined}
             // The empty canvas: a position dropped here is at the top of the chart.
             {...dropProps(edit, { kind: 'canvas' }, over, setOver)}>
             <ul className="space-chart-forest">

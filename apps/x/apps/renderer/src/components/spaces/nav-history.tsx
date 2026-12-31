@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip'
 import { Keys } from '@/components/keys'
 import { MemberAvatar } from './atoms'
+import { useI18n } from '@/i18n'
 
 // ‹ › and the history menu, Slack's group at the left of the top bar
 // (2026-12-11, "navigation history" in rowboat). The host owns the history:
@@ -37,6 +38,7 @@ export function SpacesHistoryMenu({ org, current, onOpen, size }: {
     /** 'lg': the desktop's title bar, beside its own ‹ ›. */
     size?: 'md' | 'lg'
 }) {
+    const { t, locale } = useI18n()
     const all = useRecentPlaces()
     const feedOf = useSpaceFeeds()
     const places = useMemo(() => all.filter((p) => p.orgId === org.id), [all, org.id])
@@ -56,7 +58,7 @@ export function SpacesHistoryMenu({ org, current, onOpen, size }: {
             const key = keyOf(place.orgId, place.spaceId, railOfPlace(place))
             if (key === currentKey) continue
             const direct = space.kind === 'direct'
-            const where = direct ? (org.directLabels[space.id] ?? 'Direct message') : `#${space.name}`
+            const where = direct ? (org.directLabels[space.id] ?? t('nav.directMessage')) : `#${space.name}`
             if (place.kind === 'space') {
                 const other = direct ? (space.participants ?? []).find((p) => p !== org.memberId) : undefined
                 out.push({
@@ -67,34 +69,34 @@ export function SpacesHistoryMenu({ org, current, onOpen, size }: {
                 })
             } else if (place.kind === 'thread') {
                 const topic = feedOf(place.orgId, place.spaceId).topics.find((t) => t.rootMessageId === place.rootMessageId)
-                out.push({ key, place, label: topic ? topic.title : `Thread in ${where}`, icon: <MessagesSquare /> })
+                out.push({ key, place, label: topic ? topic.title : t('nav.threadIn', { where }), icon: <MessagesSquare /> })
             } else {
                 const entry = listings.get(org.id)?.get(place.spaceId)?.find((e) => e.id === place.assetId)
                 // Trashed since: the listing no longer has it.
                 if (!entry && listings.get(org.id)?.get(place.spaceId)?.length) continue
-                const name = entry ? (place.board ? spaces.whiteboardDisplayName(entry.path) : entry.path.split('/').pop() ?? entry.path) : `File in ${where}`
+                const name = entry ? (place.board ? spaces.whiteboardDisplayName(entry.path) : entry.path.split('/').pop() ?? entry.path) : t('nav.fileIn', { where })
                 out.push({ key, place, label: name, icon: place.board ? <PenTool /> : <FileText /> })
             }
         }
         return out
-    }, [places, org, current, feedOf, listings])
+    }, [places, org, current, feedOf, listings, t, locale])
 
     return (
         <DropdownMenu>
             <Tooltip delayDuration={500}>
                 <TooltipTrigger asChild>
                     <DropdownMenuTrigger asChild>
-                        <IconButton type="button" size={size} label="History">
+                        <IconButton type="button" size={size} label={t('nav.history')}>
                             <Clock className={size === 'lg' ? 'size-5' : undefined} />
                         </IconButton>
                     </DropdownMenuTrigger>
                 </TooltipTrigger>
-                <TooltipContent side="bottom">History</TooltipContent>
+                <TooltipContent side="bottom">{t('nav.history')}</TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="start" className="w-72 max-h-[70vh] overflow-y-auto">
-                <DropdownMenuLabel>Recent</DropdownMenuLabel>
+                <DropdownMenuLabel>{t('nav.recent')}</DropdownMenuLabel>
                 {rows.length === 0 ? (
-                    <DropdownMenuItem disabled>Nothing yet</DropdownMenuItem>
+                    <DropdownMenuItem disabled>{t('nav.nothingYet')}</DropdownMenuItem>
                 ) : rows.map((row) => (
                     <DropdownMenuItem key={row.key} onSelect={() => onOpen(row.place.spaceId, railOfPlace(row.place))}>
                         {row.icon}
@@ -119,10 +121,11 @@ export function SpacesNavGroup({ canBack, canForward, onBack, onForward, ...menu
     onBack: () => void
     onForward: () => void
 } & Parameters<typeof SpacesHistoryMenu>[0]) {
+    const { t } = useI18n()
     return (
         <div className="spaces-nav flex items-center gap-0.5">
-            <NavButton label="Back" keys={SHORTCUTS.goBack} disabled={!canBack} onClick={onBack}><ArrowLeft /></NavButton>
-            <NavButton label="Forward" keys={SHORTCUTS.goForward} disabled={!canForward} onClick={onForward}><ArrowRight /></NavButton>
+            <NavButton label={t('common.back')} keys={SHORTCUTS.goBack} disabled={!canBack} onClick={onBack}><ArrowLeft /></NavButton>
+            <NavButton label={t('common.forward')} keys={SHORTCUTS.goForward} disabled={!canForward} onClick={onForward}><ArrowRight /></NavButton>
             <SpacesHistoryMenu {...menu} />
         </div>
     )

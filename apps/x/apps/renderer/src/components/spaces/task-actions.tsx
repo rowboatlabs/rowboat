@@ -9,6 +9,7 @@ import { memberLabel } from '@/lib/spaces-direct'
 import { changeTask, reopenedStatus, type TaskChange } from '@/lib/spaces-tasks'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
+import { t, useI18n } from '@/i18n'
 
 // The changes to a task that need words (2026-12-01, "pods, org charts and
 // tasks"; harbor spec §7 Tasks). Harbor will not block a task without the
@@ -29,19 +30,19 @@ interface Copy { title: string; about: string; field: string; placeholder: strin
 function copyFor(kind: TaskPromptKind, task: Task, selfMemberId: string | undefined): Copy {
     switch (kind) {
         case 'hand_on':
-            return { title: 'Hand on', about: 'Pass this task to another member. Your note goes in the task’s thread, where they are told.', field: 'Note', placeholder: 'What is done, what is left, and where the outputs are', required: true, confirm: 'Hand on' }
+            return { title: t('tasks.handOn'), about: t('tasks.handOnAbout'), field: t('tasks.noteField'), placeholder: t('tasks.handOnPlaceholder'), required: true, confirm: t('tasks.handOn') }
         case 'block':
-            return { title: 'Mark blocked', about: 'Say what you need and from whom. The member who asked for this task is told.', field: 'Why is it blocked?', placeholder: 'What you need to move again', required: true, confirm: 'Mark blocked' }
+            return { title: t('tasks.markBlocked'), about: t('tasks.blockAbout'), field: t('tasks.blockField'), placeholder: t('tasks.blockPlaceholder'), required: true, confirm: t('tasks.markBlocked') }
         case 'review':
-            return { title: 'Send for review', about: task.reviewer ? 'The reviewer is told in the task’s thread. Only they can mark it done.' : 'A task needs a reviewer to be in review. Only they can mark it done.', field: 'Note', placeholder: 'What to look at, and where the outputs are (optional)', required: false, confirm: 'Send for review' }
+            return { title: t('tasks.sendForReview'), about: task.reviewer ? t('tasks.reviewAboutHasReviewer') : t('tasks.reviewAboutNoReviewer'), field: t('tasks.noteField'), placeholder: t('tasks.reviewPlaceholder'), required: false, confirm: t('tasks.sendForReview') }
         case 'done':
             return task.reviewer !== undefined && task.reviewer === selfMemberId
-                ? { title: 'Approve', about: 'Marks the task done. The member who asked and the one who had it are told.', field: 'What came of it?', placeholder: 'What was done, in a line or two', required: true, confirm: 'Approve' }
-                : { title: 'Mark done', about: 'The member who asked is told.', field: 'What came of it?', placeholder: 'What was done, in a line or two', required: true, confirm: 'Mark done' }
+                ? { title: t('tasks.approve'), about: t('tasks.approveAbout'), field: t('tasks.whatCameOfIt'), placeholder: t('tasks.donePlaceholder'), required: true, confirm: t('tasks.approve') }
+                : { title: t('tasks.markDone'), about: t('tasks.markDoneAbout'), field: t('tasks.whatCameOfIt'), placeholder: t('tasks.donePlaceholder'), required: true, confirm: t('tasks.markDone') }
         case 'send_back':
-            return { title: 'Send back', about: 'Returns the task to in progress. The member who has it is told, with your note.', field: 'Note', placeholder: 'What needs to change before it is done', required: true, confirm: 'Send back' }
+            return { title: t('tasks.sendBack'), about: t('tasks.sendBackAbout'), field: t('tasks.noteField'), placeholder: t('tasks.sendBackPlaceholder'), required: true, confirm: t('tasks.sendBack') }
         case 'cancel':
-            return { title: 'Cancel task', about: 'A task is cancelled, not deleted: it stays in Done and can be reopened.', field: 'Note', placeholder: 'Why it is not needed (optional)', required: false, confirm: 'Cancel task' }
+            return { title: t('tasks.cancelTask'), about: t('tasks.cancelAbout'), field: t('tasks.noteField'), placeholder: t('tasks.cancelPlaceholder'), required: false, confirm: t('tasks.cancelTask') }
     }
 }
 
@@ -55,6 +56,7 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
     const { kind, task } = prompt
     const copy = copyFor(kind, task, selfMemberId)
     const [text, setText] = useState('')
+    const { t: tr } = useI18n()
     const [member, setMember] = useState<string | undefined>(kind === 'review' ? task.reviewer : undefined)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -82,7 +84,7 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
             onClose()
         } catch (err) {
             // Harbor's own words: "this task has a reviewer: only they can mark it done".
-            setError(err instanceof Error ? err.message : 'Could not change the task')
+            setError(err instanceof Error ? err.message : t('tasks.changeFailed'))
         } finally {
             setBusy(false)
         }
@@ -99,9 +101,9 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
                     <p className="truncate rounded-md bg-muted/60 px-2.5 py-1.5 text-sm font-medium">{task.title}</p>
                     {picksMember && (
                         <div className="flex flex-col gap-1">
-                            <span className="text-sm font-medium text-muted-foreground">{kind === 'hand_on' ? 'Hand on to' : 'Reviewer'}</span>
+                            <span className="text-sm font-medium text-muted-foreground">{kind === 'hand_on' ? tr('tasks.handOnTo') : tr('tasks.reviewer')}</span>
                             <MemberPicker orgId={orgId} members={members} value={member} onChange={(id) => { setMember(id); setError(null) }}
-                                label={kind === 'hand_on' ? 'Hand on to' : 'Reviewer'} placeholder="Pick a member" clearLabel={null}
+                                label={kind === 'hand_on' ? tr('tasks.handOnTo') : tr('tasks.reviewer')} placeholder={tr('tasks.pickMember')} clearLabel={null}
                                 {...(kind === 'hand_on' && task.assignee ? { exclude: task.assignee } : {})} className="w-full" />
                         </div>
                     )}
@@ -112,7 +114,7 @@ export function TaskActionDialog({ orgId, prompt, members, selfMemberId, onClose
                     </div>
                     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                     <DialogFooter className="gap-2">
-                        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>{kind === 'cancel' ? 'Keep task' : 'Cancel'}</Button>
+                        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>{kind === 'cancel' ? tr('tasks.keepTask') : tr('common.cancel')}</Button>
                         <Button type="submit" size="sm" variant={kind === 'cancel' ? 'destructive' : 'default'} disabled={!ready}>
                             {busy && <Spinner size="sm" />}{copy.confirm}
                         </Button>
@@ -142,7 +144,7 @@ export function useTaskMoves({ orgId, members, selfMemberId, onRefused }: {
             await changeTask(orgId, task, change)
             return true
         } catch (err) {
-            const message = err instanceof Error ? err.message : 'Could not change the task'
+            const message = err instanceof Error ? err.message : t('tasks.changeFailed')
             if (onRefused) onRefused(message)
             else toast.error(message)
             return false

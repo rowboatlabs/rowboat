@@ -9,6 +9,7 @@ import type { ChartDrag } from '@/components/spaces/chart-canvas'
 import { canHoldPosition } from '@/lib/spaces-chart'
 import { memberLabel } from '@/lib/spaces-direct'
 import { SearchField } from '@/components/kit/search-field'
+import { t, useI18n } from '@/i18n'
 
 // What the chart is built from (2026-12-01, "pods, org charts and tasks"; on
 // the chart itself as well as in a draft since 2026-12-02): the Position
@@ -30,7 +31,7 @@ type Member = spaces.Member
 function MemberTile({ orgId, member, onDragStart, onDragEnd }: { orgId: string; member: Member; onDragStart: (drag: ChartDrag, event: React.DragEvent) => void; onDragEnd: () => void }) {
     const name = memberLabel(member)
     return (
-        <li draggable data-palette-member={member.id} title={`Drag ${name} onto a position to fill it, or under one for a new report`}
+        <li draggable data-palette-member={member.id} title={t('chart.dragMemberTooltip', { name })}
             onDragStart={(event) => onDragStart({ kind: 'member', id: member.id }, event)} onDragEnd={onDragEnd}
             className="space-chart-tile flex min-h-8 items-center gap-2 px-2 py-1 text-sm">
             <MemberAvatar orgId={orgId} avatarUrl={member.avatarUrl} id={member.id} name={name} size="sm" agent={member.kind === 'agent'} agentKind={member.agentKind} />
@@ -53,6 +54,7 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddRoot
 }) {
     const [query, setQuery] = useState('')
     const [templatesOpen, setTemplatesOpen] = useState(false)
+    const { t: tr } = useI18n()
     const holders = useMemo(() => {
         const q = query.trim().toLowerCase()
         return members.filter((m) => canHoldPosition(m) && !spaces.isSpaceAgent(m) && (!q || m.displayName.toLowerCase().includes(q))).sort((a, b) => a.displayName.localeCompare(b.displayName))
@@ -61,19 +63,19 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddRoot
     const agents = holders.filter((m) => m.kind === 'agent')
 
     return (
-        <aside aria-label="Chart palette" data-no-pan className="flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-ground-soft p-3">
-            <section aria-label="Blocks">
-                <SectionTitle size="label" className="mb-1.5">Blocks</SectionTitle>
+        <aside aria-label={tr('chart.paletteAria')} data-no-pan className="flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-ground-soft p-3">
+            <section aria-label={tr('chart.blocks')}>
+                <SectionTitle size="label" className="mb-1.5">{tr('chart.blocks')}</SectionTitle>
                 {/* Exception (kit/button): a drag source, drawn as the same tile as the people and agents below it. */}
-                <Pressable draggable data-palette-block="position" title="Drag onto a position, or under one, for a new report; onto the canvas for one at the top. Click for one at the top."
+                <Pressable draggable data-palette-block="position" title={tr('chart.positionBlockTooltip')}
                     onDragStart={(event) => onDragStart({ kind: 'new-position' }, event)} onDragEnd={onDragEnd} onClick={onAddRoot}
                     className="space-chart-tile flex w-full items-center justify-center gap-1.5 px-2 py-2.5 text-sm font-medium">
-                    <Briefcase aria-hidden="true" className="size-4 text-muted-foreground" />Position
+                    <Briefcase aria-hidden="true" className="size-4 text-muted-foreground" />{tr('chart.position')}
                 </Pressable>
-                <p className="mt-2 text-sm leading-snug text-muted-foreground">Drag a person or an agent onto a position to fill it, or under one for a new report. Drag a position onto another to move it there. Name a team from a position’s menu.</p>
+                <p className="mt-2 text-sm leading-snug text-muted-foreground">{tr('chart.paletteHint')}</p>
                 {onTemplate && <Popover open={templatesOpen} onOpenChange={setTemplatesOpen}>
                     <PopoverTrigger asChild>
-                        <Button type="button" variant="outline" size="sm" className="mt-2 w-full justify-start"><LayoutTemplate />Start from a template</Button>
+                        <Button type="button" variant="outline" size="sm" className="mt-2 w-full justify-start"><LayoutTemplate />{tr('chart.startFromTemplate')}</Button>
                     </PopoverTrigger>
                     <PopoverContent align="start" className="w-72 rounded-xl p-1.5">
                         {spaces.CHART_TEMPLATES.map((template) => (
@@ -87,23 +89,23 @@ export function ChartPalette({ orgId, members, onDragStart, onDragEnd, onAddRoot
                 </Popover>}
             </section>
 
-            <SearchField size="sm" value={query} placeholder="Search people and agents" className="shrink-0" onChange={(event) => setQuery(event.target.value)} onClear={() => setQuery('')} />
+            <SearchField size="sm" value={query} placeholder={tr('chart.searchPeopleAgents')} className="shrink-0" onChange={(event) => setQuery(event.target.value)} onClear={() => setQuery('')} />
 
-            <section aria-label="People">
-                <SectionTitle size="label" className="mb-1.5 flex items-baseline justify-between">People<span className="font-normal tabular-nums">{people.length}</span></SectionTitle>
+            <section aria-label={tr('sidebar.people')}>
+                <SectionTitle size="label" className="mb-1.5 flex items-baseline justify-between">{tr('sidebar.people')}<span className="font-normal tabular-nums">{people.length}</span></SectionTitle>
                 {people.length === 0
-                    ? <p className="text-sm text-muted-foreground">No one matches.</p>
+                    ? <p className="text-sm text-muted-foreground">{tr('picker.noOneMatches')}</p>
                     : <ul className="flex flex-col gap-1">{people.map((m) => <MemberTile key={m.id} orgId={orgId} member={m} onDragStart={onDragStart} onDragEnd={onDragEnd} />)}</ul>}
             </section>
 
-            <section aria-label="Agents">
-                <SectionTitle size="label" className="mb-1.5 flex items-baseline justify-between">Agents<span className="font-normal tabular-nums">{agents.length}</span></SectionTitle>
+            <section aria-label={tr('sidebar.agents')}>
+                <SectionTitle size="label" className="mb-1.5 flex items-baseline justify-between">{tr('sidebar.agents')}<span className="font-normal tabular-nums">{agents.length}</span></SectionTitle>
                 {agents.length === 0
-                    ? <p className="text-sm text-muted-foreground">{query.trim() ? 'No agent matches.' : 'No team agents yet. A personal agent works for its owner and holds no position.'}</p>
+                    ? <p className="text-sm text-muted-foreground">{query.trim() ? tr('chart.noAgentMatches') : tr('chart.noTeamAgentsYet')}</p>
                     : <ul className="flex flex-col gap-1">{agents.map((m) => <MemberTile key={m.id} orgId={orgId} member={m} onDragStart={onDragStart} onDragEnd={onDragEnd} />)}</ul>}
                 {onOpenAgents && (
                     <Button variant="ghost" size="sm" onClick={onOpenAgents} className="mt-2">
-                        <Plus aria-hidden="true" />New agent
+                        <Plus aria-hidden="true" />{tr('agents.newAgent')}
                     </Button>
                 )}
             </section>

@@ -9,6 +9,7 @@ import { webChannelHandlers } from './handlers'
 import { installBrowserHost } from './host'
 import { HUDDLE_PATH } from './huddle-window'
 import { captureOpenLink, forgetJoinClick } from './links'
+import { t } from '@/i18n'
 
 // The web app's entry (2026-10-09). The flags go in first (flags.ts), the host
 // before the app, which is a dynamic import. A sign-in callback is finished
@@ -34,7 +35,7 @@ async function start() {
         } catch (err) {
             window.history.replaceState(null, '', '/')
             forgetJoinClick()
-            signInError = err instanceof Error ? err.message : 'Sign-in failed.'
+            signInError = err instanceof Error ? err.message : t('web.signInFailed')
         }
     }
     captureOpenLink()

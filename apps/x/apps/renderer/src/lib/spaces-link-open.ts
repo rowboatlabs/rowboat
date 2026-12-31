@@ -1,6 +1,7 @@
 import { messageLinkThread } from '@x/shared/dist/spaces.js'
 import { orgForFlatLink } from '@x/spaces-client'
 import { getDirectorySpace, loadSpaceDirectory } from '@/hooks/use-space-directory'
+import { t } from '@/i18n'
 import { findSpace, getSpacesOrgs, refreshSpacesOrgs } from '@/hooks/use-spaces'
 import type { SpacesLinkTarget } from '@/lib/spaces-navigation'
 import type { RailSelection } from '@/lib/spaces-selection'
@@ -41,7 +42,7 @@ export async function resolveSpacesLink(target: SpacesLinkTarget): Promise<Space
         try {
             address = await orgForFlatLink('https://' + address, target.inviteToken ? 'join' : target.spaceId ? 's' : 'u', id)
             org = getSpacesOrgs().find(o => o.address === address)
-        } catch { return { kind: 'refused', message: 'This Spaces link is unavailable.' } }
+        } catch { return { kind: 'refused', message: t('link.unavailable') } }
     }
     if (target.inviteToken) {
         // Rebuilt from a signed-in org's own base URL, else https on the address.
@@ -58,7 +59,7 @@ export async function resolveSpacesLink(target: SpacesLinkTarget): Promise<Space
         if (!target.spaceId) return { kind: 'place', place: { orgId: org.id, view: 'activity' } }
         if (!findSpace(org, target.spaceId)) await loadSpaceDirectory(org.id)
         if (!findSpace(org, target.spaceId) && !getDirectorySpace(org.id, target.spaceId)) {
-            return { kind: 'refused', message: 'This space is unavailable or you do not have access', place: { orgId: org.id, view: 'activity' } }
+            return { kind: 'refused', message: t('link.spaceUnavailable'), place: { orgId: org.id, view: 'activity' } }
         }
         if (target.assetId) {
             return { kind: 'place', place: { orgId: org.id, spaceId: target.spaceId, rail: { kind: 'file', assetId: target.assetId } } }
@@ -80,6 +81,6 @@ export async function resolveSpacesLink(target: SpacesLinkTarget): Promise<Space
         }
         return { kind: 'place', place: { orgId: org.id, spaceId: target.spaceId, rail: { kind: 'general' } } }
     } catch (err) {
-        return { kind: 'refused', message: err instanceof Error ? err.message : 'Could not open that link' }
+        return { kind: 'refused', message: err instanceof Error ? err.message : t('link.couldNotOpen') }
     }
 }

@@ -19,6 +19,7 @@ import { Button, TextButton } from '@/components/kit/button'
 import { Segmented } from '@/components/kit/segmented'
 import { ParticipantFilter, ThreadList, participantsOf, type ThreadItem } from '@/components/spaces/thread-list'
 import { isHuddleSession } from '@/lib/huddle-session'
+import { useI18n } from '@/i18n'
 
 /**
  * The Threads view (2026-10-15, "threads" discussion in Main): every thread
@@ -109,6 +110,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
     const { writable } = useSpaceAccess()
     useReadStateVersion()
     const memoryKey = `${orgId}:${spaceId}`
+    const { t } = useI18n()
     const [filter, setFilter] = useThreadsPreference<ThreadsFilter>(`spaces:threads-filter:${memoryKey}`, (raw) => raw === 'unread' || raw === 'sessions' || raw === 'huddles' || raw === 'mine' ? raw : 'all')
     // Several participants at once (2026-11-03, "threads ui" in Main). A thread
     // shows when every chosen person is in it (2026-12-08, Arjun in rowboat:
@@ -151,7 +153,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
     const scroll = useThreadsScroll(`spaces:threads-scroll:${memoryKey}:${filter}:${archived}:${savedParticipants ?? ''}`, {
         loaded, hasMore: pagesStream && hasMore, loadingOlder, onLoadOlder, rowCount: rows.length,
     })
-    const nameOf = (memberId: string) => memberNames.get(memberId) ?? 'Unknown member'
+    const nameOf = (memberId: string) => memberNames.get(memberId) ?? t('activity.unknownMember')
     const chosenNames = new Intl.ListFormat('en', { type: 'conjunction' }).format(participants.map(nameOf))
     const participantOptions = [...new Set(allRows.flatMap((row) => participantsOf(row.root, replyAuthors)))]
     const archivedCount = useMemo(() => threadRows(topics, [], archivedPlain, filter, true, selfMemberId).length, [topics, archivedPlain, filter, selfMemberId])
@@ -161,7 +163,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             await invokeSpace('spaces:manageTopic', { orgId, spaceId, topicId: id, action })
             await refreshSpaceFeed(orgId, spaceId)
         } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'Could not update the discussion')
+            toast.error(error instanceof Error ? error.message : t('activity.updateDiscussionFailed'))
         } finally { setPending(null) }
     }
     const archivePlain = async (root: spaces.Message, archive: boolean) => {
@@ -171,7 +173,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             updateStreamMessage(orgId, spaceId, res.root)
             setFetchedArchived((prev) => [...prev.filter((m) => m.id !== res.root.id), res.root])
         } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'Could not archive the thread')
+            toast.error(error instanceof Error ? error.message : t('activity.archiveThreadFailed'))
         } finally { setPending(null) }
     }
     // A session's title (harbor setSession, 2026-11-06), from the same Rename as a discussion's.
@@ -181,7 +183,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
             const res = await invokeSpace('spaces:setSession', { orgId, spaceId, rootMessageId, session: { title } })
             updateStreamMessage(orgId, spaceId, res.root)
         } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'Could not rename the session')
+            toast.error(error instanceof Error ? error.message : t('activity.renameSessionFailed'))
         } finally { setPending(null) }
     }
     const items: ThreadItem[] = rows.map(({ rootMessageId, topic, root, activityAt }) => ({
@@ -192,13 +194,13 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
         direct,
         working: (presence.working.get(rootMessageId)?.length ?? 0) > 0,
     }))
-    return <Page scrollRef={scroll.ref} onScroll={scroll.onScroll} label="Threads" title="Threads" count={rows.length}
-        description="Every conversation in this space. Unread shows the ones with replies you haven’t read."
+    return <Page scrollRef={scroll.ref} onScroll={scroll.onScroll} label={t('tabs.threads')} title={t('tabs.threads')} count={rows.length}
+        description={t('threads.pageDesc')}
         toolbar={<>
-            <Segmented label="Show threads" value={filter} onChange={setFilter}
-                options={[{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread' }, { value: 'sessions', label: 'Sessions', icon: THREAD_KIND_ICON.session }, { value: 'huddles', label: 'Huddles', icon: THREAD_KIND_ICON.huddle }, { value: 'mine', label: 'By me' }]} />
-            <Segmented label="Show" value={archiveFilter} onChange={setArchiveFilter}
-                options={[{ value: 'active', label: 'Active' }, { value: 'unfollowed', label: 'Unfollowed', count: unfollowedCount }, { value: 'archived', label: 'Archived', count: archivedCount }]} />
+            <Segmented label={t('threads.showThreads')} value={filter} onChange={setFilter}
+                options={[{ value: 'all', label: t('common.all') }, { value: 'unread', label: t('activity.tabUnread') }, { value: 'sessions', label: t('sidebar.sessions'), icon: THREAD_KIND_ICON.session }, { value: 'huddles', label: t('activity.kindHuddles'), icon: THREAD_KIND_ICON.huddle }, { value: 'mine', label: t('threads.byMe') }]} />
+            <Segmented label={t('activity.show')} value={archiveFilter} onChange={setArchiveFilter}
+                options={[{ value: 'active', label: t('threads.active') }, { value: 'unfollowed', label: t('threads.unfollowed'), count: unfollowedCount }, { value: 'archived', label: t('activity.tabArchived'), count: archivedCount }]} />
             <ParticipantFilter chosen={participants} options={participantOptions} nameOf={nameOf} onChange={setParticipants} />
         </>}>
         <ThreadList items={items} nameOf={nameOf} writable={writable} pendingKey={pending} selectedRootMessageId={selectedRootMessageId} inline={inline}
@@ -213,26 +215,26 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
                 onRemoveTopic: (item) => item.topic && void manage(item.topic.id, { action: 'remove' }),
             }} />
         {rows.length === 0 && (!loaded
-            ? <p className="px-3 py-12 text-base text-muted-foreground">Loading threads…</p>
+            ? <p className="px-3 py-12 text-base text-muted-foreground">{t('threads.loading')}</p>
             : archived
-                ? <EmptyState icon={<Archive />} title="No archived threads">Archived threads stay readable here. A new reply brings one back.</EmptyState>
+                ? <EmptyState icon={<Archive />} title={t('threads.noArchivedTitle')}>{t('threads.noArchivedBody')}</EmptyState>
                 : archiveFilter === 'unfollowed'
-                    ? <EmptyState icon={<EyeOff />} title="No unfollowed threads">Unfollow a thread from its header to take it out of your messages and sidebar. It waits here, and Follow brings it back.</EmptyState>
+                    ? <EmptyState icon={<EyeOff />} title={t('threads.noUnfollowedTitle')}>{t('threads.noUnfollowedBody')}</EmptyState>
                 : filter === 'huddles'
-                    ? <EmptyState icon={<THREAD_KIND_ICON.huddle />} title="No huddles">Start one with the headphones button at the top of the space. Its summary and tasks show up here.</EmptyState>
+                    ? <EmptyState icon={<THREAD_KIND_ICON.huddle />} title={t('threads.noHuddlesTitle')}>{t('threads.noHuddlesBody')}</EmptyState>
                 : filter === 'sessions'
-                    ? <EmptyState icon={<THREAD_KIND_ICON.session />} title="No sessions">Type /session and a title in the message box to start one. End it from its ⋯ menu when the work is done.</EmptyState>
+                    ? <EmptyState icon={<THREAD_KIND_ICON.session />} title={t('threads.noSessionsTitle')}>{t('threads.noSessionsBody')}</EmptyState>
                 : filter === 'unread'
-                    ? <EmptyState icon={<CheckCheck />} title="You’re all caught up">Threads with replies you haven’t read show up here.</EmptyState>
+                    ? <EmptyState icon={<CheckCheck />} title={t('activity.caughtUpTitle')}>{t('threads.unreadEmptyBody')}</EmptyState>
                     : participants.length
-                        ? <EmptyState icon={<Users />} title={`No threads with ${chosenNames}`}>
-                            Threads with {chosenNames} in them show up here. <TextButton type="button" variant="link" onClick={() => setParticipants([])}>Show everyone</TextButton>
+                        ? <EmptyState icon={<Users />} title={t('threads.noThreadsWith', { names: chosenNames })}>
+                            {t('threads.threadsWithBody', { names: chosenNames })} <TextButton type="button" variant="link" onClick={() => setParticipants([])}>{t('threads.showEveryone')}</TextButton>
                         </EmptyState>
                     : filter === 'mine'
-                        ? <EmptyState icon={<THREAD_KIND_ICON.thread />} title="No threads started by you">Threads whose first message you posted show up here.</EmptyState>
-                        : <EmptyState icon={<THREAD_KIND_ICON.thread />} title="No threads yet">Reply to a message to start a thread.</EmptyState>)}
+                        ? <EmptyState icon={<THREAD_KIND_ICON.thread />} title={t('threads.noMineTitle')}>{t('threads.noMineBody')}</EmptyState>
+                        : <EmptyState icon={<THREAD_KIND_ICON.thread />} title={t('threads.noThreadsTitle')}>{t('threads.noThreadsBody')}</EmptyState>)}
         {pagesStream && hasMore && <Button type="button" size="sm" variant="ghost" className="mt-3" disabled={loadingOlder} onClick={onLoadOlder}>
-            {loadingOlder ? 'Loading…' : 'Load older threads'}
+            {loadingOlder ? t('common.loading') : t('threads.loadOlder')}
         </Button>}
     </Page>
 }

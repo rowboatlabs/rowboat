@@ -1,6 +1,7 @@
 import type { spaces } from '@x/shared'
 import { requestChatJump, turnInputMessageId } from '@/lib/chat-jump'
 import { toast } from '@/components/kit/toast'
+import { t } from '@/i18n'
 
 // "Open agent chat" on one of the viewer's own Rowboat posts: resolve the run
 // that wrote it (core/spaces/response-index via spaces:responseSession) and
@@ -24,14 +25,14 @@ export async function openResponseChat(input: {
             return
         }
         if (res.status === 'gone') {
-            toast('The agent chat that wrote this reply is no longer available')
+            toast(t('responseChat.gone'))
             return
         }
         const threadRootId = message.threadRoot ?? message.id
         const { sessionId } = await window.ipc.invoke('spaces:topicSession', { orgId, spaceId, threadRootId })
         if (sessionId) onOpenSession(sessionId)
-        else toast('No agent chat recorded for this reply')
+        else toast(t('responseChat.noneRecorded'))
     } catch {
-        toast.error('Could not open the agent chat')
+        toast.error(t('stream.openChatFailed'))
     }
 }

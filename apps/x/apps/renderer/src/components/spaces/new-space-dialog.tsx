@@ -16,6 +16,7 @@ import { invalidateSpaceDirectory, useSpaceDirectory } from '@/hooks/use-space-d
 import * as analytics from '@/lib/analytics'
 import { toast } from '@/components/kit/toast'
 import { Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // Making a space (moved out of the sidebar 2026-12-02 so the chart opens the
 // same form). A space is regular or autonomous (Arjun, 2026-12-02:
@@ -66,6 +67,7 @@ export function NewSpaceDialog({ org, open, onOpenChange, selfIsAdmin = false, i
 }) {
     const orgId = org.id
     const directory = useSpaceDirectory(orgId, open)
+    const { t } = useI18n()
     const [step, setStep] = useState<Step>('name')
     const [name, setName] = useState('')
     const [visibility, setVisibility] = useState<'private' | 'open'>('private')
@@ -107,7 +109,7 @@ export function NewSpaceDialog({ org, open, onOpenChange, selfIsAdmin = false, i
             setCreated(space)
             setStep('people')
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not create the space')
+            toast.error(err instanceof Error ? err.message : t('newSpace.createFailed'))
         } finally {
             setSubmitting(false)
         }
@@ -127,10 +129,10 @@ export function NewSpaceDialog({ org, open, onOpenChange, selfIsAdmin = false, i
                 ) : (
                     <>
                         <DialogHeader>
-                            <DialogTitle>Create a space</DialogTitle>
+                            <DialogTitle>{t('newSpace.title')}</DialogTitle>
                             {step === 'details'
                                 ? <DialogDescription className="flex items-center gap-0.5 truncate"><Hash aria-hidden className="size-3.5 shrink-0" />{name.trim()}</DialogDescription>
-                                : <DialogDescription className="sr-only">Name the space, then choose who can see it.</DialogDescription>}
+                                : <DialogDescription className="sr-only">{t('newSpace.descSr')}</DialogDescription>}
                         </DialogHeader>
                         <form
                             className="flex flex-col gap-5"
@@ -142,39 +144,39 @@ export function NewSpaceDialog({ org, open, onOpenChange, selfIsAdmin = false, i
                         >
                             {step === 'name' ? (
                                 <div className="flex flex-col gap-1.5">
-                                    <label htmlFor="new-space-name" className="text-base font-medium">Name</label>
+                                    <label htmlFor="new-space-name" className="text-base font-medium">{t('newSpace.nameLabel')}</label>
                                     {/* Exception: Slack's field, the # the space will carry and what is left of the name's length,
                                         drawn as the kit's field (bg-field, a hairline on hover); the kit has no field with a prefix. */}
                                     <div className="flex h-9 items-center gap-2 rounded-md border border-transparent bg-field px-3 text-base transition-colors hover:border-input focus-within:border-ring focus-within:bg-background">
                                         <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                                         <Input variant="bare" id="new-space-name" autoFocus maxLength={NAME_MAX} value={name} onChange={(event) => setName(event.target.value)}
-                                            placeholder="e.g. launch-plan" className="min-w-0 flex-1" />
+                                            placeholder={t('newSpace.namePlaceholder')} className="min-w-0 flex-1" />
                                         <span aria-live="polite" className="shrink-0 tabular-nums text-sm text-muted-foreground">{NAME_MAX - name.length}</span>
                                     </div>
-                                    <p className="text-sm text-muted-foreground">Spaces are where people and agents work around a topic. Use a name that is easy to find and understand.</p>
+                                    <p className="text-sm text-muted-foreground">{t('newSpace.nameHint')}</p>
                                     {selfIsAdmin && onImport && (
-                                        <p className="text-sm text-muted-foreground">Moving from Slack? <TextButton onClick={() => { onOpenChange(false); onImport() }}>Import your channels</TextButton></p>
+                                        <p className="text-sm text-muted-foreground">{t('newSpace.movingFromSlack')} <TextButton onClick={() => { onOpenChange(false); onImport() }}>{t('newSpace.importChannels')}</TextButton></p>
                                     )}
                                 </div>
                             ) : (
                                 <fieldset className="flex flex-col gap-3" disabled={submitting}>
-                                    <legend className="mb-3 text-base font-medium">Visibility</legend>
-                                    <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>Open – anyone in <span className="font-medium">{org.name}</span></span></label>
-                                    <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>Private – only specific people<span className="block text-sm text-muted-foreground">Can only be viewed or joined by invitation</span></span></label>
-                                    {directory.error && <p role="alert" className="text-sm text-muted-foreground">Could not check open-space support. You can still create a private space.</p>}
-                                    {directory.loaded && !directory.supported && <p className="text-sm text-muted-foreground">Update this server to create open spaces.</p>}
+                                    <legend className="mb-3 text-base font-medium">{t('newSpace.visibility')}</legend>
+                                    <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'open'} disabled={!directory.loaded || !directory.supported || !!directory.error} onChange={() => setVisibility('open')} /><span>{t('newSpace.openPrefix')}<span className="font-medium">{org.name}</span></span></label>
+                                    <label className="flex items-start gap-2 text-base"><Radio name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} /><span>{t('newSpace.privateTitle')}<span className="block text-sm text-muted-foreground">{t('newSpace.privateSub')}</span></span></label>
+                                    {directory.error && <p role="alert" className="text-sm text-muted-foreground">{t('newSpace.openCheckFailed')}</p>}
+                                    {directory.loaded && !directory.supported && <p className="text-sm text-muted-foreground">{t('newSpace.updateServerOpen')}</p>}
                                     {/* Opened from the Agents page as a new autonomous space: say so in one line rather than ask. */}
-                                    {autonomous && <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">{defaultSpaceAgentName(name.trim())}</span> will run this space. You can change that in its settings.</p>}
+                                    {autonomous && <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">{defaultSpaceAgentName(name.trim())}</span>{t('newSpace.agentRunsSuffix')}</p>}
                                 </fieldset>
                             )}
                             <div className="flex items-center gap-2">
-                                <span className="flex-1 text-sm text-muted-foreground">Step {step === 'name' ? 1 : 2} of 2</span>
+                                <span className="flex-1 text-sm text-muted-foreground">{t('newSpace.stepOf', { step: step === 'name' ? 1 : 2 })}</span>
                                 {step === 'name' ? (
-                                    <Button type="submit" disabled={!named}>Next</Button>
+                                    <Button type="submit" disabled={!named}>{t('common.next')}</Button>
                                 ) : (
                                     <>
-                                        <Button type="button" variant="outline" disabled={submitting} onClick={() => setStep('name')}>Back</Button>
-                                        <Button type="submit" disabled={!ready}>{submitting ? <><Spinner size="sm" />Creating…</> : 'Create'}</Button>
+                                        <Button type="button" variant="outline" disabled={submitting} onClick={() => setStep('name')}>{t('common.back')}</Button>
+                                        <Button type="submit" disabled={!ready}>{submitting ? <><Spinner size="sm" />{t('newSpace.creating')}</> : t('common.create')}</Button>
                                     </>
                                 )}
                             </div>
@@ -196,6 +198,7 @@ function AddPeopleStep({ org, space, selfIsAdmin, onDone }: {
     selfIsAdmin: boolean
     onDone: () => void
 }) {
+    const { t } = useI18n()
     const spaceIds = useMemo(() => org.spaces.map((s) => s.id), [org.spaces])
     const roster = useOrgRoster(org.id, spaceIds)
     const [mode, setMode] = useState<'all' | 'specific'>('all')
@@ -232,10 +235,10 @@ function AddPeopleStep({ org, space, selfIsAdmin, onDone }: {
         try {
             await invokeSpace('spaces:addMembers', { orgId: org.id, spaceId: space.id, memberIds: ids })
             refreshMembers(org.id, space.id, { force: true })
-            toast.success(ids.length === 1 ? `Added to #${space.name}` : `Added ${ids.length} to #${space.name}`)
+            toast.success(ids.length === 1 ? t('newSpace.addedOne', { name: space.name }) : t('newSpace.addedMany', { count: ids.length, name: space.name }))
             onDone()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Could not add them')
+            toast.error(err instanceof Error ? err.message : t('newSpace.addFailed'))
             setAdding(false)
         }
     }
@@ -243,34 +246,34 @@ function AddPeopleStep({ org, space, selfIsAdmin, onDone }: {
     return (
         <>
             <DialogHeader>
-                <DialogTitle className="flex min-w-0 items-center gap-1 pr-8"><span className="shrink-0">Add people or agents to</span><Hash aria-hidden className="size-4 shrink-0" /><span className="truncate">{space.name}</span></DialogTitle>
-                <DialogDescription>They’ll see #{space.name} in their sidebar. You can add more later.</DialogDescription>
+                <DialogTitle className="flex min-w-0 items-center gap-1 pr-8"><span className="shrink-0">{t('newSpace.addPeopleTitlePrefix')}</span><Hash aria-hidden className="size-4 shrink-0" /><span className="truncate">{space.name}</span></DialogTitle>
+                <DialogDescription>{t('newSpace.addPeopleDesc', { name: space.name })}</DialogDescription>
             </DialogHeader>
             {channelAgent && (
-                <div aria-label="Already here" className="flex items-center gap-2 rounded-md bg-field px-2 py-1.5">
+                <div aria-label={t('newSpace.alreadyHere')} className="flex items-center gap-2 rounded-md bg-field px-2 py-1.5">
                     <MemberAvatar orgId={org.id} avatarUrl={channelAgent.avatarUrl} id={channelAgent.id} name={channelAgent.displayName} size="md" agent agentKind={channelAgent.agentKind} />
                     <span className="flex min-w-0 flex-col">
                         <span className="truncate text-base">{channelAgent.displayName}</span>
-                        <span className="text-sm text-muted-foreground">Channel agent · {space.autonomous && space.dri === space.agentId ? 'runs the space' : 'answers when mentioned'}</span>
+                        <span className="text-sm text-muted-foreground">{space.autonomous && space.dri === space.agentId ? t('newSpace.channelAgentRuns') : t('newSpace.channelAgentMentions')}</span>
                     </span>
                     <span className="flex-1" />
-                    <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground"><Check aria-hidden className="size-3.5" />Already here</span>
+                    <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground"><Check aria-hidden className="size-3.5" />{t('newSpace.alreadyHere')}</span>
                 </div>
             )}
             <fieldset className="space-y-3" disabled={adding}>
-                <legend className="sr-only">Who to add</legend>
+                <legend className="sr-only">{t('newSpace.whoToAdd')}</legend>
                 {allPossible && (
-                    <label className="flex items-center gap-2 text-base"><Radio name="add-who" checked={effectiveMode === 'all'} onChange={() => setMode('all')} /><span>Add all {everyone.length} {everyone.length === 1 ? 'person' : 'people'} in <span className="font-medium">{org.name}</span></span></label>
+                    <label className="flex items-center gap-2 text-base"><Radio name="add-who" checked={effectiveMode === 'all'} onChange={() => setMode('all')} /><span>{everyone.length === 1 ? t('newSpace.addAllOnePrefix', { count: everyone.length }) : t('newSpace.addAllManyPrefix', { count: everyone.length })}<span className="font-medium">{org.name}</span></span></label>
                 )}
-                <label className="flex items-center gap-2 text-base"><Radio name="add-who" checked={effectiveMode === 'specific'} onChange={() => setMode('specific')} /><span>Add specific people or agents</span></label>
+                <label className="flex items-center gap-2 text-base"><Radio name="add-who" checked={effectiveMode === 'specific'} onChange={() => setMode('specific')} /><span>{t('newSpace.addSpecific')}</span></label>
             </fieldset>
             {effectiveMode === 'specific' && (
                 <div className="flex flex-col gap-2">
-                    <SearchField autoFocus value={query} placeholder="Search by name" onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
-                    <span className="text-sm font-medium text-muted-foreground">{query.trim() ? 'Matches' : 'Suggestions'}</span>
+                    <SearchField autoFocus value={query} placeholder={t('newSpace.searchByName')} onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')} />
+                    <span className="text-sm font-medium text-muted-foreground">{query.trim() ? t('newSpace.matches') : t('newSpace.suggestions')}</span>
                     <ul className="-mx-1 max-h-72 overflow-y-auto">
                         {shown.length === 0 ? (
-                            <li className="px-2 py-6 text-center text-sm text-muted-foreground">{query.trim() ? 'No one matches.' : `No one else in ${org.name} to add yet.`}</li>
+                            <li className="px-2 py-6 text-center text-sm text-muted-foreground">{query.trim() ? t('picker.noOneMatches') : t('newSpace.noOneElseToAdd', { org: org.name })}</li>
                         ) : shown.map((m) => {
                             const on = picked.has(m.id)
                             return (
@@ -279,7 +282,7 @@ function AddPeopleStep({ org, space, selfIsAdmin, onDone }: {
                                     <span className="min-w-0 truncate text-base">{m.displayName}</span>
                                     {m.kind === 'agent' && <AgentBadge agentKind={m.agentKind} agentConnection={m.agentConnection} />}
                                     <span className="flex-1" />
-                                    <IconButton label={on ? `Remove ${m.displayName}` : `Add ${m.displayName}`} aria-pressed={on} variant={on ? 'default' : 'ghost'} onClick={() => toggle(m.id)}>
+                                    <IconButton label={on ? t('picker.removeItem', { title: m.displayName }) : t('newSpace.addItem', { name: m.displayName })} aria-pressed={on} variant={on ? 'default' : 'ghost'} onClick={() => toggle(m.id)}>
                                         {on ? <Check /> : <Plus />}
                                     </IconButton>
                                 </li>
@@ -289,8 +292,8 @@ function AddPeopleStep({ org, space, selfIsAdmin, onDone }: {
                 </div>
             )}
             <DialogFooter>
-                <Button variant="outline" disabled={adding} onClick={onDone}>Skip for now</Button>
-                {ids.length > 0 && <Button disabled={adding} onClick={() => void add()}>{adding && <Spinner size="sm" />}{effectiveMode === 'all' || ids.length === 1 ? 'Add' : `Add ${ids.length}`}</Button>}
+                <Button variant="outline" disabled={adding} onClick={onDone}>{t('newSpace.skipForNow')}</Button>
+                {ids.length > 0 && <Button disabled={adding} onClick={() => void add()}>{adding && <Spinner size="sm" />}{effectiveMode === 'all' || ids.length === 1 ? t('common.add') : t('newSpace.addCount', { count: ids.length })}</Button>}
             </DialogFooter>
         </>
     )

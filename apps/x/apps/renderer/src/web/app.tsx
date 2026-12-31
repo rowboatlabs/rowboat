@@ -27,6 +27,7 @@ import { orgKey } from './orgs'
 import { parseRoute, routePath } from './routes'
 import { SignedOut } from './signed-out'
 import { useTabBadge } from './tab-badge'
+import { useI18n } from '@/i18n'
 
 // The web app's shell (2026-10-09): the desktop's Spaces section alone, with
 // the address bar as its navigation. The desktop keeps the selection in
@@ -50,6 +51,7 @@ function current(): Location {
 
 /** `signInError`: why the sign-in this load returned from failed, said once the toaster is up. */
 export function WebApp({ signInError }: { signInError: string | null }) {
+    const { t } = useI18n()
     const [location, setLocation] = useState<Location>(current)
     const { orgs } = useSpacesOrgs()
 
@@ -144,7 +146,7 @@ export function WebApp({ signInError }: { signInError: string | null }) {
                     openServerDialog({ kind: 'join', inviteUrl: outcome.inviteUrl, ...(takeJoinClick(outcome.inviteUrl) ? { autoJoin: true } : {}) })
                     return
                 case 'unknown-org':
-                    toast.error(`This link is for ${outcome.orgAddress}, which isn't one of your servers.`)
+                    toast.error(t('web.unknownOrgLink', { orgAddress: outcome.orgAddress }))
                     return
                 case 'refused':
                     toast.error(outcome.message)

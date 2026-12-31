@@ -17,13 +17,14 @@ import { SHORTCUTS } from '@/lib/shortcuts'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/kit/dialog'
 import { DeleteAssetDialog, DeleteFolderDialog } from '@/components/spaces/files-tab'
 import { EmptyFolder, FilesGallery, FilesGroupSwitch, FilesList, FolderCrumbs, folderItems, useFolderDrop, type FilesActions, type FilesGroup, type FilesSort } from '@/components/spaces/files-browser'
-import { KIND_FILTERS, matchingFiles, recencySections, SMART_FILTERS, type FilesFilter } from '@/lib/spaces-files-search'
+import { getKindFilters, getSmartFilters, matchingFiles, recencySections, type FilesFilter } from '@/lib/spaces-files-search'
 import { Segmented } from '@/components/kit/segmented'
 import { useSpaceProfiles } from '@/components/spaces/member-text'
 import type { RailSelection } from '@/lib/spaces-selection'
 import { todoListPathForName } from '@/lib/todo-list'
 import { useFilesLayout } from '@/lib/spaces-files-browse'
 import { moveSpaceFile } from '@/lib/space-file-actions'
+import { useI18n } from '@/i18n'
 
 /** "notes" → "notes.md": a new file with no extension is a page. Folders are path prefixes. */
 export function newFilePath(folder: string, name: string): string | null {
@@ -63,6 +64,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
     onAddFolder: (path: string) => void
     onRemoveFolder: (path: string) => void
 }) {
+    const { t } = useI18n()
     const { writable } = useSpaceAccess()
     /** The one create row above the table: what it makes, and in which folder. */
     const [creating, setCreating] = useState<{ kind: 'file' | 'folder' | 'board' | 'todo'; folder: string } | null>(null)
@@ -137,7 +139,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
         onDeleteFolder: setDeletingFolder,
         onPin: (entry, pinned) => {
             invokeSpace('spaces:pinAsset', { orgId, spaceId, assetId: entry.id, pinned }).catch((err) => {
-                toast.error(err instanceof Error ? err.message : pinned ? 'Could not pin' : 'Could not unpin')
+                toast.error(err instanceof Error ? err.message : pinned ? t('files.couldNotPin') : t('files.couldNotUnpin'))
             })
         },
     }
@@ -228,11 +230,11 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
     }
     const startCreate = (kind: 'file' | 'folder' | 'board' | 'todo') => setCreating({ kind, folder })
     const CreateIcon = creating?.kind === 'folder' ? FolderPlus : creating?.kind === 'board' ? PenTool : creating?.kind === 'todo' ? ListTodo : FileText
-    const createPlaceholder = creating?.kind === 'folder' ? 'Folder name…'
-        : creating?.kind === 'board' ? 'Board name…'
-        : creating?.kind === 'todo' ? 'Todo list name…'
-        : 'File name… (a page unless you give it an extension)'
-    const where = creating && (creating.kind === 'file' || creating.kind === 'folder') && creating.folder ? `in ${creating.folder}` : null
+    const createPlaceholder = creating?.kind === 'folder' ? t('files.folderNamePlaceholder')
+        : creating?.kind === 'board' ? t('files.boardNamePlaceholder')
+        : creating?.kind === 'todo' ? t('files.todoNamePlaceholder')
+        : t('files.fileNamePlaceholder')
+    const where = creating && (creating.kind === 'file' || creating.kind === 'folder') && creating.folder ? t('files.inFolder', { folder: creating.folder }) : null
 
     return <>
         <input ref={uploadInputRef} type="file" multiple className="hidden" onChange={(e) => {
@@ -257,7 +259,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
             <Dialog open onOpenChange={(open) => !open && setRenaming(null)}>
                 <DialogContent size="sm">
                     <DialogHeader>
-                        <DialogTitle className="text-base">Rename or move</DialogTitle>
+                        <DialogTitle className="text-base">{t('files.renameOrMove')}</DialogTitle>
                     </DialogHeader>
                     <form className="space-y-3" onSubmit={(e) => {
                         e.preventDefault()
@@ -265,12 +267,12 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                         setRenaming(null)
                         void moveSpaceFile({ orgId, spaceId }, entry, value.trim())
                     }}>
-                        <p className="text-sm text-muted-foreground">The full path: change the folder part to move it. Links to it keep working.</p>
+                        <p className="text-sm text-muted-foreground">{t('files.renameMoveHint')}</p>
                         <Input autoFocus value={renaming.value} placeholder="folder/name.md" className="font-mono"
                             onChange={(e) => setRenaming({ ...renaming, value: e.target.value })} />
                         <div className="flex justify-end gap-2">
-                            <Button type="button" variant="outline" size="sm" onClick={() => setRenaming(null)}>Cancel</Button>
-                            <Button type="submit" size="sm" disabled={!renaming.value.trim() || renaming.value.trim() === renaming.entry.path}>Save</Button>
+                            <Button type="button" variant="outline" size="sm" onClick={() => setRenaming(null)}>{t('common.cancel')}</Button>
+                            <Button type="submit" size="sm" disabled={!renaming.value.trim() || renaming.value.trim() === renaming.entry.path}>{t('common.save')}</Button>
                         </div>
                     </form>
                 </DialogContent>
@@ -291,9 +293,9 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                 list grouped into folders and files, in place of the tree beside a card table. */}
             {/* The prototype Gagan picked (2026-12-21): the title with the search, the view and what you
                 can add in one row; the filters under it as chips, the smart ones, a rule, then the kinds. */}
-            <Page ref={pageRef} label="Files" title="Files" count={liveFiles}
+            <Page ref={pageRef} label={t('tabs.files')} title={t('tabs.files')} count={liveFiles}
                 actions={<>
-                    <SearchField ref={searchRef} value={query} placeholder="Search files and folders" className="w-72"
+                    <SearchField ref={searchRef} value={query} placeholder={t('files.searchPlaceholder')} className="w-72"
                         onChange={(e) => setQuery(e.target.value)} onClear={() => setQuery('')}
                         trailing={!query && <Keys keys={SHORTCUTS.findInPage} />}
                         onKeyDown={(e) => {
@@ -301,51 +303,51 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                             e.preventDefault()
                             openEntry(matches[0].entry.id)
                         }} />
-                    <Segmented label="Show files as" iconOnly value={layout} onChange={setLayout} options={[
-                        { value: 'gallery', label: 'Gallery', icon: LayoutGrid },
-                        { value: 'list', label: 'List', icon: ListIcon },
+                    <Segmented label={t('files.showAs')} iconOnly value={layout} onChange={setLayout} options={[
+                        { value: 'gallery', label: t('files.gallery'), icon: LayoutGrid },
+                        { value: 'list', label: t('files.list'), icon: ListIcon },
                     ]} />
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
-                            <IconButton size="lg" label="Files options">
+                            <IconButton size="lg" label={t('files.options')}>
                                 <MoreHorizontal />
                             </IconButton>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={onOpenTrash}>
-                                <Trash2 className="size-3.5 mr-2" /> Trash
+                                <Trash2 className="size-3.5 mr-2" /> {t('files.trash')}
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
                     <Button variant="outline" size="sm" disabled={!writable} onClick={() => uploadInputRef.current?.click()}>
-                        <Upload /> Upload
+                        <Upload /> {t('files.upload')}
                     </Button>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild disabled={!writable}>
-                            <Button size="sm" aria-label="Add to files" tooltip="New file, folder, board or todo list">
-                                <Plus /> New
+                            <Button size="sm" aria-label={t('files.addToFiles')} tooltip={t('files.newTooltip')}>
+                                <Plus /> {t('files.new')}
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => startCreate('file')}>
-                                <FileText className="size-3.5 mr-2" /> New file
+                                <FileText className="size-3.5 mr-2" /> {t('files.newFile')}
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => startCreate('folder')}>
-                                <FolderPlus className="size-3.5 mr-2" /> New folder
+                                <FolderPlus className="size-3.5 mr-2" /> {t('files.newFolder')}
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => startCreate('board')}>
-                                <PenTool className="size-3.5 mr-2" /> New board
+                                <PenTool className="size-3.5 mr-2" /> {t('files.newBoard')}
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => startCreate('todo')}>
-                                <ListTodo className="size-3.5 mr-2" /> New todo list
+                                <ListTodo className="size-3.5 mr-2" /> {t('files.newTodoList')}
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </>}
                 toolbar={<>
                     {/* One filter at a time; a second click on it goes back to All. */}
-                    <div role="group" aria-label="Filter files" className="flex flex-wrap items-center gap-2">
-                        {SMART_FILTERS.map((f) => {
+                    <div role="group" aria-label={t('files.filterFiles')} className="flex flex-wrap items-center gap-2">
+                        {getSmartFilters().map((f) => {
                             const Icon = f.value === 'recent' ? Clock : f.value === 'agents' ? Sparkles : f.value === 'pinned' ? Pin : null
                             return (
                                 <Button key={f.value} pill size="sm" variant={filter === f.value ? 'default' : 'outline'} aria-pressed={filter === f.value}
@@ -357,7 +359,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                             )
                         })}
                         <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-                        {KIND_FILTERS.map((f) => (
+                        {getKindFilters().map((f) => (
                             <Button key={f.value} pill size="sm" variant={filter === f.value ? 'default' : 'secondary'} aria-pressed={filter === f.value}
                                 onClick={() => setFilter(filter === f.value ? 'all' : f.value)}>
                                 {f.label}
@@ -370,20 +372,20 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                 </>}
                 footer={<>
                     <KeyHints hints={[
-                        { keys: layout === 'gallery' ? ['Left', 'Right', 'Up', 'Down'] : ['Up', 'Down'], label: 'Navigate' },
-                        ...(layout === 'list' ? [{ keys: ['Left', 'Right'], label: 'Fold' }] : []),
-                        { keys: ['Enter'], label: 'Open' },
-                        { keys: SHORTCUTS.findInPage, label: 'Search' },
-                        { keys: ['V'], label: layout === 'gallery' ? 'List view' : 'Gallery view' },
+                        { keys: layout === 'gallery' ? ['Left', 'Right', 'Up', 'Down'] : ['Up', 'Down'], label: t('files.hintNavigate') },
+                        ...(layout === 'list' ? [{ keys: ['Left', 'Right'], label: t('files.hintFold') }] : []),
+                        { keys: ['Enter'], label: t('files.open') },
+                        { keys: SHORTCUTS.findInPage, label: t('common.search') },
+                        { keys: ['V'], label: layout === 'gallery' ? t('files.hintListView') : t('files.hintGalleryView') },
                     ]} />
-                    <span className="ml-auto shrink-0 tabular-nums">{flat && searching ? `${matches.length} of ${liveFiles} files` : liveFiles === 1 ? '1 file' : `${liveFiles} files`}</span>
+                    <span className="ml-auto shrink-0 tabular-nums">{flat && searching ? t('files.matchesOfCount', { matches: matches.length, total: liveFiles }) : liveFiles === 1 ? t('files.oneFile') : t('files.filesCount', { count: liveFiles })}</span>
                 </>}>
                 <FileListContextMenu actions={writable ? [
-                    { label: 'New file', onSelect: () => startCreate('file') },
-                    { label: 'New folder', onSelect: () => startCreate('folder') },
-                    { label: 'New board', onSelect: () => startCreate('board') },
-                    { label: 'New todo list', onSelect: () => startCreate('todo') },
-                    { label: 'Upload files…', onSelect: () => uploadInputRef.current?.click() },
+                    { label: t('files.newFile'), onSelect: () => startCreate('file') },
+                    { label: t('files.newFolder'), onSelect: () => startCreate('folder') },
+                    { label: t('files.newBoard'), onSelect: () => startCreate('board') },
+                    { label: t('files.newTodoList'), onSelect: () => startCreate('todo') },
+                    { label: t('files.uploadFilesEllipsis'), onSelect: () => uploadInputRef.current?.click() },
                 ] : []}>
                     <div ref={bodyRef} className="flex min-w-0 flex-1 flex-col">
                         {creating && (
@@ -402,7 +404,7 @@ export function SpaceFilesView({ orgId, orgAddress, spaceId, entries, draftFolde
                                     onBlur={(e) => (e.currentTarget.value.trim() ? commitCreate(e.currentTarget.value) : setCreating(null))}
                                 />
                                 {where && <span className="shrink-0 text-xs text-muted-foreground">{where}</span>}
-                                <IconButton label="Cancel" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setCreating(null)}>
+                                <IconButton label={t('common.cancel')} size="sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setCreating(null)}>
                                     <X />
                                 </IconButton>
                             </div>

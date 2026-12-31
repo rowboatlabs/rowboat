@@ -11,6 +11,7 @@ import { applyChart } from '@/lib/spaces-chart'
 import { changedIn, reviewDraft, type DraftChart, type DraftProblem } from '@/lib/spaces-chart-draft'
 import { invokeSpace } from '@/lib/spaces-invoke'
 import { SectionTitle, Spinner } from '@/components/kit/page'
+import { useI18n } from '@/i18n'
 
 // The last look before a draft is sent (2026-12-01, "pods, org charts and
 // tasks"): what the batch will do, in plain words, worked out from the chart
@@ -68,6 +69,7 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
     }), [chart, draft, members, selfId, rosters, canApply])
 
     const [busy, setBusy] = useState(false)
+    const { t } = useI18n()
     const [refused, setRefused] = useState<string | null>(null)
     const [joining, setJoining] = useState<string | null>(null)
     const join = async (spaceId: string): Promise<void> => {
@@ -120,7 +122,7 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
         <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
             <DialogContent size="2xl" className="flex max-h-[88vh] flex-col gap-0 p-0">
                 <DialogHeader className="shrink-0 border-b border-border px-6 pb-4 pt-6">
-                    <DialogTitle>{canApply ? 'Review and apply' : 'Review and propose'}</DialogTitle>
+                    <DialogTitle>{canApply ? t('chart.reviewAndApply') : t('chart.reviewAndPropose')}</DialogTitle>
                     <DialogDescription>
                         <span data-review-summary className="font-medium text-foreground">{spaces.describeChartOps(ops)}.</span>{' '}
                         {canApply ? 'It is applied all at once, or not at all.' : 'Nothing on the chart changes until a person above these positions applies it.'}
@@ -130,8 +132,8 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                 <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
                     {problems.length > 0 && (
                         <Card asChild tone="danger" size="sm">
-                            <section aria-label="Problems" className="mb-4">
-                                <SectionTitle as="h3" size="sm" className="flex items-center gap-1.5"><TriangleAlert aria-hidden="true" className="size-3.5 text-destructive" />{problems.length === 1 ? 'One thing to fix first' : `${problems.length} things to fix first`}</SectionTitle>
+                            <section aria-label={t('chart.problemsAria')} className="mb-4">
+                                <SectionTitle as="h3" size="sm" className="flex items-center gap-1.5"><TriangleAlert aria-hidden="true" className="size-3.5 text-destructive" />{problems.length === 1 ? t('chart.fixFirstOne') : t('chart.fixFirstMany', { count: problems.length })}</SectionTitle>
                                 <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-sm">
                                     {problems.map((problem, at) => (
                                         <li key={at}>
@@ -139,17 +141,17 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                                             {/* A channel that is open is one click away: joining it is the fix. */}
                                             {problem.join && (
                                                 <Button type="button" variant="outline" size="xs" className="ml-2 align-middle" disabled={joining !== null || busy} onClick={() => void join(problem.join!.spaceId)}>
-                                                    {joining === problem.join.spaceId && <Spinner size="xs" />}Join #{problem.join.name}
+                                                    {joining === problem.join.spaceId && <Spinner size="xs" />}{t('chart.joinSpace', { name: problem.join.name })}
                                                 </Button>
                                             )}
                                         </li>
                                     ))}
                                 </ul>
-                                <p className="mt-2 text-sm text-muted-foreground">Harbor refuses this as it stands. You can still send it and read its answer.</p>
+                                <p className="mt-2 text-sm text-muted-foreground">{t('chart.harborRefusesHint')}</p>
                             </section>
                         </Card>
                     )}
-                    {sections.length === 0 && <p className="text-base text-muted-foreground">This draft changes nothing yet.</p>}
+                    {sections.length === 0 && <p className="text-base text-muted-foreground">{t('chart.draftChangesNothing')}</p>}
                     {sections.map((section) => (
                         <section key={section.title} aria-label={section.title} className="mb-4 last:mb-0">
                             <SectionTitle as="h3" size="label">{section.title}</SectionTitle>
@@ -159,20 +161,20 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
 
                     {!canApply && (
                         <Card asChild variant="soft" size="sm">
-                            <section aria-label="Propose" className="mt-5">
-                                <SectionTitle as="h3" size="sm">You can propose this, not apply it</SectionTitle>
+                            <section aria-label={t('chart.propose')} className="mt-5">
+                                <SectionTitle as="h3" size="sm">{t('chart.canProposeNotApply')}</SectionTitle>
                                 <ul className="mt-1 flex flex-col gap-0.5 text-sm text-muted-foreground">{blockers.map((why) => <li key={why}>{why}</li>)}</ul>
                                 <div className="mt-3 flex flex-col gap-2.5">
                                     <label className="flex flex-col gap-1 text-sm font-medium text-muted-foreground">
                                         Post the proposal in
                                         <Select value={spaceId} onValueChange={setSpaceId}>
-                                            <SelectTrigger aria-label="Post the proposal in" size="lg" className="w-full"><SelectValue placeholder="Pick a space" /></SelectTrigger>
+                                            <SelectTrigger aria-label={t('chart.postProposalIn')} size="lg" className="w-full"><SelectValue placeholder={t('chart.pickSpace')} /></SelectTrigger>
                                             <SelectContent>{shareable.map((space) => <SelectItem key={space.id} value={space.id}>#{space.name}</SelectItem>)}</SelectContent>
                                         </Select>
                                     </label>
                                     <label className="flex flex-col gap-1 text-sm font-medium text-muted-foreground">
                                         A note for whoever applies it
-                                        <Textarea aria-label="A note for whoever applies it" value={note} maxLength={2000} rows={2} placeholder="Why this change" onChange={(event) => setNote(event.target.value)} />
+                                        <Textarea aria-label={t('chart.noteForApplier')} value={note} maxLength={2000} rows={2} placeholder={t('chart.whyThisChange')} onChange={(event) => setNote(event.target.value)} />
                                     </label>
                                 </div>
                             </section>
@@ -181,12 +183,12 @@ export function ChartReviewDialog({ orgId, chart, draft, ops, problems, blockers
                 </div>
 
                 <div className="shrink-0 border-t border-border px-6 py-4">
-                    {refused && <Card asChild tone="danger" size="sm"><p role="alert" className="mb-3 text-sm text-destructive [overflow-wrap:anywhere]">{refused}<span className="mt-0.5 block text-sm text-muted-foreground">Nothing was changed. Your draft is as you left it.</span></p></Card>}
+                    {refused && <Card asChild tone="danger" size="sm"><p role="alert" className="mb-3 text-sm text-destructive [overflow-wrap:anywhere]">{refused}<span className="mt-0.5 block text-sm text-muted-foreground">{t('chart.nothingChangedDraftIntact')}</span></p></Card>}
                     <DialogFooter className="gap-2">
-                        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>Back to the draft</Button>
+                        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>{t('chart.backToDraft')}</Button>
                         {canApply
-                            ? <Button type="button" size="sm" disabled={busy || ops.length === 0} onClick={() => void apply()}>{busy && <Spinner size="sm" />}Apply</Button>
-                            : <Button type="button" size="sm" disabled={busy || ops.length === 0 || !spaceId} onClick={() => void propose()}>{busy && <Spinner size="sm" />}Propose</Button>}
+                            ? <Button type="button" size="sm" disabled={busy || ops.length === 0} onClick={() => void apply()}>{busy && <Spinner size="sm" />}{t('filesTab.apply')}</Button>
+                            : <Button type="button" size="sm" disabled={busy || ops.length === 0 || !spaceId} onClick={() => void propose()}>{busy && <Spinner size="sm" />}{t('chart.propose')}</Button>}
                     </DialogFooter>
                 </div>
             </DialogContent>

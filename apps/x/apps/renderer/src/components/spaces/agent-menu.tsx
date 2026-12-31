@@ -2,6 +2,7 @@ import { Hash, MessageSquare, Settings, Trash2 } from 'lucide-react'
 import { spaces } from '@x/shared'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/kit/dropdown-menu'
 import { agentReach, type AgentMenuActions } from '@/lib/spaces-agent-menu'
+import { useI18n } from '@/i18n'
 
 // What you can do with an agent from the Agents page (2026-12-19, Arjun in
 // "channel agents joining other channels": "there is no way for me to DM an
@@ -21,28 +22,29 @@ export function AgentMenuItems({ agent, selfId, home, canOpen, actions }: {
     canOpen: boolean
     actions: AgentMenuActions
 }) {
+    const { t } = useI18n()
     const reach = agentReach(agent, selfId, home)
     return (
         <>
             {reach === 'message' && actions.onMessage && (
                 <DropdownMenuItem onSelect={() => actions.onMessage?.(agent.id)}>
-                    <MessageSquare className="size-3.5" /> Message
+                    <MessageSquare className="size-3.5" /> {t('atoms.messageBtn')}
                 </DropdownMenuItem>
             )}
             {reach === 'space' && home && actions.onOpenSpace && (
                 <DropdownMenuItem onSelect={() => actions.onOpenSpace?.(home.id)}>
-                    <Hash className="size-3.5" /> Ask it in {home.name}
+                    <Hash className="size-3.5" /> {t('agents.askInSpace', { name: home.name })}
                 </DropdownMenuItem>
             )}
             {reach === 'personal' && (
                 <DropdownMenuItem disabled>
-                    <MessageSquare className="size-3.5" /> Only its owner can message it
+                    <MessageSquare className="size-3.5" /> {t('agents.onlyOwnerCanMessage')}
                 </DropdownMenuItem>
             )}
             {canOpen && actions.onOpenSettings && (
                 <DropdownMenuItem onSelect={() => actions.onOpenSettings?.(agent.id)}>
                     {/* One word for it (Arjun, 2026-12-19), whoever opens it: its owner, or an admin who can only revoke its keys there. */}
-                    <Settings className="size-3.5" /> Settings
+                    <Settings className="size-3.5" /> {t('spaceSettings.settings')}
                 </DropdownMenuItem>
             )}
             {/* A space's own agent is turned off in its space's settings, never deleted here. */}
@@ -50,7 +52,7 @@ export function AgentMenuItems({ agent, selfId, home, canOpen, actions }: {
                 <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onSelect={() => actions.onDelete?.(agent)}>
-                        <Trash2 className="size-3.5" /> Delete agent
+                        <Trash2 className="size-3.5" /> {t('agents.deleteAgent')}
                     </DropdownMenuItem>
                 </>
             )}
