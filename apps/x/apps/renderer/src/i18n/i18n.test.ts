@@ -20,16 +20,20 @@ describe('i18n', () => {
   }
 
   beforeEach(() => {
-    localStorage.clear()
     setLocale('en')
+    localStorage.clear()
   })
 
   afterEach(() => {
     if (originalLanguage) {
       Object.defineProperty(navigator, 'language', originalLanguage)
+    } else {
+      delete (navigator as unknown as Record<string, unknown>).language
     }
     if (originalLanguages) {
       Object.defineProperty(navigator, 'languages', originalLanguages)
+    } else {
+      delete (navigator as unknown as Record<string, unknown>).languages
     }
   })
 
@@ -38,7 +42,11 @@ describe('i18n', () => {
     expect(detectBrowserLocale()).toBe('zh-CN')
     expect(resolveInitialLocale()).toBe('zh-CN')
 
-    mockNavigatorLanguage('zh-Hans-CN')
+    mockNavigatorLanguage('ZH-hans-cn')
+    expect(detectBrowserLocale()).toBe('zh-CN')
+    expect(resolveInitialLocale()).toBe('zh-CN')
+
+    mockNavigatorLanguage('', ['zh-TW'])
     expect(detectBrowserLocale()).toBe('zh-CN')
 
     mockNavigatorLanguage('en-US')
@@ -49,7 +57,7 @@ describe('i18n', () => {
     expect(detectBrowserLocale()).toBe('en')
   })
 
-  it('prefers stored localStorage locale over browser language', () => {
+  it('prefers valid stored localStorage locale over browser language and ignores invalid values', () => {
     mockNavigatorLanguage('en-US')
     localStorage.setItem('rowboat-locale', 'zh-CN')
     expect(resolveInitialLocale()).toBe('zh-CN')
@@ -57,6 +65,10 @@ describe('i18n', () => {
     mockNavigatorLanguage('zh-CN')
     localStorage.setItem('rowboat-locale', 'en')
     expect(resolveInitialLocale()).toBe('en')
+
+    mockNavigatorLanguage('zh-CN')
+    localStorage.setItem('rowboat-locale', 'fr-FR')
+    expect(resolveInitialLocale()).toBe('zh-CN')
   })
 
   it('switches locale, translates strings, and persists to localStorage', () => {
