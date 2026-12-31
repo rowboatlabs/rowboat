@@ -1,7 +1,7 @@
 import { SlackImportDialog } from './spaces/slack-import-preview'
 import { canInvite, useOrgSettings } from '@/hooks/use-org-settings'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Archive, Bell, Bot, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
+import { Archive, Bell, Bot, CheckCheck, ChevronDown, ChevronRight, CornerDownRight, Hash, LogIn, MoreHorizontal, Settings, Pencil, Plus, RotateCw, UserPlus, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button, IconButton, RowButton, TextButton } from '@/components/kit/button'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/kit/sidebar'
@@ -19,6 +19,7 @@ import { resolveMentions } from '@/lib/spaces-presentation'
 import { prefetchStream, spaceLastActivityAt, useSpacesUnreadCounts, useStream } from '@/hooks/use-space-chat'
 import { NO_BADGE, streamBadge, threadBadge, useReadStateVersion, useUnfollowedThreads, type SpaceBadge } from '@/lib/spaces-read-state'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
+import { markSpaceRead } from '@/lib/spaces-mark-read'
 import { MemberStatus, MemberAvatar } from '@/components/spaces/atoms'
 import { NewDirectDialog } from '@/components/spaces/new-direct-dialog'
 import { InviteDialog } from '@/components/spaces/invite-dialog'
@@ -249,6 +250,12 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                             </SidebarMenuButton>
                         </ContextMenuTrigger>
                         <ContextMenuContent>
+                            {/* Mark it read without opening it (2026-12-27); only when it has something unread. */}
+                            {badge.unread > 0 && (
+                                <ContextMenuItem onClick={() => { if (markSpaceRead(org.id, space.id)) toast.success(`Marked #${space.name} as read`) }}>
+                                    <CheckCheck className="mr-2 size-3.5" /> Mark as read
+                                </ContextMenuItem>
+                            )}
                             {selfIsAdmin && onOpenSettings && <AdminSettingsItem orgId={org.id} spaceId={space.id} onOpen={onOpenSettings} context />}
                             <ContextMenuItem disabled={space.archived || space.isDefault} onClick={() => startRename(space)}>
                                 <Pencil className="mr-2 size-3.5" /> Rename space
@@ -284,6 +291,9 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
         const label = self ? selfName : contact?.displayName ?? spaceDisplayName(org, dm)
         return (
             <SidebarMenuItem key={dm.id}>
+                {/* Right-click: Mark as read, as a space row has (2026-12-27). */}
+                <ContextMenu>
+                <ContextMenuTrigger asChild disabled={badge.unread <= 0}>
                 <SidebarMenuButton
                     isActive={active}
                     onClick={() => onOpenSpace(org.id, dm.id)}
@@ -301,6 +311,13 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                     </span>
                     {!active && <UnreadBadge badge={badge} direct />}
                 </SidebarMenuButton>
+                </ContextMenuTrigger>
+                <ContextMenuContent>
+                    <ContextMenuItem onClick={() => { if (markSpaceRead(org.id, dm.id)) toast.success(`Marked ${label} as read`) }}>
+                        <CheckCheck className="mr-2 size-3.5" /> Mark as read
+                    </ContextMenuItem>
+                </ContextMenuContent>
+                </ContextMenu>
             </SidebarMenuItem>
         )
     }

@@ -47,6 +47,7 @@ import { getStreamView, setStreamView, useStreamView } from '@/lib/spaces-stream
 import { SpaceThreadsView } from '@/components/spaces/space-threads-view'
 import { SpaceFilesView } from '@/components/spaces/space-files-view'
 import { SpaceGraphView } from '@/components/spaces/space-graph-view'
+import { isMarkReadKey, markSpaceRead, spaceHasUnread } from '@/lib/spaces-mark-read'
 import { SpacesSearchBar } from '@/components/spaces/spaces-search-bar'
 import { railKey, type RailSelection } from '@/lib/spaces-selection'
 import { ThreadPane } from '@/components/spaces/thread-pane'
@@ -66,7 +67,7 @@ import { AttachmentColumn, SpaceAssetsProvider, SpaceNavProvider, SpaceRefsProvi
 import { artifactsForThread, threadTitleOf } from '@/lib/spaces-conventions'
 import { ThreadFilesPane } from '@/components/spaces/artifacts'
 import { isBlobAppUrl, isUnreadChange, resolveMentions } from '@/lib/spaces-presentation'
-import { getSpaceReadState, markStreamRead, markThreadRead, useStreamReadOffset } from '@/lib/spaces-read-state'
+import { useReadStateVersion, useStreamReadOffset } from '@/lib/spaces-read-state'
 import { toast } from '@/components/kit/toast'
 import { cn } from '@/lib/utils'
 import { useShortcut } from '@/hooks/use-shortcut'
@@ -644,14 +645,32 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
             .catch(() => toast.error('Couldn’t open the huddle'))
     }
 
+    // Everything: the stream to head (or the newest loaded root, if further)
+    // and every followed thread to its newest reply (lib/spaces-mark-read).
+    // A word back when something moved (2026-12-27); quiet when nothing did.
     const markAllRead = () => {
-        // Everything: the stream up to head (or the newest loaded root, if
-        // that is further), and every followed thread up to its newest reply.
-        const state = getSpaceReadState(org.id, space.id)
         const newest = stream.messages.reduce((max, m) => (!m.pending && !m.failed && m.offset > max ? m.offset : max), 0)
-        markStreamRead(org.id, space.id, Math.max(state?.head ?? 0, newest))
-        for (const [root, t] of state?.threads ?? []) if (t.following) markThreadRead(org.id, space.id, root, t.lastReplyOffset)
+        if (markSpaceRead(org.id, space.id, newest)) toast.success(isDirect ? 'Marked as read' : `Marked #${space.name} as read`)
     }
+    // Shift+Esc marks the open space read, as in Slack (2026-12-27). Captured
+    // on the window so a box's own Escape (the composer's, the edit box's,
+    // the thread pane's) doesn't run too; a dialog or menu keeps the key.
+    const readVersion = useReadStateVersion()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- readVersion: any mark or arrival changes it.
+    const hasUnread = useMemo(() => spaceHasUnread(org.id, space.id), [org.id, space.id, readVersion])
+    const markAllReadRef = useRef(markAllRead)
+    useEffect(() => { markAllReadRef.current = markAllRead })
+    useEffect(() => {
+        if (!active || !member) return
+        const onKey = (e: KeyboardEvent) => {
+            if (!isMarkReadKey(e)) return
+            e.preventDefault()
+            e.stopPropagation()
+            markAllReadRef.current()
+        }
+        window.addEventListener('keydown', onKey, true)
+        return () => window.removeEventListener('keydown', onKey, true)
+    }, [active, member])
 
     // Files (by id) changed by someone else since the read mark. Boards are
     // excluded: their saves are throttled snapshots, not reading material —
@@ -1257,7 +1276,7 @@ function SpacePane({ org, space, selection, onSelect, onSwitchSpace, onOpenSessi
                     members={members} online={here.length} selfName={selfName} canAdminSpace={canAdminSpace} member={!!member} writable={writable}
                     streamView={streamView} topics={feed.topics} titleRef={titleRef} onNavigate={navigateToMessage}
                     onOpenSettings={() => select({ kind: 'settings' })} onOpenScheduled={() => setScheduledOpen(true)}
-                    onMarkAllRead={() => markAllRead()} onToggleRepliesInline={() => setRepliesInline(streamView !== 'inline')} />
+                    onMarkAllRead={() => markAllRead()} hasUnread={hasUnread} onToggleRepliesInline={() => setRepliesInline(streamView !== 'inline')} />
 
                 {/* The tabs take the free room and fold into More when it runs out (2026-12-07); search shrinks to its icon partway. */}
                 <SpaceContentTabs orgId={org.id} spaceId={space.id} direct={isDirect}

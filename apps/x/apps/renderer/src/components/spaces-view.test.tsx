@@ -35,6 +35,8 @@ vi.mock('@/lib/spaces-my-threads', async (actual) => ({
 vi.mock('@/lib/spaces-read-state', () => ({
     useStreamReadOffset: () => 0, useReadStateVersion: () => 0, useUnfollowedThreads: () => new Set(),
     streamBadge: () => ({ unread: 0, forYou: 0 }), threadBadge: () => ({ unread: 0, forYou: 0 }),
+    // Mark as read (lib/spaces-mark-read, 2026-12-27) reads the space's state at render.
+    getSpaceReadState: () => undefined, markStreamRead: () => {}, markThreadRead: () => {},
 }))
 vi.mock('@/lib/spaces-stream-view', () => ({ useStreamView: () => fixture.inline ? 'inline' : 'threads', getStreamView: () => 'threads' }))
 vi.mock('@/lib/analytics', () => ({ spacesTabViewed: vi.fn() }))
