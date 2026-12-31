@@ -13,7 +13,7 @@ export { weighGraph, GRAPH_HALF_LIFE_DAYS } from '@rowboat/spaces-protocol';
 export { expandOccurrences, describeCalendarWhen, describeRecurrence, dateInZone, nextDate, zonedToUtc } from '@rowboat/spaces-protocol';
 export type { CalendarEntry, CalendarRecurrence, CalendarOccurrence, NewCalendarEntry, CalendarEntryPatch } from '@rowboat/spaces-protocol';
 // Tasks (harbor spec §7 Tasks, 2026-12-01, "pods, org charts and tasks"): the one computation of whether a task still waits, so the app and the server agree.
-export { taskWaitsOn, taskIsLive } from '@rowboat/spaces-protocol';
+export { taskWaitsOn, taskIsLive, TASK_LIST_MAX } from '@rowboat/spaces-protocol';
 export type { Task, TaskStatus, TaskRef, TaskOutput, TaskRefInfo, NewTask, TaskPatch } from '@rowboat/spaces-protocol';
 // The org chart (harbor spec §5 The org chart and teams, 2026-12-01; a tree of positions with named teams since 2026-12-02): the questions asked of a chart, answered by the protocol so the app and the server agree.
 export { reportsTo, directReports, rootPositions, teamHeadedBy, positionsAbove, teamOf, positionsInTeam, teamsUnder, summarizeChartOps, describeChartOps, chartTemplate, CHART_TEMPLATES, CHART_OPS_MAX } from '@rowboat/spaces-protocol';
