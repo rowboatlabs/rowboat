@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, type ReadFormat, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type InvocationUpdate, type NewCalendarEntry } from '@rowboat/spaces-protocol';
+import { agentOnlyMcpToolNames, mcpTools, NewPoll, type ActingMode, type AgentRoleId, type ReadAssetResult, type ActivityItem, type ActivityKind, type SearchKind, type ReadFormat, relabelMentions, type Message, type Task, type NewTask, type TaskPatch, type TaskStatus, type ChartOp, type ChartTemplateId, type CalendarEntry, type CalendarEntryPatch, type Invocation, type InvocationUpdate, type NewCalendarEntry } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { authenticateRequest, wwwAuthenticate, type OrgAuth } from './auth.js';
 import { HarborError } from './errors.js';
@@ -802,7 +802,7 @@ async function dispatch(
       return { threads: await service.myThreads(ctx, { archived: (args as { archived?: boolean }).archived === true }) };
     // --- super agents (spec §4 Agent members, 2026-11-02) ----------------------
     case 'create_agent':
-      return service.superAgentCreate(ctx, args as { spaceId: string; threadRootId: string; displayName: string; kind: string; connection?: string; reason: string });
+      return service.superAgentCreate(ctx, args as { spaceId: string; threadRootId: string; displayName: string; kind: string; connection?: string; role?: AgentRoleId; reason: string });
     case 'complete_agent_setup':
       return service.superAgentCompleteSetup(ctx, args as CompleteSetupInput);
     case 'delete_agent':

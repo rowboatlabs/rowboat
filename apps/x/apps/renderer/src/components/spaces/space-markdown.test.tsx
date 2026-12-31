@@ -555,3 +555,19 @@ describe('Message body first paint', () => {
         root.unmount()
     })
 })
+
+it('uses the current agent role color for a sent mention', () => {
+    const agent = { id: 'rook', displayName: 'Rook', kind: 'agent', role: 'member', agentRole: { preset: 'engineering', label: 'Engineering', color: 'blue' } } as spaces.Member
+    render(
+        <SpaceMembersProvider members={new Map([[agent.id, agent.displayName]])}>
+            <SpaceProfilesProvider members={[agent]} here={new Set()} selfId="me">
+                <SpaceRefsProvider refs={refs}>
+                    <SpaceMarkdown body="ask [@Rook](#member:rook)" />
+                </SpaceRefsProvider>
+            </SpaceProfilesProvider>
+        </SpaceMembersProvider>,
+    )
+    const chip = screen.getByText('@Rook')
+    expect(chip.style.getPropertyValue('--stream-link')).toContain('var(--role-blue)')
+    expect(chip.style.getPropertyValue('--stream-mention-wash')).toContain('var(--role-blue)')
+})

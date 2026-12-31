@@ -2285,6 +2285,15 @@ export const MIGRATIONS: Migration[] = [
       `create index space_agent_check_ins_due on space_agent_check_ins (org_id, due_at) where due_at is not null`,
     ],
   },
+  {
+    // Agent roles (2026-12-25, protocol agent-roles.ts): an agent's colored label and the preset it came from,
+    // as Member.agentRole. Agents only; none until an owner picks one.
+    id: '097-agent-role',
+    statements: [
+      `alter table members add column if not exists agent_role jsonb`,
+      `alter table members add constraint members_agent_role_check check (kind = 'agent' or agent_role is null)`,
+    ],
+  },
 ];
 
 /**

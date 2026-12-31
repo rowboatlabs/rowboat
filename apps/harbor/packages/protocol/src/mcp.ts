@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SlackSuggestion, ReviewSlackSuggestion, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput } from './slack-import.js';
+import { AgentRoleId } from './agent-roles.js';
 import { MENTION_GRAMMAR } from './mentions.js';
 import { ActivityKind, NewPoll, ThreadListing } from './api.js';
 import { CalendarEntryPatch, CalendarOccurrence, NewCalendarEntry } from './calendar.js';
@@ -1480,13 +1481,16 @@ export const createAgent = tool({
     'details (a key, an instance, setting it up where it runs) becomes a setup card there that only they fill in, ' +
     'and the result is "pending". When it needs only a key, ask your owner to reply with it as a secret that mentions ' +
     'you and finish it with complete_agent_setup; either way end your turn, and read the thread when asked again. ' +
-    'Only when the work needs another agent.',
+    'Only when the work needs another agent. Give it a `role` when one fits what it is for (engineering, ' +
+    'code-review, devops, product, research, data, growth, sales, support, chief-of-staff): it starts with that ' +
+    'role\'s description, instructions and colored label.',
   input: z.object({
     spaceId: SpaceId,
     threadRootId: MessageId,
     displayName: z.string().trim().min(1).max(128),
     kind: z.string().min(1).max(32),
     connection: z.string().min(1).max(32).optional(),
+    role: AgentRoleId.optional(),
     reason: z.string().min(1).max(1000),
   }),
   output: SuperAgentResult,

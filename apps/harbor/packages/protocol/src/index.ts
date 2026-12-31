@@ -6,6 +6,7 @@
 export * from './slack-import.js';
 export * from './ids.js';
 export * from './blob.js';
+export * from './agent-roles.js';
 export * from './core.js';
 export * from './calendar.js';
 export * from './task.js';

@@ -1,4 +1,5 @@
 import { Availability } from './availability.js';
+import { AgentRole } from './agent-roles.js';
 import { z } from 'zod';
 import { Approval, type ApprovalAction } from './approval.js';
 import { BrowserLoginCard } from './connection.js';
@@ -118,6 +119,13 @@ export const Member = z.object({
    */
   instructions: z.string().min(1).max(AGENT_INSTRUCTIONS_MAX).optional(),
   /**
+   * An agent's role (2026-12-25, agent-roles.ts): the colored label shown
+   * beside its name on everything it posts, and the preset it came from.
+   * Named apart from `role`, which is the org role every member has. Set only
+   * by the owner; absent for people and for agents without one.
+   */
+  agentRole: AgentRole.optional(),
+  /**
    * When the person deleted their account (2026-10-08, App Store 5.1.1(v)).
    * The member stays, name and all, so their messages keep their author;
    * clients mark them deactivated and leave them out of pickers. Harbor
@@ -192,6 +200,8 @@ export type OrgModel = z.infer<typeof OrgModel>;
 export const UpdateAgentProfile = z.object({
   title: z.string().max(128).optional(),
   instructions: z.string().max(AGENT_INSTRUCTIONS_MAX).optional(),
+  /** Its role label (2026-12-25): left out is left alone, null clears it. */
+  agentRole: AgentRole.nullable().optional(),
 });
 export type UpdateAgentProfile = z.infer<typeof UpdateAgentProfile>;
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AgentRoleId } from './agent-roles.js';
 import { MemberId, MessageId, SpaceId } from './ids.js';
 
 // Approvals (spec §8 part 4, 2026-10-01). An agent that acts on someone's
@@ -48,6 +49,8 @@ export const ApprovalAction = z.discriminatedUnion('kind', [
     agentKind: z.string().min(1).max(32),
     /** How it is reached, as on createAgent; absent = an agent Rowboat runs (createManagedAgent). */
     connection: z.string().min(1).max(32).optional(),
+    /** The preset role it is given once made (2026-12-25, agent-roles.ts): its description, instructions and label. */
+    role: AgentRoleId.optional(),
   }),
   z.object({ kind: z.literal('delete_agent'), agentId: MemberId }),
   /**

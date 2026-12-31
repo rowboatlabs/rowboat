@@ -1,3 +1,5 @@
+import { useSpaceProfiles } from './member-text'
+import { roleMentionStyle } from './role-mention'
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
 import { AgentOptionsCaret } from '@/components/spaces/agent-chip'
 import { pillText, type MentionAttrs } from '@/components/spaces/composer-mention'
@@ -8,8 +10,10 @@ import { pillText, type MentionAttrs } from '@/components/spaces/composer-mentio
 // the pill is the same as the markup composer-editor.ts renders.
 export function MentionView({ node, editor }: ReactNodeViewProps) {
     const attrs = node.attrs as MentionAttrs
+    const { byId } = useSpaceProfiles()
+    const role = attrs.kind === 'member' && attrs.id ? byId.get(attrs.id)?.agentRole : undefined
     return (
-        <NodeViewWrapper as="span" className="composer-mention-chip" contentEditable={false}>
+        <NodeViewWrapper as="span" style={roleMentionStyle(role)} className="composer-mention-chip" contentEditable={false}>
             <span className="composer-mention" data-mention={attrs.kind} data-id={attrs.id ?? ''} data-label={pillText(attrs).slice(1)}>
                 {pillText(attrs)}
             </span>

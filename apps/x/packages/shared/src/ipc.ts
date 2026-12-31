@@ -4657,7 +4657,7 @@ export const ipcSchemas = {
   // An agent's description and instructions (2026-10-29, harbor setAgentProfile): its owner only.
   // A field left out is left alone; an empty one clears it.
   'spaces:setAgentProfile': {
-    req: z.object({ orgId: z.string(), agentId: z.string(), title: z.string().optional(), instructions: z.string().optional() }),
+    req: z.object({ orgId: z.string(), agentId: z.string(), title: z.string().optional(), instructions: z.string().optional(), agentRole: z.custom<SpacesTypes.AgentRole>().nullable().optional() }),
     res: z.object({ agent: z.custom<SpacesTypes.Member>() }),
   },
   // Describe → Write (2026-10-29): a light Rowboat model writes an agent's instructions from a few words.
