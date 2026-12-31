@@ -118,7 +118,7 @@ function expandRef(XLSX: any, ws: any, addr: { r: number; c: number }): void {
 // mutated (edits always re-read from disk).
 let parseCache: { resolvedPath: string; etag: string; format: SpreadsheetFormat; workbook: unknown } | null = null;
 
-async function readWorkbook(inputPath: string): Promise<{
+async function readWorkbook(inputPath: string, opts?: { raw?: boolean }): Promise<{
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     XLSX: any;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -150,7 +150,7 @@ async function readWorkbook(inputPath: string): Promise<{
     // write the mis-decoded text back — corrupting non-ASCII cells the edit
     // never touched. Only affects CSV/text parsing; xlsx carries its own
     // encoding.
-    const workbook = XLSX.read(buffer, { type: 'buffer', codepage: 65001 });
+    const workbook = XLSX.read(buffer, { type: 'buffer', codepage: 65001, raw: opts?.raw });
     parseCache = { resolvedPath: resolved.resolvedPath, etag: stat.etag, format, workbook };
     return { XLSX, workbook, format, resolved, etag: stat.etag };
 }
@@ -228,8 +228,11 @@ export async function applyWorkbookOps(
 
     // Edits always re-parse from disk (never the shared cache) so the cached
     // workbook object is never mutated behind the viewer's back.
+    // CSV cells stay text here: SheetJS otherwise reads "2026-01-02 10:15:00" and
+    // "10-12" as dates, and the write saves them as "1/2/26" and "10/12/01" in
+    // every row, not only the edited ones (2026-12-31).
     parseCache = null;
-    const { XLSX, workbook, etag } = await readWorkbook(inputPath);
+    const { XLSX, workbook, etag } = await readWorkbook(inputPath, { raw: format === 'csv' });
     parseCache = null;
 
     const changed = new Set<string>();
