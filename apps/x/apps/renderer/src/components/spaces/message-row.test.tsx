@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
 
 vi.mock('@/components/spaces/atoms', () => ({
@@ -14,7 +14,7 @@ vi.mock('@/components/spaces/space-markdown', () => ({
 }))
 vi.mock('@/components/spaces/link-preview-card', () => ({ MessageLinkPreview: () => null }))
 vi.mock('@/components/spaces/poll-card', () => ({ PollCard: () => null }))
-vi.mock('@/components/spaces/composer-toolbar', () => ({ FormattingToolbar: () => null }))
+vi.mock('@/components/spaces/composer-toolbar', () => ({ FormattingToolbar: () => null, RichFormattingToolbar: () => null }))
 vi.mock('@/components/spaces/emoji-picker', () => ({
     EmojiPickerPopover: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
@@ -177,6 +177,111 @@ describe('a mirrored message’s Slack counterpart (harbor spec §8 Slack channe
 
 // The floating day (2026-12-11, "calm session view" in rowboat): the chip of
 // the last divider scrolled above the stream's top, and nothing before any has.
+// 2026-12-19, plans/message-edit-focus.md: Edit from a menu lands the focus in
+// the edit box, and the end of an edit hands it to the pane's composer.
+describe('editing from a menu', () => {
+    const mine = { ...message, author: { memberId: 'sam', actingMode: 'direct' } } as spaces.Message
+    const editing = () => document.activeElement?.closest('.space-composer-edit')
+    const inComposer = () => document.activeElement?.id === 'pane-composer'
+    let restore: () => void
+    beforeEach(() => {
+        // jsdom has no layout; the editor measures the caret when it focuses.
+        const scroll = Element.prototype.scrollIntoView
+        Element.prototype.scrollIntoView = () => {}
+        Range.prototype.getClientRects = () => [new DOMRect()] as unknown as DOMRectList
+        Range.prototype.getBoundingClientRect = () => new DOMRect()
+        restore = () => {
+            Element.prototype.scrollIntoView = scroll
+            delete (Range.prototype as Partial<Range>).getClientRects
+            delete (Range.prototype as Partial<Range>).getBoundingClientRect
+        }
+    })
+    afterEach(() => restore())
+
+    // The row inside a pane with its composer below, as the stream and thread draw it.
+    function pane(onEdit = vi.fn()) {
+        render(
+            <section>
+                <MessageRow message={mine} memberNames={memberNames} continuation={false} selfMemberId="sam" onEdit={onEdit} onReact={vi.fn()} />
+                <div className="space-composer"><div id="pane-composer" contentEditable suppressContentEditableWarning tabIndex={0} /></div>
+            </section>,
+        )
+        return onEdit
+    }
+    const openMore = () => {
+        const more = screen.getByRole('button', { name: 'More' })
+        more.focus()
+        fireEvent.keyDown(more, { key: 'Enter' })
+    }
+
+    it('⋯ → Edit message leaves the focus in the editor, not on the ⋯ button', async () => {
+        pane()
+        const more = screen.getByRole('button', { name: 'More' })
+        openMore()
+        const item = await screen.findByRole('menuitem', { name: 'Edit message' })
+        // In the app the menu's exit animation delays its focus hand-back past
+        // the editor's autofocus, so any hand-back at all is the bug; jsdom has
+        // no animation, so watch the button instead of the end state alone.
+        const handedBack = vi.fn()
+        more.addEventListener('focus', handedBack)
+        fireEvent.click(item)
+        await waitFor(() => expect(editing()).toBeTruthy())
+        await new Promise((r) => setTimeout(r, 50))
+        expect(handedBack).not.toHaveBeenCalled()
+        expect(editing()).toBeTruthy()
+    })
+
+    it('right-click → Edit message does the same', async () => {
+        pane()
+        fireEvent.contextMenu(document.querySelector('[data-mid="message-1"]')!)
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit message' }))
+        await waitFor(() => expect(editing()).toBeTruthy())
+    })
+
+    it('Esc cancels and hands the focus to the pane\'s composer', async () => {
+        const onEdit = pane()
+        openMore()
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit message' }))
+        await waitFor(() => expect(editing()).toBeTruthy())
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+        await waitFor(() => expect(inComposer()).toBe(true))
+        expect(document.querySelector('.space-composer-edit')).toBeNull()
+        expect(onEdit).not.toHaveBeenCalled()
+    })
+
+    it('Cancel and Save hand it to the composer too', async () => {
+        pane()
+        openMore()
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit message' }))
+        await waitFor(() => expect(editing()).toBeTruthy())
+        const cancel = screen.getByRole('button', { name: 'Cancel' })
+        cancel.focus()
+        fireEvent.click(cancel)
+        await waitFor(() => expect(inComposer()).toBe(true))
+        fireEvent.contextMenu(document.querySelector('[data-mid="message-1"]')!)
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit message' }))
+        await waitFor(() => expect(editing()).toBeTruthy())
+        const save = screen.getByRole('button', { name: 'Save' })
+        save.focus()
+        fireEvent.click(save)
+        await waitFor(() => expect(inComposer()).toBe(true))
+    })
+
+    it('leaves the focus alone when the reader already put it somewhere else', async () => {
+        pane()
+        const elsewhere = document.createElement('input')
+        document.body.appendChild(elsewhere)
+        openMore()
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit message' }))
+        await waitFor(() => expect(editing()).toBeTruthy())
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+        elsewhere.focus()
+        await new Promise((r) => requestAnimationFrame(() => r(null)))
+        expect(document.activeElement).toBe(elsewhere)
+        elsewhere.remove()
+    })
+})
+
 describe('the floating day', () => {
     afterEach(cleanup)
 

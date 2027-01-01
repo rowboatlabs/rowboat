@@ -91,4 +91,32 @@ describe('MessageEditBox', () => {
         expect(pm.querySelectorAll('br:not(.ProseMirror-trailingBreak)').length).toBe(2)
         expect(onChange).toHaveBeenCalled()
     })
+
+    // 2026-12-19, plans/message-edit-focus.md: the ⋯ menu handed the focus back
+    // to its trigger after the box mounted, so the box claims it a frame later.
+    it('takes the focus at the end and scrolls itself into view once open', async () => {
+        const scrolled = vi.fn()
+        const original = Element.prototype.scrollIntoView
+        Element.prototype.scrollIntoView = scrolled
+        // jsdom has no layout; TipTap's focus measures the caret to scroll to it.
+        const rects = () => [new DOMRect()] as unknown as DOMRectList
+        Range.prototype.getClientRects = rects
+        Range.prototype.getBoundingClientRect = () => new DOMRect()
+        try {
+            const outside = document.createElement('button')
+            document.body.appendChild(outside)
+            mount('fix the typo')
+            outside.focus()
+            await vi.waitFor(() => expect(document.activeElement?.closest('.space-composer-edit')).toBeTruthy())
+            const sel = window.getSelection()!
+            expect(sel.anchorOffset).toBe('fix the typo'.length)
+            expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ block: 'nearest' }))
+            outside.remove()
+        } finally {
+            Element.prototype.scrollIntoView = original
+            delete (Range.prototype as Partial<Range>).getClientRects
+            delete (Range.prototype as Partial<Range>).getBoundingClientRect
+        }
+    })
 })
+
