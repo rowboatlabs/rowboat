@@ -5,6 +5,7 @@ import { AstRenderer, MarkdownIt, parser, renderRules, type ASTNode } from 'reac
 // @ts-expect-error no types shipped
 import texmath from 'markdown-it-texmath';
 
+import { columnWidthsCached, type TableNode } from '@/lib/table-columns';
 import { useColors, type Colors } from '@/theme/colors';
 
 // Math pipeline (the ChatterUI recipe): texmath tokenizes $…$/$$…$$ and
@@ -134,10 +135,11 @@ const stylesFor = (colors: Colors) => ({
     paddingLeft: 12, paddingVertical: 2, marginLeft: 0, marginBottom: 10,
   },
   hr: { backgroundColor: colors.separator, height: 1, marginVertical: 16 },
-  table: { borderWidth: 1, borderColor: colors.separator, borderRadius: 8, marginBottom: 10 },
+  table: { borderWidth: 1, borderColor: colors.separator, borderRadius: 8, marginBottom: 10, overflow: 'hidden' as const },
   thead: {},
-  th: { padding: 8, fontWeight: '600' as const },
-  td: { padding: 8, borderTopWidth: 1, borderColor: colors.separator },
+  // No flex: 1 (the library's default): the table rules below size columns.
+  th: { flex: undefined, padding: 8, fontSize: 14, lineHeight: 20, fontWeight: '600' as const },
+  td: { flex: undefined, padding: 8, fontSize: 14, lineHeight: 20, borderTopWidth: 1, borderColor: colors.separator },
   tr: { borderBottomWidth: 0, flexDirection: 'row' as const },
 });
 
@@ -166,7 +168,30 @@ const rulesFor = (colors: Colors) => {
         resizeMode="contain"
       />
     ) : null;
+  // Tables (2026-12-15): every column as wide as its longest cell and the
+  // table scrolling sideways, instead of squeezed to the screen. A cell's basis
+  // is its column's width, so rows line up; flexGrow lets a narrow table still
+  // fill the message width.
+  const table = (node: ASTNode, children: ReactNode, _parent: ASTNode[], styles: Record<string, object>) => (
+    <View key={node.key} style={styles._VIEW_SAFE_table}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: '100%' }}>
+        <View style={{ flexGrow: 1 }}>{children}</View>
+      </ScrollView>
+    </View>
+  );
+  const cell = (kind: 'th' | 'td') => (node: ASTNode, children: ReactNode, parent: ASTNode[], styles: Record<string, object>) => {
+    const tableNode = parent.find((p) => p.type === 'table');
+    const width = tableNode ? columnWidthsCached(tableNode as unknown as TableNode)[node.index] : undefined;
+    return (
+      <View key={node.key} style={[styles[`_VIEW_SAFE_${kind}`], width ? { flexBasis: width, flexGrow: 1, flexShrink: 0 } : { flex: 1 }]}>
+        {children}
+      </View>
+    );
+  };
   return {
+    table,
+    th: cell('th'),
+    td: cell('td'),
     math_inline: inline,
     math_inline_double: block,
     math_block: block,
