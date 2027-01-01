@@ -952,10 +952,8 @@ app.on("window-all-closed", () => {
   }
 });
 
-// Flush on quit (2026-12-21): undo holds triage actions in the email view for
-// a few seconds, so a quit right after one would drop it. Hold the quit until
-// the view has sent them and the mailbox calls are done (bounded by the
-// drain's timeout), then quit for real and run the teardown below once.
+// Wait for Home and Email to send actions still in their undo windows
+// before tearing down the app (2026-12-21, #1809; 2027-01-01, #1841).
 let emailDrainDone = false;
 
 app.on("before-quit", (event) => {
@@ -966,7 +964,7 @@ app.on("before-quit", (event) => {
     event.preventDefault();
     void drainEmailBeforeQuit()
       .then((outcome) => {
-        if (outcome === 'timeout') console.warn('[Email] Quit went ahead before held actions finished sending');
+        if (outcome === 'timeout') console.warn('[Quit] Proceeding before held actions finished sending');
       })
       .finally(() => app.quit());
     return;

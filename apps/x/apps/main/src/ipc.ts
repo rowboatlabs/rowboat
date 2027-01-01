@@ -429,7 +429,7 @@ export function registerIpcHandlers(handlers: InvokeHandlers) {
 
       // Call handler (or the migrated channel's HTTP twin)
       const call = forwarded ? forwardRpc(channel, args) : Promise.resolve(handler(event, args));
-      // A quit waits for held triage actions to reach the mailbox (2026-12-21, flush on quit).
+      // A quit waits for in-flight mail and to-do actions even after pagehide (#1809, #1841).
       const result = await (DRAIN_ON_QUIT_CHANNELS.has(channel) ? emailQuitDrain.track(call) : call);
 
       // Validate response payload

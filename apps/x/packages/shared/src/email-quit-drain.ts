@@ -1,9 +1,7 @@
-// Flush on quit (2026-12-21). Undo (`z`) holds an archive, trash, snooze or
-// mute in the email view for a few seconds before sending it, so quitting
-// inside that window used to drop the action. Before letting the app quit,
-// the main process uses this to ask each email view that holds something to
-// send it now, then waits for those mailbox calls to finish. A timeout bounds
-// the wait so a quit never hangs on a slow or dead network.
+// Flush on quit (2026-12-21, #1809; Home added 2027-01-01, #1841).
+// Undo holds actions for a few seconds. Ask each renderer to send what
+// it holds and wait for those calls, even if the page goes away. A timeout
+// bounds the wait so a quit never hangs on a slow or dead network.
 
 /** The IPC channels whose calls a quit waits for: the held triage actions (mute's second call is an archive). */
 export const DRAIN_ON_QUIT_CHANNELS: ReadonlySet<string> = new Set([
@@ -11,6 +9,7 @@ export const DRAIN_ON_QUIT_CHANNELS: ReadonlySet<string> = new Set([
   'gmail:trashThread',
   'gmail:snoozeThread',
   'gmail:muteThread',
+  'todo:dismiss',
 ])
 
 /** Long enough for a provider call on a slow network, short enough that a quit still feels like a quit. */
@@ -19,7 +18,7 @@ export const QUIT_DRAIN_TIMEOUT_MS = 8000
 export type DrainOutcome = 'drained' | 'timeout'
 
 export interface QuitDrain {
-  /** Track a mailbox call so a quit waits for it. Returns the same promise. */
+  /** Track a call so a quit waits for it. Returns the same promise. */
   track<T>(call: Promise<T>): Promise<T>
   /** A renderer's report of how much it holds or is still sending. */
   setHeld(rendererId: number, count: number): void

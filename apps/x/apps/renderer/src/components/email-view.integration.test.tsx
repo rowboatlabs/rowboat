@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { blocks } from '@x/shared'
 import { ThemeProvider } from '@/contexts/theme-context'
+import { usePendingActions } from '@/hooks/use-pending-actions'
 import { EmailView } from './email-view'
 import { UNDO_WINDOW_MS } from '@/lib/email-undo'
 
@@ -330,6 +331,28 @@ describe('EmailView held actions on quit and reload', () => {
     // Nothing is sent twice when the window would have expired.
     await advance(UNDO_WINDOW_MS + 500)
     expect(sent('gmail:archiveThread')).toEqual(['t1'])
+  })
+
+  it('answers once for both views when a Home dismissal is still being written after switching to Email', async () => {
+    let finish!: () => void
+    const write = new Promise<void>((resolve) => { finish = resolve })
+    const home = renderHook(() => usePendingActions(() => write))
+    home.result.current.add({ threadId: 'todo' })
+    home.unmount()
+    await mount()
+    key('j')
+    key('e')
+    await advance(300)
+    expect(heldCounts()).toEqual([1, 2])
+    emit('email:flushPending', { requestId: 'both' })
+    await advance(50)
+    expect(sent('gmail:archiveThread')).toEqual(['t1'])
+    expect(heldCounts().at(-1)).toBe(1)
+    expect(channels()).not.toContain('email:pendingFlushed')
+    finish()
+    await advance(50)
+    expect(heldCounts().at(-1)).toBe(0)
+    expect(calls.filter((c) => c.channel === 'email:pendingFlushed').map((c) => c.args)).toEqual([{ requestId: 'both' }])
   })
 
   it('on quit, waits for a mute’s archive too, not just its first call', async () => {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TodoView } from './todo-view'
@@ -151,8 +151,10 @@ describe('keyboard triage', () => {
     const row = (key: string, children: unknown[] = []) => ({ key, text: `item ${key}`, checked: false, delegated: false, receipts: [], children })
     const blocks = () => [{ kind: 'item', item: row('a', [step('a1')]) }, { kind: 'item', item: row('b') }, { kind: 'item', item: row('c') }]
     let list = blocks()
+    let dismissGate: Promise<void> | undefined
     beforeEach(() => {
         list = blocks()
+        dismissGate = undefined
         invoke.mockImplementation(async (channel: string): Promise<unknown> => {
             if (channel === 'todo:get') return { list: { blocks: list }, running: [], sessions: {}, suggestions: [] }
             if (channel === 'todo:listArchived') return { items: [] }
@@ -160,7 +162,10 @@ describe('keyboard triage', () => {
             if (channel === 'home:threads') return { threads: [] }
             if (channel === 'todo:getPlanner') return null
             if (channel === 'todo:toggle' || channel === 'todo:move' || channel === 'todo:update') return { success: true }
-            if (channel === 'todo:dismiss') return { success: true, wasProposed: false }
+            if (channel === 'todo:dismiss') {
+                await dismissGate
+                return { success: true, wasProposed: false }
+            }
             return {}
         })
     })
@@ -251,6 +256,43 @@ describe('keyboard triage', () => {
         await waitFor(() => expect(invoke).toHaveBeenCalledWith('todo:dismiss', { key: 'b' }))
     })
 
+    it('on quit, sends # immediately and waits for the dismissal before answering main', async () => {
+        let finish!: () => void
+        dismissGate = new Promise((resolve) => { finish = resolve })
+        let flush!: (request: { requestId: string }) => void
+        vi.stubGlobal('ipc', {
+            invoke,
+            on: (channel: string, handler: typeof flush) => {
+                if (channel === 'email:flushPending') flush = handler
+                return () => {}
+            },
+            send: () => {},
+        })
+        await mount()
+        press('j')
+        press('#')
+        expect(invoke).toHaveBeenCalledWith('email:heldCount', { count: 1 })
+        expect(invoke).not.toHaveBeenCalledWith('todo:dismiss', expect.anything())
+        await act(async () => flush({ requestId: 'quit' }))
+        expect(invoke).toHaveBeenCalledWith('todo:dismiss', { key: 'a' })
+        expect(invoke).not.toHaveBeenCalledWith('email:pendingFlushed', expect.anything())
+        await act(async () => finish())
+        expect(invoke).toHaveBeenCalledWith('email:heldCount', { count: 0 })
+        expect(invoke).toHaveBeenCalledWith('email:pendingFlushed', { requestId: 'quit' })
+        expect(invoke.mock.calls.filter(([channel]) => channel === 'todo:dismiss')).toHaveLength(1)
+    })
+
+    it('sends # on pagehide before telling main the page holds nothing', async () => {
+        await mount()
+        press('j')
+        press('#')
+        await act(async () => {
+            window.dispatchEvent(new Event('pagehide'))
+            expect(invoke).toHaveBeenCalledWith('todo:dismiss', { key: 'a' })
+            expect(invoke).toHaveBeenLastCalledWith('email:heldCount', { count: 0 })
+        })
+    })
+
     it('z inside the window cancels the dismiss and brings the row back', async () => {
         await mount()
         press('j'); press('j'); press('j')
@@ -259,6 +301,7 @@ describe('keyboard triage', () => {
             press('#')
             expect(order()).toEqual(['a', 'a1', 'c'])
             press('z')
+            expect(invoke).toHaveBeenCalledWith('email:heldCount', { count: 0 })
             await vi.advanceTimersByTimeAsync(6000)
         } finally {
             vi.useRealTimers()
