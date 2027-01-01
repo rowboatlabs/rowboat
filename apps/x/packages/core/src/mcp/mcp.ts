@@ -1,7 +1,7 @@
 import container from "../di/container.js";
 import { Client } from "@modelcontextprotocol/sdk/client";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import z from "zod";
 import { IMcpConfigRepo } from "./repo.js";
 import { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
@@ -35,6 +35,10 @@ async function effectiveServers(): Promise<z.infer<typeof McpServerConfig>["mcpS
     const repo = container.resolve<IMcpConfigRepo>('mcpConfigRepo');
     const { mcpServers } = await repo.getConfig();
     return { ...mcpServers, ...(await spacesMcpServers()) };
+}
+
+function forgetClient(serverName: string, client: Client): void {
+    if (clients[serverName]?.client === client) delete clients[serverName];
 }
 
 async function getClient(serverName: string): Promise<Client> {
@@ -95,6 +99,9 @@ async function getClient(serverName: string): Promise<Client> {
             version: '1.0.0',
         });
         await client.connect(transport);
+        // (2027-01-01) A server that exits closes its client. Drop it, so the
+        // next use starts the server again instead of failing "Not connected".
+        client.onclose = () => forgetClient(serverName, client);
 
         // store
         clients[serverName] = {
@@ -112,6 +119,24 @@ async function getClient(serverName: string): Promise<Client> {
         };
         transport?.close();
         throw error;
+    }
+}
+
+/**
+ * Run one request on a server's client. A restarted HTTP server no longer knows
+ * our session and answers 404 without running the request; the MCP spec has the
+ * client start a new session then, so reconnect and send it once more (2027-01-01).
+ */
+async function withClient<T>(serverName: string, request: (client: Client) => Promise<T>): Promise<T> {
+    const client = await getClient(serverName);
+    const hadSession = !!client.transport?.sessionId;
+    try {
+        return await request(client);
+    } catch (error) {
+        if (!hadSession || !(error instanceof StreamableHTTPError) || error.code !== 404) throw error;
+        // Not closed: that would fail the calls still waiting for their own 404.
+        forgetClient(serverName, client);
+        return request(await getClient(serverName));
     }
 }
 
@@ -156,10 +181,9 @@ export async function listServers(): Promise<z.infer<typeof McpServerList>> {
 }
 
 export async function listTools(serverName: string, cursor?: string): Promise<z.infer<typeof ListToolsResponse>> {
-    const client = await getClient(serverName);
-    const { tools, nextCursor } = await client.listTools({
+    const { tools, nextCursor } = await withClient(serverName, (client) => client.listTools({
         cursor,
-    });
+    }));
     return {
         tools,
         nextCursor,
@@ -167,10 +191,9 @@ export async function listTools(serverName: string, cursor?: string): Promise<z.
 }
 
 export async function executeTool(serverName: string, toolName: string, input: Record<string, unknown>): Promise<unknown> {
-    const client = await getClient(serverName);
-    const result = await client.callTool({
+    const result = await withClient(serverName, (client) => client.callTool({
         name: toolName,
         arguments: input,
-    });
+    }));
     return result;
 }
