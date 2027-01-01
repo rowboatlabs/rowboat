@@ -54,10 +54,12 @@ export function createNoteIndexStore(getIpc: () => NoteIndexIpc | undefined) {
         try {
             do {
                 again = false
-                merge(await ipc.invoke('knowledge:noteIndex', { since: cursor }))
+                try {
+                    merge(await ipc.invoke('knowledge:noteIndex', { since: cursor }))
+                } catch (err) {
+                    console.error('[note-index] read failed', err)
+                }
             } while (again)
-        } catch (err) {
-            console.error('[note-index] read failed', err)
         } finally {
             inFlight = false
         }
