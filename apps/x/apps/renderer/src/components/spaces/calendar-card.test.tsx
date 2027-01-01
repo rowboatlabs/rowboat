@@ -7,7 +7,7 @@ vi.mock('@/lib/spaces-feed', () => ({ subscribeSpacesFeed: () => () => {} }))
 import { CalendarCard } from './calendar-card'
 import { SpaceMembersProvider } from './member-text'
 import { SpaceNavContext, SpaceRefsProvider } from './space-nav'
-import { noteCalendarEntries, resetCalendarStore, withoutEnd } from '@/lib/spaces-calendar'
+import { noteCalendarEntries, resetCalendarStore, viewerTimeZone, withoutEnd } from '@/lib/spaces-calendar'
 
 // A calendar event's card on its message (2026-11-28).
 
@@ -21,7 +21,7 @@ const entry: spaces.CalendarEntry = {
     allDay: false,
     start: start.toISOString(),
     end: new Date(2026, 11, 1, 9, 30).toISOString(),
-    timeZone: 'UTC',
+    timeZone: viewerTimeZone(),
     recurrence: { freq: 'weekly', interval: 1 },
     attendees: ['arjun', 'pm'],
     createdBy: { memberId: 'arjun', actingMode: 'direct' },
@@ -41,8 +41,13 @@ function mount(posted: spaces.CalendarEntry = entry) {
     )
 }
 
-afterEach(cleanup)
+afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+})
 beforeEach(() => {
+    // 2027-01-01: the card omits the year only for events in the reader’s current year.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-28T12:00:00') })
     resetCalendarStore()
     onOpenCalendar.mockClear()
 })
