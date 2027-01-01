@@ -34,6 +34,15 @@ describe('which events touch the tree', () => {
     expect(planTreeUpdate([{ type: 'moved', from: 'inbox/a.md', to: 'knowledge/Notes/a.md' }])).toMatchObject({ removals: [], reads: ['knowledge/Notes/a.md'] })
   })
 
+  it('counts a new folder and its descendants as one recursive read', () => {
+    const burst = Array.from({ length: FULL_RELOAD_THRESHOLD + 1 }, (_, i) => created(`knowledge/Import/Notes/${i}.md`))
+    burst.push(created('knowledge/Import/Notes'), changed('knowledge/Import/a.md'), created('knowledge/Import'))
+    burst.push(changed('knowledge/Imported/other.md'))
+    expect(planTreeUpdate(burst)).toMatchObject({
+      kind: 'patch', reads: ['knowledge/Import'], stats: ['knowledge/Imported/other.md'],
+    })
+  })
+
   it('reads Meetings and bases as branches, and the root or a big burst whole', () => {
     expect(planTreeUpdate([created('knowledge/Meetings/granola/2026/12/22/x.md')])).toMatchObject({ meetings: true, reads: [] })
     expect(planTreeUpdate([changed('knowledge/Meetings/rowboat/2026-12-22/m.md')])).toMatchObject({ meetings: false, stats: ['knowledge/Meetings/rowboat/2026-12-22/m.md'] })
@@ -92,7 +101,7 @@ describe('applying a plan', () => {
     expect(after[0].children!.map((n) => n.name)).toEqual(['Ana.md', 'Bo.md', 'Cy.md'])
   })
 
-  it('reads a new folder with what is in it, and a file inside it after', async () => {
+  it('reads a new folder once even when its child event arrives first', async () => {
     const disk = io(
       { 'knowledge/Projects': { kind: 'dir' }, 'knowledge/Projects/x.md': { kind: 'file' } },
       { 'knowledge/Projects': [file('knowledge/Projects/x.md')] },
@@ -101,7 +110,7 @@ describe('applying a plan', () => {
     // Folders in their order: People, Projects, Topics.
     expect(after.map((n) => n.path)).toEqual(['knowledge/People', 'knowledge/Projects', 'knowledge/Topics', 'knowledge/readme.md', 'bases'])
     expect(paths(after)).toContain('knowledge/Projects/x.md')
-    expect(disk.calls).not.toContain('readdir knowledge -r')
+    expect(disk.calls).toEqual(['stat knowledge/Projects', 'readdir knowledge/Projects -r'])
   })
 
   it('drops a removed folder with no disk read', async () => {
