@@ -81,6 +81,8 @@ export interface EmailThreadSnapshot {
     categorySource?: 'user';
     /** Knowledge-graph admission verdict, stamped into the gmail_sync markdown frontmatter. */
     knowledge?: 'extract' | 'skip';
+    /** 2027-01-01, background pause: retry a full classification on resume, including drafts. */
+    classificationPending?: boolean;
     draft_response?: string;
     gmail_draft?: string;
     /** Provider-side draft id, present on entries from listDraftThreads. */
@@ -173,6 +175,34 @@ export function writeCachedSnapshot(
         fs.writeFileSync(cachePath(threadId), JSON.stringify(entry), 'utf-8');
     } catch (err) {
         console.warn(`[Email cache] write failed for ${threadId}:`, err);
+    }
+}
+
+// 2027-01-01, background pause: an inbox thread is already visible while
+// resumed classification runs. Merge into the latest cache entry so a draft,
+// a user correction or an archive made in the meantime wins.
+export function saveSnapshotClassification(entry: SnapshotCacheEntry): EmailThreadSnapshot | null {
+    const result = entry.snapshot;
+    const latest = readCachedSnapshot(result.threadId);
+    if (!latest || latest.historyId !== entry.historyId || latest.provider !== entry.provider) return null;
+    const { snapshot } = latest;
+    if (snapshot.importanceSource !== 'user') snapshot.importance = result.importance;
+    if (snapshot.categorySource !== 'user') snapshot.category = result.category;
+    snapshot.knowledge = result.knowledge;
+    if (result.summary) snapshot.summary = result.summary;
+    if (result.draft_response && !snapshot.gmail_draft) snapshot.draft_response = result.draft_response;
+    delete snapshot.classificationPending;
+    writeCachedSnapshot(snapshot.threadId, latest.historyId, snapshot, latest.provider ?? 'gmail');
+    return snapshot;
+}
+
+// 2027-01-01, background pause: both sync loops interpret an empty cache
+// as a reconnect. If pruning removed every thread, repeating full sync on
+// each tick would keep spending the budget on the first archived threads.
+// purgeEmailCaches removes this marker on a real disconnect.
+export function markPrunedInbox(): void {
+    if (fs.readdirSync(CACHE_DIR).length === 0) {
+        fs.writeFileSync(path.join(CACHE_DIR, '.pruned'), '');
     }
 }
 
@@ -812,14 +842,17 @@ function stripLeadingFrontmatter(content: string): string {
  *
  * Exported for tests.
  */
-export function stampClassificationFrontmatter(threadId: string, snapshot: EmailThreadSnapshot): void {
-    if (!snapshot.category || !snapshot.knowledge) return;
+export function stampClassificationFrontmatter(
+    threadId: string,
+    snapshot: Pick<EmailThreadSnapshot, 'importance' | 'category' | 'knowledge'>,
+): boolean {
+    if (!snapshot.category || !snapshot.knowledge) return false;
     const mdPath = emailMarkdownPath(threadId);
     let content: string;
     try {
         content = fs.readFileSync(mdPath, 'utf-8');
     } catch {
-        return; // no markdown mirror for this thread (e.g. draft-only)
+        return false; // no markdown mirror for this thread (e.g. draft-only)
     }
     const importance = snapshot.importance === 'other' ? 'other' : 'important';
     const frontmatter = [
@@ -837,12 +870,14 @@ export function stampClassificationFrontmatter(threadId: string, snapshot: Email
         content.includes(`\ncategory: ${snapshot.category}\n`) &&
         content.includes(`\nknowledge: ${snapshot.knowledge}\n`)
     ) {
-        return; // already stamped with this exact verdict
+        return true; // already stamped with this exact verdict
     }
     try {
         fs.writeFileSync(mdPath, frontmatter + stripLeadingFrontmatter(content));
+        return true;
     } catch (err) {
         console.warn(`[Email store] frontmatter stamp failed for ${threadId}:`, err);
+        return false;
     }
 }
 

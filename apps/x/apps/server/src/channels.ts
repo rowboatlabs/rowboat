@@ -101,6 +101,7 @@ export const RPC_CHANNELS = [
   'home:dismiss',
   'home:commandCenter',
   'notifications:setSettings',
+  'usage:background',
   'turnLimits:setSettings',
   'retention:setSettings',
   'retention:consumeFirstRunNotice',

@@ -8,12 +8,13 @@ import { Server, Key, Shield, ShieldCheck, Palette, Monitor, Sun, Moon, CheckCir
 import {
   Dialog,
   DialogContent,
+  DialogTitle,
   DialogTrigger,
 } from "@/components/kit/dialog"
 import { Badge } from "@/components/kit/badge"
 import { Button, IconButton, Pressable, RowButton } from "@/components/kit/button"
 import { Card } from "@/components/kit/card"
-import { Input } from "@/components/kit/input"
+import { Input, NativeSelect } from "@/components/kit/input"
 import { Textarea } from "@/components/kit/textarea"
 import { Separator } from "@/components/kit/separator"
 import {
@@ -25,12 +26,13 @@ import {
 } from "@/components/kit/select"
 import { Switch } from "@/components/kit/switch"
 import { cn, compactPath, parentPath } from "@/lib/utils"
-import { SPACES_ENABLED } from "@/lib/feature-flags"
+import { LOCAL_RUNTIME, SPACES_ENABLED } from "@/lib/feature-flags"
 import * as analytics from "@/lib/analytics"
 import posthog from "posthog-js"
 import { useTheme } from "@/contexts/theme-context"
 import { toast } from "@/components/kit/toast"
 import { AnthropicIcon, DiscordIcon, GitHubIcon, OpenAIIcon } from "@/components/onboarding/provider-icons"
+import { BackgroundUsagePanel } from "@/components/background-usage-panel"
 import { AccountSettings } from "@/components/settings/account-settings"
 import { ConnectedAccountsSettings } from "@/components/settings/connected-accounts-settings"
 import { MobileChannelsSettings } from "@/components/settings/mobile-channels-settings"
@@ -2071,10 +2073,16 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
       {children && <DialogTrigger asChild>{children}</DialogTrigger>}
       <DialogContent size="wide"
         className="h-[660px] max-h-[85vh] p-0 gap-0 overflow-hidden"
+        aria-describedby={undefined}
+        onEscapeKeyDown={event => {
+          // 2027-01-01, background usage: Escape cancels the inline edit before it closes Settings.
+          if (event.target instanceof Element && event.target.closest("[data-editing-usage-limit]")) event.preventDefault()
+        }}
       >
+        <DialogTitle className="sr-only">Settings</DialogTitle>
         <div className="flex h-full overflow-hidden">
           {/* Sidebar */}
-          <div className="w-48 border-r bg-muted/30 p-2 flex min-h-0 flex-col">
+          <div className="w-48 border-r bg-muted/30 p-2 flex min-h-0 flex-col max-[32rem]:hidden">
             <div className="px-2 pt-3.5 pb-3 mb-2">
               <SectionTitle>Settings</SectionTitle>
             </div>
@@ -2114,8 +2122,15 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
           {/* Main content */}
           <div className="flex-1 flex flex-col min-w-0 min-h-0">
             {/* Header */}
-            <div className="px-6 pb-4 pt-5">
-              <SectionTitle as="h3">{activeTabConfig.label}</SectionTitle>
+            <div className="px-6 pb-4 pt-5 max-sm:px-3">
+              <SectionTitle as="h3" className="max-[32rem]:hidden">{activeTabConfig.label}</SectionTitle>
+              {/* 2027-01-01, background usage: at 150% zoom the smallest desktop window leaves only 110px beside the sidebar. */}
+              <div className="pr-8 min-[32rem]:hidden">
+                <NativeSelect aria-label="Settings section" className="w-full" size="sm"
+                  value={activeTab} onChange={event => void handleTabChange(event.target.value as ConfigTab)}>
+                  {visibleTabs.map(tab => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
+                </NativeSelect>
+              </div>
               <p className="text-base text-muted-foreground mt-1">
                 {activeTab === "models"
                   ? "Choose the models Rowboat uses for chat and background work."
@@ -2127,7 +2142,7 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
             {/* JSON tabs render a full-height textarea (it scrolls itself);
                 note-tagging manages its own scroll region; everything else
                 scrolls here so tall tabs aren't clipped by the fixed dialog. */}
-            <div className={cn("flex-1 px-6 pb-5 min-h-0", isJsonTab ? "overflow-hidden" : activeTab === "note-tagging" ? "overflow-hidden flex flex-col" : "overflow-y-auto")}>
+            <div className={cn("flex-1 px-6 pb-5 min-h-0 max-sm:px-3", isJsonTab ? "overflow-hidden" : activeTab === "note-tagging" ? "overflow-hidden flex flex-col" : "overflow-y-auto")}>
               {activeTab === "account" ? (
                 <AccountSettings dialogOpen={open} />
               ) : activeTab === "connections" ? (
@@ -2186,7 +2201,10 @@ export function SettingsDialog({ children, defaultTab = "account", open: control
               ) : activeTab === "permissions" ? (
                 <PermissionsSettings dialogOpen={open} />
               ) : activeTab === "advanced" ? (
-                <AdvancedSettings dialogOpen={open} />
+                <div className="space-y-6">
+                  {LOCAL_RUNTIME && open && <BackgroundUsagePanel />}
+                  <AdvancedSettings dialogOpen={open} />
+                </div>
               ) : activeTab === "help" ? (
                 <HelpSettings />
               ) : activeTab === "code-mode" ? (

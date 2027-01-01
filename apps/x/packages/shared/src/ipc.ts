@@ -1,3 +1,4 @@
+import { BackgroundUsageSchema, UsageCommandSchema } from './background-usage.js';
 import { SlackSuggestion, ReviewSlackSuggestion, SlackPeoplePreview, SlackProfileLink, LinkSlackProfileInput, StartSlackImportInput, SlackImportJob, SlackImportPreview, SlackPreviewInput, Availability } from '@rowboat/spaces-protocol';
 import { z } from 'zod';
 import { UseCase } from './analytics.js';
@@ -3968,6 +3969,10 @@ export const ipcSchemas = {
     res: z.object({
       success: z.literal(true),
     }),
+  },
+  'usage:background': {
+    req: UsageCommandSchema,
+    res: BackgroundUsageSchema,
   },
   // Model-call limit settings channels
   'turnLimits:getSettings': {

@@ -1,4 +1,5 @@
 import { captureLlmUsage } from "../../../analytics/usage.js";
+import { recordBackgroundUsage } from "../../../knowledge/background-usage.js";
 import type { IUsageReporter, ModelUsageReport } from "../usage-reporter.js";
 
 export interface RealUsageReporterDependencies {
@@ -26,5 +27,12 @@ export class RealUsageReporter implements IUsageReporter {
             provider: report.model.provider,
             usage: report.usage,
         });
+
+        // 2027-01-01, background usage: the runtime emits this once per
+        // completed call, including calls in a turn that later fails.
+        const { useCase, subUseCase } = report.analytics;
+        if (useCase === "knowledge_sync" && (subUseCase === "build_graph" || subUseCase === "curation")) {
+            recordBackgroundUsage("graph", report.usage);
+        }
     }
 }

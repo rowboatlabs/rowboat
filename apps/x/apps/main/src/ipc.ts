@@ -1,3 +1,4 @@
+import { backgroundUsage } from '@x/core/dist/knowledge/background-usage.js';
 import { DRAIN_ON_QUIT_CHANNELS } from '@x/shared/dist/email-quit-drain.js';
 import { emailQuitDrain, flushAcknowledged, reportHeld } from './email-quit-drain.js';
 import { createFilePreview, releaseFilePreview, releaseFilePreviews } from './file-previews.js';
@@ -3418,6 +3419,7 @@ export function setupIpcHandlers() {
       saveNotificationSettings(args);
       return { success: true };
     },
+    'usage:background': async (_event, args) => backgroundUsage(args),
     'turnLimits:getSettings': async () => {
       return await loadTurnLimitsSettings();
     },

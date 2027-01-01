@@ -11,7 +11,8 @@ import { outlookCooldownInfo, outlookQuotaTight, outlookRateLimitCooldownMs } fr
 import { serviceLogger, type ServiceRunContext } from '../services/service_logger.js';
 import { limitEventItems } from './limit_event_items.js';
 import { formatTimestampForModel } from '@x/shared/dist/time.js';
-import { classifyThread } from './classify_thread.js';
+import { canStartBackgroundJob } from './background-usage.js';
+import { classifyInboxSnapshot } from './classify_thread.js';
 import {
     SYNC_DIR,
     CACHE_DIR,
@@ -20,6 +21,8 @@ import {
     type SyncedThread,
     readCachedSnapshot,
     writeCachedSnapshot,
+    saveSnapshotClassification,
+    markPrunedInbox,
     deleteCachedSnapshot,
     readSearchSnapshot,
     writeSearchSnapshot,
@@ -64,6 +67,7 @@ const REQUIRED_SCOPE = 'https://graph.microsoft.com/Mail.ReadWrite';
 const RECENT_BACKFILL_INTERVAL_MS = 15 * 60 * 1000;
 const STATE_DIR = path.join(WorkDir, 'outlook_sync');
 const STATE_FILE = path.join(STATE_DIR, 'sync_state.json');
+const PENDING_DIR = path.join(STATE_DIR, 'pending');
 const ATTACHMENTS_DIR = path.join(SYNC_DIR, 'attachments');
 const LOOKBACK_DAYS = 7;
 // Graph rejects simple attachment POSTs above ~3 MB; larger files go through
@@ -552,17 +556,8 @@ async function buildAndCacheSnapshot(conversationId: string, messages: GraphMess
         : undefined;
 
     try {
-        const userEmail = await getAccountEmail();
-        const skipDraft = (snapshot.gmail_draft?.length ?? 0) > 0;
-        const classification = await classifyThread(snapshot, userEmail, { skipDraft });
-        snapshot.importance = classification.importance;
-        if (classification.category) snapshot.category = classification.category;
-        if (classification.knowledge) snapshot.knowledge = classification.knowledge;
-        if (classification.summary) snapshot.summary = classification.summary;
-        if (classification.draftResponse) {
-            const draftResponse = stripQuotedReplyText(classification.draftResponse);
-            if (draftResponse) snapshot.draft_response = draftResponse;
-        }
+        const status = await classifyInboxSnapshot(snapshot, getAccountEmail);
+        if (status === 'deferred') sweepSkip.delete(conversationId);
     } catch (err) {
         console.warn(`[Outlook] classify failed for ${conversationId}:`, err);
     }
@@ -969,6 +964,18 @@ async function deltaSync(deltaLink: string): Promise<void> {
     }
 }
 
+// 2027-01-01, background pause: full sync also sees sent and auto-filed
+// mail. Pruning must remove their bodies from the inbox as usual. Keep just
+// the IDs for the sweep, under the state directory purged on disconnect.
+function queueArchivedClassification(threadId: string): void {
+    try {
+        fs.mkdirSync(PENDING_DIR, { recursive: true });
+        fs.writeFileSync(path.join(PENDING_DIR, `${encodeURIComponent(threadId)}.pending`), '');
+    } catch (err) {
+        console.warn(`[Outlook] Could not defer classification for ${threadId}:`, err);
+    }
+}
+
 /**
  * Keep inbox_lists/ in lock-step with the Outlook inbox: drop cache entries
  * for conversations no longer present there (archived/deleted elsewhere) and
@@ -1002,6 +1009,7 @@ async function pruneInboxCache(): Promise<void> {
             const foreign = (entry?.provider ?? 'gmail') !== 'outlook';
             if (foreign || !inInbox.has(threadId)) {
                 try {
+                    if (!foreign && entry?.snapshot.classificationPending) queueArchivedClassification(threadId);
                     fs.rmSync(path.join(CACHE_DIR, name), { force: true });
                 } catch (err) {
                     console.warn(`[Outlook] prune failed for ${threadId}:`, err);
@@ -1016,6 +1024,7 @@ async function pruneInboxCache(): Promise<void> {
                 writeCachedSnapshot(threadId, entry.historyId, entry.snapshot, 'outlook');
             }
         }
+        markPrunedInbox();
     } catch (err) {
         console.warn('[Outlook] pruneInboxCache failed:', err);
     }
@@ -1031,10 +1040,10 @@ const sweepSkip = new Set<string>();
  * LLM work is bounded per tick.
  */
 async function sweepUnclassifiedSnapshots(llmBudget: number = 15): Promise<void> {
-    if (!fs.existsSync(CACHE_DIR)) return;
+    if (!canStartBackgroundJob()) return;
     let names: string[];
     try {
-        names = fs.readdirSync(CACHE_DIR);
+        names = fs.existsSync(CACHE_DIR) ? fs.readdirSync(CACHE_DIR) : [];
     } catch {
         return;
     }
@@ -1054,24 +1063,70 @@ async function sweepUnclassifiedSnapshots(llmBudget: number = 15): Promise<void>
             stamped += 1;
             continue;
         }
-        if (!entry.snapshot.importance || entry.snapshot.category) continue;
+        if (!entry.snapshot.classificationPending && (!entry.snapshot.importance || entry.snapshot.category)) continue;
 
         classified += 1;
         try {
-            const classification = await classifyThread(entry.snapshot, userEmail, { skipDraft: true });
-            if (!classification.category || !classification.knowledge) {
+            const status = await classifyInboxSnapshot(
+                entry.snapshot, async () => userEmail, entry.snapshot.classificationPending ? 'full' : 'enrich',
+            );
+            if (status === 'deferred') return;
+            if (status === 'failed') {
                 sweepSkip.add(threadId);
                 continue;
             }
-            entry.snapshot.category = classification.category;
-            entry.snapshot.knowledge = classification.knowledge;
-            writeCachedSnapshot(threadId, entry.historyId, entry.snapshot, 'outlook');
-            stampClassificationFrontmatter(threadId, entry.snapshot);
+            const snapshot = saveSnapshotClassification(entry);
+            if (snapshot) stampClassificationFrontmatter(threadId, snapshot);
         } catch (err) {
             console.warn(`[Outlook] classification sweep failed for ${threadId}:`, err);
             sweepSkip.add(threadId);
         }
     }
+    if (classified < llmBudget && fs.existsSync(PENDING_DIR)) {
+        for await (const { name } of await fs.promises.opendir(PENDING_DIR)) {
+            if (classified >= llmBudget) break;
+            if (!name.endsWith('.pending')) continue;
+            const threadId = decodeURIComponent(name.slice(0, -'.pending'.length));
+            if (sweepSkip.has(threadId)) continue;
+            const marker = path.join(PENDING_DIR, name);
+            try {
+                const mirror = emailMarkdownPath(threadId);
+                if (readCachedSnapshot(threadId) || !fs.existsSync(mirror) || fs.readFileSync(mirror, 'utf8').startsWith('---')) {
+                    fs.rmSync(marker, { force: true });
+                    continue;
+                }
+                // 2027-01-01, background usage: if a local stamp failed,
+                // retry the saved verdict without paying for another call.
+                const saved = fs.readFileSync(marker, 'utf8');
+                if (saved) {
+                    if (stampClassificationFrontmatter(threadId, JSON.parse(saved))) fs.rmSync(marker, { force: true });
+                    continue;
+                }
+                if (!canStartBackgroundJob()) return;
+                classified++;
+                const messages = await fetchConversationMessages(threadId);
+                const parsed = await parseConversationSnapshot(threadId, messages);
+                if (parsed) {
+                    const status = await classifyInboxSnapshot(parsed.snapshot, async () => userEmail, 'archive');
+                    if (status === 'deferred') return;
+                    if (status === 'failed') {
+                        sweepSkip.add(threadId);
+                        continue;
+                    }
+                    if (!stampClassificationFrontmatter(threadId, parsed.snapshot)) {
+                        const { importance, category, knowledge } = parsed.snapshot;
+                        fs.writeFileSync(marker, JSON.stringify({ importance, category, knowledge }));
+                        continue;
+                    }
+                }
+                fs.rmSync(marker, { force: true });
+            } catch (err) {
+                console.warn(`[Outlook] archived classification failed for ${threadId}:`, err);
+                sweepSkip.add(threadId);
+            }
+        }
+    }
+
     if (classified > 0 || stamped > 0) {
         console.log(`[Outlook] classification sweep: ${classified} classified, ${stamped} stamped from cache`);
     }
@@ -1177,6 +1232,7 @@ export async function archiveThread(threadId: string): Promise<ThreadActionResul
                 body: JSON.stringify({ destinationId: 'archive' }),
             });
         }
+        if (readCachedSnapshot(threadId)?.snapshot.classificationPending) queueArchivedClassification(threadId);
         deleteCachedSnapshot(threadId);
         return { ok: true };
     } catch (err) {

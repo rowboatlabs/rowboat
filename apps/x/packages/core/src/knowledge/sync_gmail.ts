@@ -10,7 +10,8 @@ import { gmailCooldownInfo, gmailQuotaTight, gmailRateLimitCooldownMs } from './
 import { serviceLogger, type ServiceRunContext } from '../services/service_logger.js';
 import { limitEventItems } from './limit_event_items.js';
 import { formatTimestampForModel } from '@x/shared/dist/time.js';
-import { classifyThread, getUserEmail } from './classify_thread.js';
+import { canStartBackgroundJob } from './background-usage.js';
+import { classifyInboxSnapshot, getUserEmail } from './classify_thread.js';
 import {
     SYNC_DIR,
     CACHE_DIR,
@@ -19,6 +20,8 @@ import {
     type SyncedThread,
     readCachedSnapshot,
     writeCachedSnapshot,
+    saveSnapshotClassification,
+    markPrunedInbox,
     deleteCachedSnapshot,
     readSearchSnapshot,
     writeSearchSnapshot,
@@ -413,17 +416,8 @@ async function buildAndCacheSnapshot(
         : undefined;
 
     try {
-        const userEmail = await getUserEmail(auth);
-        const skipDraft = (snapshot.gmail_draft?.length ?? 0) > 0;
-        const classification = await classifyThread(snapshot, userEmail, { skipDraft });
-        snapshot.importance = classification.importance;
-        if (classification.category) snapshot.category = classification.category;
-        if (classification.knowledge) snapshot.knowledge = classification.knowledge;
-        if (classification.summary) snapshot.summary = classification.summary;
-        if (classification.draftResponse) {
-            const draftResponse = stripQuotedReplyText(classification.draftResponse);
-            if (draftResponse) snapshot.draft_response = draftResponse;
-        }
+        const status = await classifyInboxSnapshot(snapshot, () => getUserEmail(auth));
+        if (status === 'deferred') sweepSkip.delete(threadId);
     } catch (err) {
         console.warn(`[Gmail] classify failed for ${threadId}:`, err);
     }
@@ -801,6 +795,7 @@ async function pruneInboxCache(auth: OAuth2Client): Promise<void> {
                 }
             }
         }
+        markPrunedInbox();
     } catch (err) {
         console.warn('[Gmail] pruneInboxCache failed:', err);
     }
@@ -1275,6 +1270,7 @@ const sweepSkip = new Set<string>();
  * LLM work is bounded per tick; cache-backed stamps are free and unbounded.
  */
 async function sweepUnclassifiedMarkdown(auth: OAuth2Client, llmBudget: number = 15): Promise<void> {
+    if (!canStartBackgroundJob()) return;
     if (!fs.existsSync(SYNC_DIR)) return;
     let names: string[];
     try {
@@ -1306,14 +1302,20 @@ async function sweepUnclassifiedMarkdown(auth: OAuth2Client, llmBudget: number =
             continue;
         }
 
+        // 2027-01-01, background pause: the next pass can classify these
+        // directly. A refetch with unchanged history would short-circuit,
+        // waste the sweep budget and starve the remaining inbox.
+        if (cached?.classificationPending || (cached?.importance && !cached.category)) continue;
         if (classified >= llmBudget) continue;
+        if (!canStartBackgroundJob()) return;
         classified += 1;
         try {
             const res = await gmailClient.users.threads.get({ userId: 'me', id: threadId });
             if (cached) {
                 // In the inbox — reuse the full path (classify, cache, stamp).
-                await buildAndCacheSnapshot(threadId, res.data, gmailClient, auth);
-                if (!readCachedSnapshot(threadId)?.snapshot.category) sweepSkip.add(threadId);
+                const snapshot = await buildAndCacheSnapshot(threadId, res.data, gmailClient, auth);
+                if (snapshot?.classificationPending) return;
+                if (!snapshot?.category) sweepSkip.add(threadId);
             } else {
                 // Not in the inbox cache (archived/pruned). Classify and stamp
                 // only — writing the cache would resurrect the thread in the
@@ -1323,13 +1325,13 @@ async function sweepUnclassifiedMarkdown(auth: OAuth2Client, llmBudget: number =
                     sweepSkip.add(threadId);
                     continue;
                 }
-                const userEmail = await getUserEmail(auth);
-                const classification = await classifyThread(snapshot, userEmail, { skipDraft: true });
-                snapshot.importance = classification.importance;
-                if (classification.category) snapshot.category = classification.category;
-                if (classification.knowledge) snapshot.knowledge = classification.knowledge;
-                stampClassificationFrontmatter(threadId, snapshot);
-                if (!classification.category) sweepSkip.add(threadId);
+                const status = await classifyInboxSnapshot(snapshot, () => getUserEmail(auth), 'archive');
+                if (status === 'deferred') return;
+                // 2027-01-01, background usage: a read-only mirror must not
+                // trigger another paid classification on every sweep.
+                if (status === 'failed' || !stampClassificationFrontmatter(threadId, snapshot)) {
+                    sweepSkip.add(threadId);
+                }
             }
         } catch (err) {
             console.warn(`[Gmail] classification sweep failed for ${threadId}:`, err);
@@ -1343,38 +1345,38 @@ async function sweepUnclassifiedMarkdown(auth: OAuth2Client, llmBudget: number =
     // re-stamp markdown that carries legacy labels: frontmatter — rewriting
     // those files would make the graph builder reprocess emails it already
     // extracted (mtime+hash change detection).
-    if (classified < llmBudget && fs.existsSync(CACHE_DIR)) {
+    if (classified < llmBudget && canStartBackgroundJob() && fs.existsSync(CACHE_DIR)) {
         let cacheNames: string[] = [];
         try {
             cacheNames = fs.readdirSync(CACHE_DIR);
         } catch { /* ignore */ }
-        const userEmail = await getUserEmail(auth);
         for (const name of cacheNames) {
             if (classified >= llmBudget) break;
             if (!name.endsWith('.json')) continue;
             const threadId = decodeURIComponent(name.replace(/\.json$/, ''));
             if (sweepSkip.has(threadId)) continue;
             const entry = readCachedSnapshot(threadId);
-            if (!entry || !entry.snapshot.importance || entry.snapshot.category) continue;
+            if (!entry || entry.provider === 'outlook') continue;
+            if (!entry.snapshot.classificationPending && (!entry.snapshot.importance || entry.snapshot.category)) continue;
             classified += 1;
             try {
-                const classification = await classifyThread(entry.snapshot, userEmail, { skipDraft: true });
-                if (!classification.category || !classification.knowledge) {
+                const status = await classifyInboxSnapshot(
+                    entry.snapshot, () => getUserEmail(auth), entry.snapshot.classificationPending ? 'full' : 'enrich',
+                );
+                if (status === 'deferred') return;
+                if (status === 'failed') {
                     sweepSkip.add(threadId);
                     continue;
                 }
-                entry.snapshot.category = classification.category;
-                entry.snapshot.knowledge = classification.knowledge;
-                // The user's sticky verdict (and the previously shown one) win —
-                // this pass is about adding the missing fields, not re-judging.
-                writeCachedSnapshot(threadId, entry.historyId, entry.snapshot, 'gmail');
+                const snapshot = saveSnapshotClassification(entry);
+                if (!snapshot) continue;
                 const mdPath = path.join(SYNC_DIR, `${threadId}.md`);
                 let mdContent: string | null = null;
                 try {
                     mdContent = fs.readFileSync(mdPath, 'utf-8');
                 } catch { /* no markdown mirror */ }
                 if (mdContent !== null && !mdContent.startsWith('---')) {
-                    stampClassificationFrontmatter(threadId, entry.snapshot);
+                    stampClassificationFrontmatter(threadId, snapshot);
                 }
             } catch (err) {
                 console.warn(`[Gmail] cache enrichment failed for ${threadId}:`, err);

@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { canStartBackgroundJob } from './background-usage.js';
 import { WorkDir } from '../config/config.js';
 import { asRunModelOptions, getKgModel } from '../models/defaults.js';
 import { runWhenPossible, toolInputPaths } from '../runtime/assembly/headless-app.js';
@@ -27,6 +28,13 @@ import { loadUserConfig } from '../config/user_config.js';
  * Build obsidian-style knowledge graph by running topic extraction
  * and note creation agents sequentially on content files
  */
+
+// 2027-01-01, background usage: a graph job can wait behind an interactive
+// chat for minutes. Check again on dispatch and leave its source pending.
+class GraphPaused extends Error {}
+function checkGraphAdmission(): void {
+    if (!canStartBackgroundJob()) throw new GraphPaused();
+}
 
 const NOTES_OUTPUT_DIR = path.join(WorkDir, 'knowledge');
 const NOTE_CREATION_AGENT = 'note_creation';
@@ -414,7 +422,7 @@ async function createNotesFromBatch(
         subUseCase: 'build_graph',
         ...asRunModelOptions(await getKgModel()),
         throwOnError: true,
-    });
+    }, checkGraphAdmission);
 
     // Created/modified paths come from the durable turn state instead of
     // streaming bus subscriptions.
@@ -470,6 +478,7 @@ async function buildGraphWithFiles(
 
     // Process files in batches
     for (let i = 0; i < contentFiles.length; i += BATCH_SIZE) {
+        if (!canStartBackgroundJob()) break;
         const batch = contentFiles.slice(i, i + BATCH_SIZE);
         const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
 
@@ -516,6 +525,7 @@ async function buildGraphWithFiles(
 
             // Save state after each successful batch
             // This ensures partial progress is saved even if later batches fail
+            state.lastBuildTime = new Date().toISOString();
             saveState(state);
 
             // Commit knowledge changes to version history
@@ -525,6 +535,7 @@ async function buildGraphWithFiles(
                 console.error(`[GraphBuilder] Failed to commit version history:`, err);
             }
         } catch (error) {
+            if (error instanceof GraphPaused) break;
             hadError = true;
             console.error(`Error processing batch ${batchNumber}:`, error);
             if (run) {
@@ -542,15 +553,12 @@ async function buildGraphWithFiles(
         }
     }
 
-    // Update state with last build time and save
-    state.lastBuildTime = new Date().toISOString();
-    saveState(state);
-
     console.log(`Knowledge graph build complete. Processed ${processedFiles.length} files.`);
     return { processedFiles, notesCreated, notesModified, hadError };
 }
 
 export async function buildGraph(sourceDir: string): Promise<void> {
+    if (!canStartBackgroundJob()) return;
     console.log(`[buildGraph] Starting build for directory: ${sourceDir}`);
 
     // Load current state
@@ -650,8 +658,10 @@ async function processVoiceMemosForKnowledge(): Promise<boolean> {
     const notesCreated = new Set<string>();
     const notesModified = new Set<string>();
     let hadError = false;
+    let processedCount = 0;
 
     for (let i = 0; i < contentFiles.length; i += BATCH_SIZE) {
+        if (!canStartBackgroundJob()) break;
         const batch = contentFiles.slice(i, i + BATCH_SIZE);
         const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
 
@@ -686,9 +696,11 @@ async function processVoiceMemosForKnowledge(): Promise<boolean> {
             // Mark files as processed
             for (const file of batch) {
                 markFileAsProcessed(file.path, state);
+                processedCount++;
             }
 
             // Save state after each batch
+            state.lastBuildTime = new Date().toISOString();
             saveState(state);
 
             // Commit knowledge changes to version history
@@ -698,6 +710,7 @@ async function processVoiceMemosForKnowledge(): Promise<boolean> {
                 console.error(`[GraphBuilder] Failed to commit version history:`, err);
             }
         } catch (error) {
+            if (error instanceof GraphPaused) break;
             hadError = true;
             console.error(`[GraphBuilder] Error processing batch ${batchNumber}:`, error);
             await serviceLogger.log({
@@ -712,26 +725,22 @@ async function processVoiceMemosForKnowledge(): Promise<boolean> {
         }
     }
 
-    // Update last build time
-    state.lastBuildTime = new Date().toISOString();
-    saveState(state);
-
     await serviceLogger.log({
         type: 'run_complete',
         service: run.service,
         runId: run.runId,
         level: hadError ? 'error' : 'info',
-        message: `Voice memos processed: ${contentFiles.length} files, ${notesCreated.size} created, ${notesModified.size} updated`,
+        message: `Voice memos processed: ${processedCount} files, ${notesCreated.size} created, ${notesModified.size} updated`,
         durationMs: Date.now() - run.startedAt,
         outcome: hadError ? 'error' : 'ok',
         summary: {
-            processedFiles: contentFiles.length,
+            processedFiles: processedCount,
             notesCreated: notesCreated.size,
             notesModified: notesModified.size,
         },
     });
 
-    return true;
+    return processedCount > 0;
 }
 
 /**
@@ -761,6 +770,9 @@ export async function processAllSources(): Promise<void> {
         console.error('[GraphBuilder] Error syncing Spaces knowledge source:', error);
     }
 
+    // 2027-01-01, background usage: keep mirroring Slack and Spaces while
+    // paused. Only the extraction and curation jobs use the model.
+    if (!canStartBackgroundJob()) return;
     // Process voice memos first (they get moved to knowledge/)
     try {
         const voiceMemosProcessed = await processVoiceMemosForKnowledge();
@@ -771,6 +783,7 @@ export async function processAllSources(): Promise<void> {
         console.error('[GraphBuilder] Error processing voice memos:', error);
     }
 
+    if (!canStartBackgroundJob()) return;
     const state = loadState();
     const folderChanges: { source: KnowledgeSourceConfig; sourceDir: string; files: string[] }[] = [];
     const countsByFolder: Record<string, number> = {};
@@ -851,6 +864,7 @@ export async function processAllSources(): Promise<void> {
         let hadError = false;
 
         for (const entry of folderChanges) {
+            if (!canStartBackgroundJob()) break;
             const result = await buildGraphWithFiles(entry.sourceDir, entry.files, state, run);
             result.processedFiles.forEach(file => processedFiles.push(file));
             result.notesCreated.forEach(note => notesCreated.add(note));
@@ -946,15 +960,15 @@ function findCurationCandidates(): { path: string; activityCount: number }[] {
 }
 
 export async function curateNotes(): Promise<void> {
+    if (!canStartBackgroundJob()) return;
     const state = loadState();
     const last = state.lastCurationTime ? new Date(state.lastCurationTime).getTime() : 0;
     if (Date.now() - last < CURATION_INTERVAL_MS) return;
 
     const candidates = findCurationCandidates();
-    // Stamp the attempt time even when there is nothing to do, so we only scan daily.
-    state.lastCurationTime = new Date().toISOString();
-    saveState(state);
     if (candidates.length === 0) {
+        state.lastCurationTime = new Date().toISOString();
+        saveState(state);
         console.log('[GraphBuilder] Curation: no notes need consolidation');
         return;
     }
@@ -968,9 +982,11 @@ export async function curateNotes(): Promise<void> {
 
     let curated = 0;
     let hadError = false;
+    let paused = false;
     for (const candidate of candidates) {
         const relPath = path.relative(WorkDir, candidate.path);
         try {
+            checkGraphAdmission();
             const content = fs.readFileSync(candidate.path, 'utf-8');
             let message = buildOwnerBlock();
             message += `\n---\n\n`;
@@ -984,7 +1000,7 @@ export async function curateNotes(): Promise<void> {
                 subUseCase: 'curation',
                 ...asRunModelOptions(await getKgModel()),
                 throwOnError: true,
-            });
+            }, checkGraphAdmission);
             curated++;
             await serviceLogger.log({
                 type: 'progress',
@@ -997,6 +1013,10 @@ export async function curateNotes(): Promise<void> {
                 total: candidates.length,
             });
         } catch (error) {
+            if (error instanceof GraphPaused) {
+                paused = true;
+                break;
+            }
             hadError = true;
             console.error(`[GraphBuilder] Curation failed for ${relPath}:`, error);
             await serviceLogger.log({
@@ -1010,6 +1030,10 @@ export async function curateNotes(): Promise<void> {
         }
     }
 
+    // 2027-01-01, background pause: unfinished curation remains due on resume.
+    if (!paused) {
+        saveState({ ...loadState(), lastCurationTime: new Date().toISOString() });
+    }
     try {
         await commitAll('Knowledge curation', 'Rowboat');
     } catch (err) {
