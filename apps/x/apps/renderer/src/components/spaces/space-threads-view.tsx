@@ -11,6 +11,7 @@ import { copySpacesLink } from '@/lib/spaces-copy-link'
 import { refreshSpaceFeed } from '@/hooks/use-spaces'
 import { prefetchThread, updateStreamMessage, type ChatMessage, type SpacePresence } from '@/hooks/use-space-chat'
 import { threadBadge, useReadStateVersion, useUnfollowedThreads } from '@/lib/spaces-read-state'
+import { useThreadsWithDrafts } from '@/lib/spaces-rail-drafts'
 import { useFallbackReplyAuthors } from '@/lib/spaces-thread-participants'
 import { threadTitleOf } from '@/lib/spaces-conventions'
 import { resolveMentions } from '@/lib/spaces-presentation'
@@ -108,6 +109,8 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
 }) {
     const { writable } = useSpaceAccess()
     useReadStateVersion()
+    // Which threads hold a half-written reply, for the row's pencil (2027-01-01).
+    const drafts = useThreadsWithDrafts(orgId, spaceId)
     const memoryKey = `${orgId}:${spaceId}`
     const [filter, setFilter] = useThreadsPreference<ThreadsFilter>(`spaces:threads-filter:${memoryKey}`, (raw) => raw === 'unread' || raw === 'sessions' || raw === 'huddles' || raw === 'mine' ? raw : 'all')
     // Several participants at once (2026-11-03, "threads ui" in Main). A thread
@@ -191,6 +194,7 @@ export function SpaceThreadsView({ orgId, orgAddress, spaceId, direct, selfMembe
         badge: threadBadge(orgId, spaceId, rootMessageId, direct),
         direct,
         working: (presence.working.get(rootMessageId)?.length ?? 0) > 0,
+        draft: drafts.has(rootMessageId),
     }))
     return <Page scrollRef={scroll.ref} onScroll={scroll.onScroll} label="Threads" title="Threads" count={rows.length}
         description="Every conversation in this space. Unread shows the ones with replies you haven’t read."

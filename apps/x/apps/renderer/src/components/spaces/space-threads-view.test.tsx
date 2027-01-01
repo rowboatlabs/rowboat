@@ -7,6 +7,7 @@ import { updateStreamMessage } from '@/hooks/use-space-chat'
 import { forgetOrg, loadUnread, markThreadRead, spaceBadge } from '@/lib/spaces-read-state'
 import { toast } from '@/components/kit/toast'
 import { resetFallbackReplyAuthors } from '@/lib/spaces-thread-participants'
+import { noteDraftWritten } from '@/lib/spaces-rail-drafts'
 
 vi.mock('@/hooks/use-spaces', () => ({ refreshSpaceFeed: vi.fn(async () => {}) }))
 vi.mock('@/hooks/use-space-chat', () => ({ prefetchThread: vi.fn(), updateStreamMessage: vi.fn() }))
@@ -30,17 +31,39 @@ const roots = [
     root('root-quiet', 'me', 'No replies here', 0),
     root('root-archived', 'me', 'Archived root', 1, '2026-09-14T10:00:00Z'),
 ]
-function mount(onLoadOlder = vi.fn(), shown = roots, inline = false) {
+function mount(onLoadOlder = vi.fn(), shown = roots, inline = false, selectedRootMessageId: string | null = null) {
     const onOpen = vi.fn()
     render(<SpaceThreadsView orgId="org" orgAddress="spaces.example.com" spaceId="dm" direct selfMemberId="me" topics={topics} roots={shown}
         hasMore loadingOlder={false} onLoadOlder={onLoadOlder} loaded memberNames={new Map([['me', 'Arjun'], ['ana', 'Ana'], ['bo', 'Bo']])} spaceNames={new Map()}
-        presence={{ working: new Map(), typing: new Map(), here: [] }} inline={inline} onOpen={onOpen} />)
+        presence={{ working: new Map(), typing: new Map(), here: [] }} inline={inline} selectedRootMessageId={selectedRootMessageId} onOpen={onOpen} />)
     return onOpen
 }
 function openOptions(name: string) {
     fireEvent.pointerDown(screen.getByRole('button', { name }), { button: 0, ctrlKey: false })
 }
 describe('threads view', () => {
+    // 2027-01-01, plans/threads-rail-draft-indicator.md.
+    it('puts a pencil on the rows whose reply holds an unsent draft, live as it is typed and sent', () => {
+        localStorage.setItem('spaces:draft:org/dm/root-mine', 'half a reply')
+        localStorage.setItem('spaces:draft:org/dm', 'a stream draft is no thread\'s')
+        localStorage.setItem('spaces:draft:org/other/root-theirs', 'another space')
+        mount()
+        expect(screen.getByRole('button', { name: /^Fix the login bug.*, draft/ })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /^Plan the release/ }).textContent).not.toContain('draft')
+        expect(screen.getAllByTitle('Unsent draft')).toHaveLength(1)
+        act(() => { localStorage.setItem('spaces:draft:org/dm/root-theirs', 'on it'); noteDraftWritten() })
+        expect(screen.getAllByTitle('Unsent draft')).toHaveLength(2)
+        // Sending clears the slot.
+        act(() => { localStorage.removeItem('spaces:draft:org/dm/root-mine'); localStorage.removeItem('spaces:draft:org/dm/root-theirs'); noteDraftWritten() })
+        expect(screen.queryByTitle('Unsent draft')).toBeNull()
+    })
+    it('leaves the pencil off the selected row, whose draft is in the pane', () => {
+        localStorage.setItem('spaces:draft:org/dm/root-mine', 'half a reply')
+        localStorage.setItem('spaces:draft:org/dm/root-theirs', 'on it')
+        mount(vi.fn(), roots, false, 'root-mine')
+        expect(screen.getByRole('button', { name: /^Fix the login bug/ }).textContent).not.toContain('draft')
+        expect(screen.getByRole('button', { name: /^Plan the release.*, draft/ })).toBeInTheDocument()
+    })
     it('Sessions lists the roots marked as sessions, replies or not, by their title, and ends them', async () => {
         const session = { ...root('root-session', 'me', 'fix thread nav', 0), session: { title: 'fix thread nav' } }
         mount(vi.fn(), [...roots, session])

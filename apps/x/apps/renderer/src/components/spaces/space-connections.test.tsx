@@ -113,7 +113,10 @@ const show = (writable = true) => render(<SpaceConnectionsPanel org={{ id: orgId
 const sent = (channel: string) => invoke.mock.calls.filter(([c]) => c === channel).map(([, args]) => args)
 const row = (name: string) => screen.findByRole('listitem', { name })
 
+// 2027-01-01: feed dates are local and include the year outside the current year.
+const march14 = new Date('2026-03-14T09:00:00').toISOString()
 beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-28T12:00:00') })
     orgId = `org-${++n}`
     server = { connections: [], available: true, filterAvailable: true }
     refusals = {}
@@ -131,6 +134,7 @@ afterEach(() => {
     cleanup()
     open.mockRestore()
     vi.unstubAllGlobals()
+    vi.useRealTimers()
 })
 
 describe('the Connections panel', () => {
@@ -423,9 +427,9 @@ describe('skipped events', () => {
     beforeEach(() => {
         server.connections = [connection({ triggers: [{ slug: ISSUE, name: 'Issue created', config: { team_id: 'ENG' } }], skipped: 2 })]
         events = [
-            { id: 'e1', trigger: ISSUE, title: 'ENG-12 label changed', url: 'https://linear.app/rowboat/issue/ENG-12', outcome: 'skipped', score: 0.08, receivedAt: '2026-03-14T09:00:00.000Z' },
+            { id: 'e1', trigger: ISSUE, title: 'ENG-12 label changed', url: 'https://linear.app/rowboat/issue/ENG-12', outcome: 'skipped', score: 0.08, receivedAt: march14 },
             // What an app sends as an address is not trusted to be one.
-            { id: 'e2', trigger: 'LINEAR_UNKNOWN_TRIGGER', url: 'javascript:alert(1)', outcome: 'skipped', receivedAt: '2026-03-13T09:00:00.000Z' },
+            { id: 'e2', trigger: 'LINEAR_UNKNOWN_TRIGGER', url: 'javascript:alert(1)', outcome: 'skipped', receivedAt: new Date('2026-03-13T09:00:00').toISOString() },
         ]
     })
 
@@ -626,7 +630,7 @@ describe('the picker, with every app that has actions', () => {
 
 describe('agent activity', () => {
     const call = (over: Partial<spaces.ConnectionCall>): spaces.ConnectionCall => ({
-        id: 'K1', tool: 'LINEAR_LIST_ISSUES', toolName: 'List issues', readOnly: true, calledBy: 'scout', status: 'done', successful: true, at: '2026-03-14T09:00:00.000Z', ...over,
+        id: 'K1', tool: 'LINEAR_LIST_ISSUES', toolName: 'List issues', readOnly: true, calledBy: 'scout', status: 'done', successful: true, at: march14, ...over,
     })
     const open = async () => {
         show()

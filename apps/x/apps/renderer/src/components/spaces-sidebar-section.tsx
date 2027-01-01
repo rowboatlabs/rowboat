@@ -19,6 +19,8 @@ import { resolveMentions } from '@/lib/spaces-presentation'
 import { prefetchStream, spaceLastActivityAt, useSpacesUnreadCounts, useStream } from '@/hooks/use-space-chat'
 import { NO_BADGE, streamBadge, threadBadge, useReadStateVersion, useUnfollowedThreads, type SpaceBadge } from '@/lib/spaces-read-state'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
+import { useSpacesWithDrafts, useThreadsWithDrafts } from '@/lib/spaces-rail-drafts'
+import { DraftMark } from '@/components/spaces/draft-mark'
 import { MemberStatus, MemberAvatar } from '@/components/spaces/atoms'
 import { NewDirectDialog } from '@/components/spaces/new-direct-dialog'
 import { InviteDialog } from '@/components/spaces/invite-dialog'
@@ -82,6 +84,8 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
     activityActive?: boolean
     onChanged: () => void
 }) {
+    // A pencil on rows whose stream or threads hold an unsent draft (2026-12-24).
+    const drafts = useSpacesWithDrafts(org.id)
     // The Activity row's number: everything for me across the org's spaces —
     // the same "for you" the space rows show, summed.
     let forYou = 0
@@ -245,6 +249,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                                 {/* A space is a channel — # says so. */}
                                 {space.visibility === 'open' ? <Hash className="size-3.5" /> : <Lock className="size-3.5" />}
                                 <span className={cn('flex-1 truncate', badge.unread > 0 && !active && 'font-semibold text-foreground')}>{space.name}</span>
+                                {!active && drafts.has(space.id) && <DraftMark />}
                                 {!active && <UnreadBadge badge={badge} />}
                             </SidebarMenuButton>
                         </ContextMenuTrigger>
@@ -299,6 +304,7 @@ function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpe
                         {label}<MemberStatus member={contact} />
                         {self && <span className="ml-1.5 font-normal text-muted-foreground">you</span>}
                     </span>
+                    {!active && drafts.has(dm.id) && <DraftMark />}
                     {!active && <UnreadBadge badge={badge} direct />}
                 </SidebarMenuButton>
             </SidebarMenuItem>
@@ -605,6 +611,8 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
     const stream = useStream(orgId, spaceId)
     const spaceNames = useSpaceNames(orgId)
     useReadStateVersion() // each row reads its own badge
+    // A pencil on the threads holding a half-written reply (2027-01-01, plans/threads-rail-draft-indicator.md).
+    const drafts = useThreadsWithDrafts(orgId, spaceId)
     const names = useMemo(() => new Map(roster.map((m) => [m.id, m.displayName])), [roster])
     // Inline, a reply's root may sit before the loaded window: the page's folded roots count too.
     const roots = useMemo(() => [...stream.messages, ...stream.threadRoots.values()], [stream.messages, stream.threadRoots])
@@ -630,6 +638,7 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
                 // The space's own size (2026-12-07, "same size as space name" in rowboat).
                 className={cn('flex h-8 items-center gap-2 px-2 text-base', on ? 'text-foreground' : 'text-foreground')}>
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !on && 'font-semibold text-foreground')}>{label}</span>
+                {!on && drafts.has(row.rootMessageId) && <DraftMark />}
                 {!on && <UnreadBadge badge={badge} />}
             </RowButton>
         })}
