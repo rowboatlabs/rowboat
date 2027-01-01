@@ -75,6 +75,24 @@ describe('note index store', () => {
         expect(main.ipc.invoke).toHaveBeenCalledTimes(2)
     })
 
+    it('honours a queued change even when the in-flight read fails', async () => {
+        const main = fakeMain()
+        vi.mocked(main.ipc.invoke).mockRejectedValueOnce(new Error('read failed'))
+        main.replies.push(delta(3, { full: true, notes: [n('knowledge/New.md')] }))
+        const store = createNoteIndexStore(() => main.ipc)
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        try {
+            store.subscribe(() => {})
+            main.push({ epoch: 'e1', version: 2 })
+            main.push({ epoch: 'e1', version: 3 })
+            await waitFor(() => expect(store.getSnapshot().version).toBe(3))
+            expect(main.ipc.invoke).toHaveBeenCalledTimes(2)
+            expect(main.asked).toEqual([null])
+        } finally {
+            log.mockRestore()
+        }
+    })
+
     it('replaces everything on a full answer (main restarted)', async () => {
         const main = fakeMain()
         main.replies.push(delta(5, { full: true, notes: [n('knowledge/Old.md')] }))
