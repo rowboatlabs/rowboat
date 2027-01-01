@@ -207,7 +207,16 @@ describe('the chat list', () => {
             nav({ onOpenThread: openThread, selectedThreadId: 'root1' })
             expect(screen.getByRole('button', { name: 'Discussion 1' })).toHaveAttribute('aria-current', 'page')
             expect(screen.getByRole('button', { name: 'main' })).not.toHaveAttribute('data-active', 'true')
+            cleanup()
+            // A thread holding an unsent reply wears the pencil, except the one open (2027-01-01).
+            localStorage.setItem(`spaces:draft:${org.id}/main/root2`, 'half a reply')
+            localStorage.setItem(`spaces:draft:${org.id}/main/root1`, 'another')
+            nav({ onOpenThread: openThread, selectedThreadId: 'root1' })
+            expect(screen.getByRole('button', { name: 'Discussion 2, draft' })).toBeInTheDocument()
+            expect(screen.getByRole('button', { name: 'Discussion 1' })).toBeInTheDocument()
+            expect(screen.getByRole('button', { name: 'Hot plain thread' })).toBeInTheDocument()
         } finally {
+            localStorage.clear()
             stream.messages = []
             stream.threadRoots = new Map()
         }

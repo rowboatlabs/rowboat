@@ -58,3 +58,39 @@ export function useSpacesWithDrafts(orgId: string): Set<string> {
         return set
     })
 }
+
+/**
+ * The root ids of a space's threads whose reply composer holds a non-blank
+ * draft, for the pencil on Threads rows (2027-01-01,
+ * plans/threads-rail-draft-indicator.md). The stream's own draft is no thread's.
+ */
+export function threadsWithDrafts(orgId: string, spaceId: string, storage: Storage = window.localStorage): Set<string> {
+    const out = new Set<string>()
+    const mine = `${PREFIX}${orgId}/${spaceId}/`
+    try {
+        for (let i = 0; i < storage.length; i++) {
+            const key = storage.key(i)
+            if (!key?.startsWith(mine)) continue
+            const rootId = key.slice(mine.length)
+            if (!rootId || rootId.includes('/')) continue
+            if ((storage.getItem(key) ?? '').trim()) out.add(rootId)
+        }
+    } catch {
+        // Private mode: no drafts persist, so none to show.
+    }
+    return out
+}
+
+let threadsCache: { scope: string; key: string; set: Set<string> } | null = null
+
+/** Live set of a space's threads with a draft; stable while nothing changes. */
+export function useThreadsWithDrafts(orgId: string, spaceId: string): Set<string> {
+    return useSyncExternalStore(subscribe, () => {
+        const set = threadsWithDrafts(orgId, spaceId)
+        const scope = `${orgId}/${spaceId}`
+        const key = [...set].sort().join(',')
+        if (threadsCache && threadsCache.scope === scope && threadsCache.key === key) return threadsCache.set
+        threadsCache = { scope, key, set }
+        return set
+    })
+}

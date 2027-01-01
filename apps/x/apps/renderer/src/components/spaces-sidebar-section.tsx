@@ -19,7 +19,8 @@ import { resolveMentions } from '@/lib/spaces-presentation'
 import { prefetchStream, spaceLastActivityAt, useSpacesUnreadCounts, useStream } from '@/hooks/use-space-chat'
 import { NO_BADGE, streamBadge, threadBadge, useReadStateVersion, useUnfollowedThreads, type SpaceBadge } from '@/lib/spaces-read-state'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
-import { useSpacesWithDrafts } from '@/lib/spaces-rail-drafts'
+import { useSpacesWithDrafts, useThreadsWithDrafts } from '@/lib/spaces-rail-drafts'
+import { DraftMark } from '@/components/spaces/draft-mark'
 import { MemberStatus, MemberAvatar } from '@/components/spaces/atoms'
 import { NewDirectDialog } from '@/components/spaces/new-direct-dialog'
 import { InviteDialog } from '@/components/spaces/invite-dialog'
@@ -58,16 +59,6 @@ const AGENTS_SHOWN = 5
  * Your personal link is pinned to the foot; the host adds your account row
  * under it (SpaceRail's `account`).
  */
-/** The rail's mark for an unsent draft: a pencil, read as "draft" (2026-12-24, plans/spaces-rail-draft-indicator.md). */
-function DraftMark() {
-    return (
-        <span className="flex shrink-0 items-center text-muted-foreground" title="Unsent draft">
-            <Pencil aria-hidden="true" className="size-3" />
-            <span className="sr-only">, draft</span>
-        </span>
-    )
-}
-
 function ChatList({ org, activeSpace, unread, onOpenSpace, onOpenSettings, onOpenBrowse, onOpenThread, onOpenSpaceThreads, selectedThreadId, onOpenActivity, onOpenAgents, agentsActive = false, activityActive = false, onChanged, renderDiscussions, showArchived = false, activeDiscussionCount }: {
     org: OrgWithSpaces
     /** Your threads across the org's spaces, sessions among them (2026-11-05); absent = no row. */
@@ -620,6 +611,8 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
     const stream = useStream(orgId, spaceId)
     const spaceNames = useSpaceNames(orgId)
     useReadStateVersion() // each row reads its own badge
+    // A pencil on the threads holding a half-written reply (2027-01-01, plans/threads-rail-draft-indicator.md).
+    const drafts = useThreadsWithDrafts(orgId, spaceId)
     const names = useMemo(() => new Map(roster.map((m) => [m.id, m.displayName])), [roster])
     // Inline, a reply's root may sit before the loaded window: the page's folded roots count too.
     const roots = useMemo(() => [...stream.messages, ...stream.threadRoots.values()], [stream.messages, stream.threadRoots])
@@ -645,6 +638,7 @@ function SpaceThreadTree({ orgId, spaceId, selfMemberId, roster, selectedThreadI
                 // The space's own size (2026-12-07, "same size as space name" in rowboat).
                 className={cn('flex h-8 items-center gap-2 px-2 text-base', on ? 'text-foreground' : 'text-foreground')}>
                 <span className={cn('min-w-0 flex-1 truncate', badge.unread > 0 && !on && 'font-semibold text-foreground')}>{label}</span>
+                {!on && drafts.has(row.rootMessageId) && <DraftMark />}
                 {!on && <UnreadBadge badge={badge} />}
             </RowButton>
         })}

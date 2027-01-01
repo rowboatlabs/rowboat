@@ -11,6 +11,7 @@ import { ThreadStatusDot } from '@/components/spaces/session-status'
 import { isHuddleSession } from '@/lib/huddle-session'
 import { THREAD_KIND_ICON } from '@/lib/spaces-thread-kind'
 import { UnreadBadge } from '@/components/spaces/unread-badge'
+import { DraftMark } from '@/components/spaces/draft-mark'
 import { sessionArchiveLabel } from '@/lib/spaces-conventions'
 import { threadStatusLabel } from '@/lib/spaces-my-threads'
 import { formatFeedTime, formatFullTimestamp } from '@/lib/spaces-presentation'
@@ -41,6 +42,8 @@ export interface ThreadItem {
     status?: spaces.ThreadStatus
     /** An agent is working in it right now (live presence), when no status is known. */
     working?: boolean
+    /** Its reply composer holds an unsent draft (2027-01-01, plans/threads-rail-draft-indicator.md). */
+    draft?: boolean
 }
 
 export interface ThreadActions {
@@ -120,6 +123,8 @@ export function ThreadList({ items, nameOf, actions, writable, pendingKey, selec
                             </span>
                             {item.people.length > 0 && <ParticipantStack ids={item.people} nameOf={nameOf} />}
                             {/* The time on the right edge, as an inbox has it (2026-12-10): the column scans. */}
+                            {/* The selected row's draft is already in the pane's composer, as the rail skips its active row. */}
+                            {item.draft && !selected && <DraftMark />}
                             {' '}<time dateTime={item.activityAt} title={formatFullTimestamp(item.activityAt)} className="w-28 shrink-0 whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground">{formatFeedTime(item.activityAt)}</time>
                             <UnreadBadge badge={item.badge} direct={item.direct} />
                         </ListRowTarget>}
