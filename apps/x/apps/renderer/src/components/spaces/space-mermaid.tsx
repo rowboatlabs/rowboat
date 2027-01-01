@@ -16,7 +16,7 @@ import { Reveal } from '@/components/kit/reveal'
 // There the wheel (and a trackpad pinch) zooms toward the cursor and a drag
 // pans, as a map does: the dialog holds nothing else to scroll (2026-12-05).
 
-/** A mermaid fence as a framed diagram; any other `<pre>` passes through. */
+/** A mermaid fence as a framed diagram; any other fence is Streamdown's code block, and a raw `<pre>` stays one. */
 export function SpacePre(props: JSX.IntrinsicElements['pre'] & { node?: unknown }) {
     // react-markdown passes its hast node; it is not a DOM attribute.
     const { children, ...rest } = props
@@ -27,6 +27,10 @@ export function SpacePre(props: JSX.IntrinsicElements['pre'] & { node?: unknown 
             return <SpaceMermaid source={code.children.trim()} />
         }
     }
+    // A fence is Streamdown's own code block, header and Copy included, which
+    // draws its own <pre> (2026-12-15): wrapping it in another put the header's
+    // <div> and buttons inside a <pre>. Raw HTML's <pre>text</pre> keeps its tag.
+    if (isValidElement(children)) return children
     return <pre {...rest}>{children}</pre>
 }
 
