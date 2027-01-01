@@ -272,7 +272,8 @@ function grepFilesContaining(query: string, dir: string, includeGlobs: string[])
         // Exit code 1 = no matches.
         if (error && error.code === 1) return resolve([]);
         if (error) return reject(error);
-        // Windows grep joins with `/`; spell hits the way the directory walk does.
+        // Windows grep prints `/`. Write its paths the way the directory walk does,
+        // so a note matching by title and text is listed once (2027-01-01).
         resolve(stdout.split('\n').filter(Boolean).map((f) => path.normalize(f)));
       },
     );
