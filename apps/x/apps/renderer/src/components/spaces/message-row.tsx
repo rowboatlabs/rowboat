@@ -47,6 +47,7 @@ import { SpaceMarkdown, useSpaceRefs } from '@/components/spaces/space-markdown'
 import { isLongBody } from '@/lib/spaces-conventions'
 import { frequentEmoji, noteEmojiUsed } from '@/lib/emoji-data'
 import { PIN_EMOJI } from '@/lib/spaces-corpus'
+import { reactorNames, reactorsSelfFirst } from '@/lib/spaces-reactors'
 import {
     blobAppUrl, formatClock, formatFeedTime, formatFullTimestamp, joinImageEmbeds,
     parseBlobAppUrl, resolveMentions, rewriteBlobLinks, splitImageEmbeds, type ImageEmbed,
@@ -67,9 +68,10 @@ const ReactionPicker = EmojiPickerPopover
 const MENU_HIGHLIGHT =
     '[&_[role^=menuitem]:focus]:bg-muted [&_[role^=menuitem]:focus]:text-[var(--stream-link)] [&_[role^=menuitem]:focus_svg]:text-[var(--stream-link)]!'
 
-function joinNames(names: string[]): string {
-    if (names.length <= 1) return names[0] ?? ''
-    return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+/** Whether a press landed on this message's chip for this emoji. */
+function ownChip(target: EventTarget | null, messageId: string, emoji: string): boolean {
+    const chip = target instanceof Element ? target.closest('[data-reaction-emoji]') : null
+    return !!chip && chip.getAttribute('data-reaction-emoji') === emoji && chip.closest('[data-mid]')?.getAttribute('data-mid') === messageId
 }
 
 /** How many reactor avatars the hover card shows before collapsing to +N. */
@@ -96,15 +98,19 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
             {groups.map((group) => {
                 const mine = !!selfMemberId && group.memberIds.includes(selfMemberId)
                 const nameOf = (id: string) => (id === selfMemberId ? 'You' : memberNames.get(id) ?? id)
+                // The reader first, at most five names (2026-12-20).
+                const who = reactorNames(group.memberIds, nameOf, selfMemberId)
+                const faces = reactorsSelfFirst(group.memberIds, selfMemberId)
                 return (
                     <HoverCard key={group.emoji} openDelay={250} closeDelay={100}>
                         <HoverCardTrigger asChild>
                             {/* Keep the toggle state available to assistive technology. */}
                             {/* Exception (kit/button): a reaction, its emoji and count the content; disabled, it still opens who reacted on hover. */}
                             <Pressable
+                                data-reaction-emoji={group.emoji}
                                 disabled={!onReact} onClick={() => onReact?.(message, group.emoji)}
                                 aria-pressed={mine}
-                                aria-label={`${group.emoji}, ${group.memberIds.length} reactions, ${joinNames(group.memberIds.map(nameOf))}${mine ? ", including you" : ""}`}
+                                aria-label={`${group.emoji}, ${group.memberIds.length} reactions, ${who}`}
                                 className={cn(
                                     'spaces-reaction inline-flex items-center gap-1 rounded-full border',
                                     mine ? 'border-[var(--stream-link)] bg-[var(--stream-mention-wash)]' : 'border-border bg-background hover:border-foreground/30 hover:bg-accent',
@@ -114,11 +120,18 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                                 <span className={cn('text-sm font-medium leading-none tabular-nums', mine ? 'text-[var(--stream-link)]' : 'text-muted-foreground')}>{group.memberIds.length}</span>
                             </Pressable>
                         </HoverCardTrigger>
-                        <HoverCardContent side="top" className="w-auto max-w-60 p-3">
+                        <HoverCardContent
+                            side="top" className="w-auto max-w-60 p-3"
+                            // Pressing the chip toggles the reaction; to the card it was a
+                            // press outside, so it closed just as its names changed
+                            // (2026-12-20, QA of plans/message-reaction-tooltips.md). The
+                            // chip's own press keeps it open; anywhere else still closes it.
+                            onPointerDownOutside={(e) => { if (ownChip(e.target, message.id, group.emoji)) e.preventDefault() }}
+                        >
                             <div className="flex flex-col items-center gap-1.5 text-center">
                                 <span className="text-3xl leading-none">{group.emoji}</span>
                                 <div className="flex flex-wrap items-center justify-center -space-x-1">
-                                    {group.memberIds.slice(0, REACTOR_AVATAR_CAP).map((id) => (
+                                    {faces.slice(0, REACTOR_AVATAR_CAP).map((id) => (
                                         <MemberAvatar key={id} id={id} name={nameOf(id)} size="sm" className="ring-2 ring-popover" />
                                     ))}
                                     {group.memberIds.length > REACTOR_AVATAR_CAP && (
@@ -129,7 +142,7 @@ function ReactionChips({ message, memberNames, selfMemberId, onReact, onPickerOp
                                     )}
                                 </div>
                                 <p className="text-sm leading-snug text-muted-foreground">
-                                    <span className="font-medium text-foreground">{joinNames(group.memberIds.map(nameOf))}</span> reacted with {group.emoji}
+                                    <span className="font-medium text-foreground">{who}</span> reacted with {group.emoji}
                                 </p>
                             </div>
                         </HoverCardContent>

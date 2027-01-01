@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { spaces } from '@x/shared'
@@ -38,7 +38,7 @@ describe('conversation message interactions', () => {
     it('exposes reaction membership and toggles the original message reaction', () => {
         const onReact = vi.fn()
         render(<MessageRow message={message} memberNames={memberNames} continuation={false} selfMemberId="sam" onReact={onReact} />)
-        const reaction = screen.getByRole('button', { name: '👍, 2 reactions, Alex and You, including you' })
+        const reaction = screen.getByRole('button', { name: '👍, 2 reactions, You and Alex' })
         expect(reaction).toHaveAttribute('aria-pressed', 'true')
         fireEvent.click(reaction)
         expect(onReact).toHaveBeenCalledWith(message, '👍')
@@ -53,6 +53,28 @@ describe('conversation message interactions', () => {
         expect(screen.queryByText(/1 reply/)).toBeNull()
         rerender(<MessageRow message={{ ...woke, replyCount: 3, replyAuthors: ['alex', 'A1'] }} memberNames={memberNames} continuation={false} thread={{ ...thread, replyCount: 3 }} onOpenThread={vi.fn()} />)
         expect(screen.getByText(/3 replies/)).toBeInTheDocument()
+    })
+
+    // 2026-12-20, plans/message-reaction-tooltips.md.
+    it('lists you first and at most five names on the chip, the rest as "and N others"', () => {
+        const many = { ...message, reactions: [{ emoji: '🎉', memberIds: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'sam'] }] } as spaces.Message
+        const names = new Map([...memberNames, ['a1', 'Ana'], ['a2', 'Bo'], ['a3', 'Cy'], ['a4', 'Di'], ['a5', 'Ed'], ['a6', 'Fay'], ['a7', 'Gus']])
+        render(<MessageRow message={many} memberNames={names} continuation={false} selfMemberId="sam" onReact={vi.fn()} />)
+        expect(screen.getByRole('button', { name: '🎉, 8 reactions, You, Ana, Bo, Cy, Di and 3 others' })).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    // 2026-12-20: pressing the chip was a press outside its hover card, which
+    // closed the card just as its names changed.
+    it('keeps a chip\'s hover card open when the chip itself is pressed', async () => {
+        render(<MessageRow message={message} memberNames={memberNames} continuation={false} selfMemberId="sam" onReact={vi.fn()} />)
+        const chip = screen.getByRole('button', { name: /^👍,/ })
+        fireEvent.focus(chip)
+        await screen.findByText('reacted with 👍', { exact: false })
+        fireEvent.pointerDown(chip)
+        fireEvent.click(chip)
+        expect(screen.getByText('reacted with 👍', { exact: false })).toBeInTheDocument()
+        fireEvent.pointerDown(document.body)
+        await waitFor(() => expect(screen.queryByText('reacted with 👍', { exact: false })).toBeNull())
     })
 
     it('makes message actions reachable from a focusable row', () => {
