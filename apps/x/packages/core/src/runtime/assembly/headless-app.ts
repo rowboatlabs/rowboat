@@ -50,8 +50,10 @@ export async function startWhenPossible(
 /** runHeadlessAgent for background work: honors the defer-while-chatting setting. */
 export async function runWhenPossible(
     options: HeadlessAgentOptions,
+    beforeStart?: () => void,
 ): Promise<HeadlessAgentResult & { turnId: string }> {
     await waitForChatIdleIfConfigured();
+    beforeStart?.();
     return runHeadlessAgent(options);
 }
 

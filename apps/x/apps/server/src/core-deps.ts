@@ -1,3 +1,4 @@
+import { backgroundUsage } from '@x/core/dist/knowledge/background-usage.js';
 import { HUDDLE_ROOM_VOICE_MODEL } from '@x/shared/dist/huddle.js';
 import { listProjects, createProjectChat } from '@x/core/dist/projects/projects.js';
 import container from '@x/core/dist/di/container.js';
@@ -345,6 +346,7 @@ export function createCoreRpcHandlers(opts?: { sessionsIndexReady?: Promise<void
     'billing:getInfo': async () => getBillingInfo(),
     'credits:getState': async () => getCreditsState(),
     'notifications:getSettings': async () => loadNotificationSettings(),
+    'usage:background': async (args) => backgroundUsage(args),
     'turnLimits:getSettings': async () => loadTurnLimitsSettings(),
     'retention:getSettings': async () => loadRetentionSettings(),
     // ── Phase 2: workspace & knowledge writes, todo/home/deck, settings setters ──

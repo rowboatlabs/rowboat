@@ -14,7 +14,8 @@ import {
 } from '../models/defaults.js';
 import { captureLlmUsage } from '../analytics/usage.js';
 import { withUseCase } from '../analytics/use_case.js';
-import type { GmailThreadSnapshot } from './sync_gmail.js';
+import { stripQuotedReplyText, type EmailThreadSnapshot as GmailThreadSnapshot } from './email/store.js';
+import { canStartBackgroundJob, recordBackgroundUsage } from './background-usage.js';
 import { formatImportanceFeedbackForPrompt, maybeDistillImportanceRules } from './email_importance_feedback.js';
 import { formatCategoryFeedbackForPrompt } from './email_category_feedback.js';
 import { formatEmailInstructionsForPrompt } from './email_instructions.js';
@@ -127,6 +128,7 @@ export async function getUserEmail(auth: OAuth2Client): Promise<string | null> {
 export type EmailCategory = string;
 
 export interface Classification {
+    deferred?: boolean;
     importance: 'important' | 'other';
     /** Absent when the LLM call failed (fail-open) — callers must not stamp a verdict they don't have. */
     category?: EmailCategory;
@@ -305,6 +307,7 @@ export async function classifyThread(
     }
 
     try {
+        if (!canStartBackgroundJob()) return { importance: 'important', deferred: true };
         const styleGuide = readEmailStyleGuide();
         const calendar = readUpcomingCalendar();
 
@@ -343,12 +346,14 @@ export async function classifyThread(
             systemPrompt = `${systemPrompt}\n\n${instructions}`;
         }
 
+        if (!canStartBackgroundJob()) return { importance: 'important', deferred: true };
         const result = await withUseCase({ useCase: 'knowledge_sync', subUseCase: 'email_classifier' }, () => generateObjectSafe({
             model,
             system: systemPrompt,
             prompt: buildPrompt(snapshot, userEmail, styleGuide, calendar),
             schema: buildClassificationSchema(labels.map((l) => l.id)),
-            retry: true,
+            retry: canStartBackgroundJob,
+            onAttemptUsage: usage => recordBackgroundUsage('classifier', usage),
             generateOptions: reasoning,
         }));
 
@@ -379,10 +384,47 @@ export async function classifyThread(
         }
         return out;
     } catch (err) {
+        if (!canStartBackgroundJob()) return { importance: 'important', deferred: true };
         console.warn(`[Email classifier] LLM call failed for thread ${snapshot.threadId}:`, err);
         // Fail open on importance so real mail is never hidden, but leave
         // category/knowledge absent — callers must not stamp a verdict that
         // was never made (the sync sweep retries these threads later).
         return { importance: 'important' };
     }
+}
+
+// 2027-01-01, background pause: keep a durable marker across restarts. A
+// deferred thread still needs its first summary and draft after resuming,
+// whereas the legacy cache sweep must preserve previously shown importance.
+export async function classifyInboxSnapshot(
+    snapshot: GmailThreadSnapshot,
+    resolveEmail: () => Promise<string | null>,
+    mode: 'full' | 'enrich' | 'archive' = 'full',
+): Promise<'classified' | 'deferred' | 'failed'> {
+    const verdict = canStartBackgroundJob()
+        ? await classifyThread(snapshot, await resolveEmail(), {
+            skipDraft: mode !== 'full' || !!snapshot.gmail_draft,
+        })
+        : null;
+
+    if (!verdict || verdict.deferred) {
+        if (mode === 'full') {
+            snapshot.classificationPending = true;
+            snapshot.importance ??= 'important';
+        }
+        return 'deferred';
+    }
+    if (mode !== 'enrich' && snapshot.importanceSource !== 'user') snapshot.importance = verdict.importance;
+    if (mode === 'full') {
+        if (verdict.summary) snapshot.summary = verdict.summary;
+        if (verdict.draftResponse) {
+            const draftResponse = stripQuotedReplyText(verdict.draftResponse);
+            if (draftResponse) snapshot.draft_response = draftResponse;
+        }
+    }
+    if (!verdict.category || !verdict.knowledge) return 'failed';
+    if (snapshot.categorySource !== 'user') snapshot.category = verdict.category;
+    snapshot.knowledge = verdict.knowledge;
+    delete snapshot.classificationPending;
+    return 'classified';
 }

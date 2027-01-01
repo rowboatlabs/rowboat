@@ -21,9 +21,12 @@ export interface GenerateObjectSafeOptions<T> {
      * Retry once with a reinforced JSON-only instruction when the first
      * attempt produces unparseable output. Local/small models miss strict
      * schema output far more often than frontier models, so callers that may
-     * run on a local model should enable this.
+     * run on a local model should enable this. A callback can check the
+     * remaining budget after the first attempt has been metered.
      */
-    retry?: boolean;
+    retry?: boolean | (() => boolean);
+    /** 2027-01-01, background usage: malformed responses can still consume tokens. */
+    onAttemptUsage?: (usage: LanguageModelUsage | undefined) => void;
     /**
      * Extra generation options forwarded verbatim to generateObject on both
      * attempts — the shape directCallReasoningOptions returns (providerOptions
@@ -59,14 +62,16 @@ export async function generateObjectSafe<T>(
             schema: options.schema,
             ...(options.generateOptions ?? {}),
         });
+        options.onAttemptUsage?.(result.usage);
         return { object: result.object, usage: result.usage };
     } catch (error) {
+        if (NoObjectGeneratedError.isInstance(error)) options.onAttemptUsage?.(error.usage);
         const salvaged = salvage(error, options.schema);
         if (salvaged) {
             log.log("salvaged schema-valid JSON from a malformed response");
             return salvaged;
         }
-        if (!options.retry) {
+        if (!(typeof options.retry === "function" ? options.retry() : options.retry)) {
             throw error;
         }
         log.log(
@@ -84,8 +89,10 @@ export async function generateObjectSafe<T>(
                 schema: options.schema,
                 ...(options.generateOptions ?? {}),
             });
+            options.onAttemptUsage?.(result.usage);
             return { object: result.object, usage: result.usage };
         } catch (retryError) {
+            if (NoObjectGeneratedError.isInstance(retryError)) options.onAttemptUsage?.(retryError.usage);
             const retrySalvaged = salvage(retryError, options.schema);
             if (retrySalvaged) {
                 log.log("salvaged schema-valid JSON from the retry response");

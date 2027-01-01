@@ -7,6 +7,7 @@ import { generateObjectSafe } from '../models/structured.js';
 import { directCallReasoningOptions } from '../models/reasoning.js';
 import { getKgModel, resolveProviderConfig } from '../models/defaults.js';
 import { captureLlmUsage } from '../analytics/usage.js';
+import { canStartBackgroundJob, recordBackgroundUsage } from './background-usage.js';
 import { withUseCase } from '../analytics/use_case.js';
 
 /**
@@ -156,12 +157,14 @@ export async function maybeDistillImportanceRules(): Promise<void> {
         ).join('\n');
         const existingRules = fb.rules.length ? `\n\nCurrent rules (rewrite/merge as needed):\n${fb.rules.map(r => `- ${r}`).join('\n')}` : '';
 
+        if (!canStartBackgroundJob()) return;
         const result = await withUseCase({ useCase: 'knowledge_sync', subUseCase: 'importance_rule_distiller' }, () => generateObjectSafe({
             model,
             system: `You maintain a short list of email-importance preference rules for one user, derived from their explicit corrections of an automated classifier. Write at most ${MAX_RULES} rules. Rules must GENERALIZE (sender domains, email types, topics) — never restate a single thread. Where corrections conflict, prefer the more recent. Keep rules that are still supported; drop ones the corrections no longer support.`,
             prompt: `Corrections (oldest first):\n${correctionLines}${existingRules}`,
             schema: DistilledRules,
-            retry: true,
+            retry: canStartBackgroundJob,
+            onAttemptUsage: usage => recordBackgroundUsage('classifier', usage),
             generateOptions: reasoning,
         }));
 
