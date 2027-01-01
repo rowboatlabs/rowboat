@@ -21,7 +21,8 @@ import { snoozeValue } from '@/lib/todo-snooze'
 import { KeyCommandPalette } from '@/components/email-command-palette'
 import { ShortcutSheetDialog } from '@/components/email-shortcuts-dialog'
 import { keyEvents } from '@/lib/email-commands'
-import { createPendingThreadActions, UNDO_WINDOW_MS } from '@/lib/email-undo'
+import { usePendingActions } from '@/hooks/use-pending-actions'
+import { UNDO_WINDOW_MS } from '@/lib/email-undo'
 import { isMac, isShortcut } from '@/lib/shortcuts'
 import { TODO_COMMAND_GROUPS, todoCommands, type TodoCommand } from '@/lib/todo-commands'
 import { TODO_SHORTCUT_CATEGORIES, todoShortcuts } from '@/lib/todo-shortcuts'
@@ -1194,14 +1195,6 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
   // a dismissed item cannot be put back with its id. Until it is sent the
   // item is off the screen but still on disk, so a reload hides it too.
   const heldKeysRef = useRef<Set<string>>(new Set())
-  const dismissKeyRef = useRef<(key: string) => Promise<void>>(async () => {})
-  const [heldDismissals] = useState(() => createPendingThreadActions<{ threadId: string }>(async (action) => {
-    try {
-      await dismissKeyRef.current(action.threadId)
-    } finally {
-      heldKeysRef.current.delete(action.threadId)
-    }
-  }))
 
   const adopt = (list: TodoList) => {
     let shown = list.blocks
@@ -1482,8 +1475,9 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
   }, [refetch, settleOps])
 
   const dismissKey = useCallback(async (key: string) => {
-    // Flush edits so the archived copy matches the screen.
-    await settleOps()
+    // Wait for earlier edits, but send synchronously on pagehide when
+    // nothing is queued (2027-01-01, #1841).
+    if (pendingOpsRef.current > 0) await settleOps()
     const itemText = (() => {
       for (const b of blocksRef.current ?? []) {
         if (b.kind !== 'item') continue
@@ -1511,14 +1505,13 @@ export function TodoView({ onOpenNote, onOpenInChat, onFocusComposer, composer, 
     }
   }, [refetch, settleOps])
 
-  useEffect(() => { dismissKeyRef.current = dismissKey }, [dismissKey])
-  // Leaving Home, or the page going away, sends what is still held.
-  useEffect(() => () => { void heldDismissals.flushAll() }, [heldDismissals])
-  useEffect(() => {
-    const onPageHide = () => { if (heldDismissals.busy > 0) void heldDismissals.flushAll() }
-    window.addEventListener('pagehide', onPageHide)
-    return () => window.removeEventListener('pagehide', onPageHide)
-  }, [heldDismissals])
+  const heldDismissals = usePendingActions(async ({ threadId: key }) => {
+    try {
+      await dismissKey(key)
+    } finally {
+      heldKeysRef.current.delete(key)
+    }
+  })
 
   const addSub = useCallback(async (parentKey: string, text: string) => {
     // The composer stays open — Enter lands this step with the cursor
