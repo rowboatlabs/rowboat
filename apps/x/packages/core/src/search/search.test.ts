@@ -64,6 +64,15 @@ describe('knowledge search', () => {
         expect(await run('pricing')).toEqual(['Pricing', 'Standup', 'EU launch']);
     });
 
+    it('lists a note matching by title and text once, under its workspace path', async () => {
+        const { search } = await import('./search.js');
+        expect((await search('pricing', 20, ['knowledge'])).results.map((r) => r.path)).toEqual([
+            'knowledge/Topics/Pricing.md',
+            'knowledge/Meetings/Standup.md',
+            'knowledge/Topics/EU launch.md',
+        ]);
+    });
+
     it('breaks ties by the most recently edited note', async () => {
         await note('Notes/Old.md', 'quarterly review\n', new Date(2026, 0, 1));
         await note('Notes/New.md', 'quarterly review\n', new Date(2026, 11, 1));
