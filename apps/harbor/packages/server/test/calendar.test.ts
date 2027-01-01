@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import {
   describeCalendarWhen,
@@ -172,6 +172,10 @@ async function call<T>(client: Client, name: string, args: Record<string, unknow
 }
 
 beforeAll(async () => {
+  // Cards leave the year out for dates in the current year, and the entries
+  // below are in Dec 2026: hold the clock there (it still ticks), so the
+  // cards read the same whatever year CI runs in.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-28T00:00:00Z'), shouldAdvanceTime: true });
   harbor = await startTestHarbor({
     orgName: 'Rowboat Labs',
     seedMembers: [
@@ -192,6 +196,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await scoutTools.close();
   await harbor.close();
+  vi.useRealTimers();
 });
 
 describe('an entry that tags someone else', () => {
