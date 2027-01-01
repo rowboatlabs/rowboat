@@ -83,6 +83,16 @@ export function planTreeUpdate(events: readonly WorkspaceChangeEvent[]): TreePla
   }
 
   if (full) return { kind: 'full' }
+  // 2027-01-01: a recursive import already includes each child's stat. Count it once before deciding to reload the workspace.
+  if (reads.size > 0) {
+    for (const paths of [reads, stats, removals]) {
+      for (const path of paths) {
+        let parent = parentOf(path)
+        while (parent !== 'knowledge' && !reads.has(parent)) parent = parentOf(parent)
+        if (reads.has(parent)) paths.delete(path)
+      }
+    }
+  }
   const ops = removals.size + reads.size + stats.size + (meetings ? 1 : 0) + (bases ? 1 : 0)
   if (ops === 0) return { kind: 'none' }
   if (ops > FULL_RELOAD_THRESHOLD) return { kind: 'full' }
@@ -169,8 +179,7 @@ export async function applyTreePlan(tree: TreeNode[], plan: Extract<TreePlan, { 
 
     for (const path of plan.removals) next = removeAt(next, path)
 
-    // Parents before their children, so a new folder is there for its files.
-    for (const path of [...plan.reads].sort((a, b) => a.length - b.length)) {
+    for (const path of plan.reads) {
       const node = await readNode(path, io)
       next = node ? putAt(next, node, parentOf(path), 'knowledge') : removeAt(next, path)
     }
